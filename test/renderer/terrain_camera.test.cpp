@@ -2110,8 +2110,9 @@ TEST(TerrainLoadBudget, AnEmptyDrapeCoverIsCountedUpToItsRetryBound) {
 }
 
 // A DEM texture is made, once, for a loaded tile related to the mesh tile set (a mesh tile, an
-// ancestor or a descendant of one), and not for the others. The DEM source's cover is not capped
-// where the mesh is, so a steep view loads DEM tiles the mesh has no use for.
+// ancestor or a descendant of one), and not for the others. The DEM source covers only the tiles the
+// mesh draws from (TileParameters::meshTiles), so a steep view loads few DEM tiles the mesh has no
+// use for, and a texture is made for none of those.
 TEST(TerrainDEMTextures, ATextureIsMadeOnlyForTilesRelatedToTheMeshTileSet) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
@@ -2150,13 +2151,11 @@ TEST(TerrainDEMTextures, ATextureIsMadeOnlyForTilesRelatedToTheMeshTileSet) {
     }
     ASSERT_EQ(quiet, quietFrames) << "tiles or DEM textures were still arriving after " << maxFrames << " frames";
     const std::size_t cap = terrainLoadBudget(TerrainLoadMode::Performance).maxMeshTiles;
-    ASSERT_GT(demTiles.size(), 2 * cap)
-        << "the DEM source should hold more than twice the mesh limit, or the bound below proves nothing";
+    EXPECT_LE(demTiles.size(), 2 * cap) << "the DEM source holds tiles the mesh does not draw from";
 
     // In this view the tiles related to the mesh are its own, a texture each. The bound is a margin,
     // not a rule: a mesh tile can have up to four loaded children, and a tile that leaves the related
-    // set and returns is made twice. It stays well below the tiles the source holds, which the guard
-    // above makes sure of.
+    // set and returns is made twice.
     EXPECT_GT(stats.numDEMTexturesCreated, 0) << "the mesh tiles have no DEM texture";
     EXPECT_LE(stats.numDEMTexturesCreated, static_cast<int>(2 * cap))
         << "a texture was made for a tile unrelated to the mesh";
