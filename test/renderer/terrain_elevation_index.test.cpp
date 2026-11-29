@@ -787,6 +787,29 @@ const char* valleyStyle = R"STYLE({
 
 } // namespace
 
+// A DEM tile that has loaded answers the height read whether or not the mesh tile drawn for the spot
+// exists yet, so a read is never empty while only the mesh lags behind the DEM.
+TEST(TerrainElevationIndex, ADEMTileAnswersBeforeItsMeshTileIsBuilt) {
+    const UnwrappedTileID demTile(2, 2, 1); // covers Innsbruck at z2
+    const auto grid = makeGrid(1234.0);
+
+    // No mesh tile at all
+    const TerrainElevationIndex none({{demTile, grid}}, 1.0f);
+    ASSERT_TRUE(none.getElevation(innsbruck));
+    EXPECT_NEAR(*none.getElevation(innsbruck), 1234.0, 0.01);
+
+    // A mesh tile elsewhere
+    const TerrainElevationIndex elsewhere({{demTile, grid}}, 1.0f, {UnwrappedTileID(3, 0, 0)});
+    ASSERT_TRUE(elsewhere.getElevation(innsbruck));
+    EXPECT_NEAR(*elsewhere.getElevation(innsbruck), 1234.0, 0.01);
+
+    // A coarser mesh tile over the spot while the finer DEM tile is the one that has loaded: the mesh
+    // tile cannot draw from a DEM tile deeper than itself, and the read must not go empty
+    const TerrainElevationIndex coarser({{demTile, grid}}, 1.0f, {UnwrappedTileID(1, 1, 0)});
+    ASSERT_TRUE(coarser.getElevation(innsbruck));
+    EXPECT_NEAR(*coarser.getElevation(innsbruck), 1234.0, 0.01);
+}
+
 // A photo preview's eye at a person's height over the ground, set by the height the map reads there
 // (getTerrainElevation) plus half a meter, as an app does it. In a valley one DEM pixel wide the
 // ground the mesh draws stands meters over the DEM's floor, so an eye half a meter over the floor's
