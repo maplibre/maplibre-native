@@ -278,15 +278,30 @@ TEST(TerrainSourceCover, ASourceAtItsMinZoomKeepsItsCoverAtPitch65) {
     EXPECT_EQ(parcelsAskedFor(), whole);
 }
 
-// The terrain draws from its DEM source, so the DEM keeps its own cover rather than the cap.
-// Here the DEM is as deep as the vector source, so its cover holds far more tiles than the cap
-// allows. A capped DEM would stay within a few tiles of the limit: the tiles it asks for before
-// it has loaded and after differ by a handful.
-TEST(TerrainSourceCover, TheDEMSourceKeepsItsOwnCover) {
+// The mesh draws each of its tiles from the DEM tile of the same id or an ancestor of it. Here the
+// DEM is as deep as the vector source, so its whole cover holds far more tiles than the cap allows,
+// the far ones to the horizon where the mesh is a few coarse tiles: heights held in memory for
+// ground nothing draws (the Photo Planner's preview at the ground, vtm#4101: 173 of 192). The DEM
+// asks only for the tiles the mesh draws from.
+TEST(TerrainSourceCover, TheDEMSourceLoadsOnlyTheTilesTheMeshDrawsFrom) {
     TerrainSourceCoverTest test({.demMinZoom = 13, .demMaxZoom = 13, .mode = TerrainLoadMode::Performance});
     test.settleDEM();
 
-    EXPECT_GT(test.demTiles.size(), 2 * test.sourceTileLimit());
+    const size_t meshTiles = terrainLoadBudget(TerrainLoadMode::Performance).maxMeshTiles;
+    EXPECT_LE(test.demTiles.size(), 2 * meshTiles);
+}
+
+// The ground the mesh draws still has its height: a far pixel on the plateau the DEM describes is
+// picked at the DEM's height.
+TEST(TerrainSourceCover, AFarPickOnDrawnGroundStillGetsItsHeight) {
+    TerrainSourceCoverTest test({.demMinZoom = 13, .demMaxZoom = 13, .mode = TerrainLoadMode::Performance});
+    test.settleDEM();
+
+    const ScreenCoordinate farPixel{600.0, 330.0};
+    const LatLng picked = test.map.latLngForPixelOnTerrain(farPixel);
+    const LatLng onPlateau = test.map.latLngForPixel(farPixel, flatDEMMeters);
+    EXPECT_NEAR(picked.latitude(), onPlateau.latitude(), 1e-4);
+    EXPECT_NEAR(picked.longitude(), onPlateau.longitude(), 1e-4);
 }
 
 // Without terrain there is no mesh to size the cap from, and the source keeps its whole cover.
