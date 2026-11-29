@@ -2,6 +2,7 @@
 #include <mln/test/fake_file_source.hpp>
 #include <mln/test/stub_tile_observer.hpp>
 #include <mln/tile/geojson_tile.hpp>
+#include <mln/tile/geojson_tile_data.hpp>
 #include <mln/tile/tile_loader_impl.hpp>
 
 #include <mln/annotation/annotation_manager.hpp>
@@ -164,4 +165,30 @@ TEST(GeoJSONTile, Issue9927) {
     tile.onError(std::make_exception_ptr(std::runtime_error("Parse error")), 3);
     ASSERT_TRUE(tile.isRenderable());
     ASSERT_TRUE(tile.layerPropertiesUpdated(layerProperties));
+}
+
+// As maplibre-gl-js's geojson-vt does, a polygon's outer ring or hole that runs the wrong way is reversed in place
+// and keeps its first vertex, where the pattern on fill-extrusion walls starts.
+TEST(GeoJSONTile, PolygonRingsKeepTheirFirstVertex) {
+    const mapbox::feature::feature<int16_t> polygon{mapbox::geometry::polygon<int16_t>{
+        {{0, 0}, {0, 40}, {40, 40}, {40, 0}, {0, 0}}, {{10, 10}, {10, 20}, {20, 20}, {10, 10}}}};
+    const GeoJSONTileFeature feature{polygon};
+    const auto& rings = feature.getGeometries();
+
+    ASSERT_EQ(2u, rings.size());
+    // The outer ring ran the wrong way; the hole already ran the right way.
+    EXPECT_EQ((GeometryCoordinates{{0, 0}, {40, 0}, {40, 40}, {0, 40}, {0, 0}}), rings[0]);
+    EXPECT_EQ((GeometryCoordinates{{10, 10}, {10, 20}, {20, 20}, {10, 10}}), rings[1]);
+}
+
+// The first ring of each polygon in a multipolygon is that polygon's outer ring.
+TEST(GeoJSONTile, MultiPolygonRingsAreWoundPerPolygon) {
+    const mapbox::feature::feature<int16_t> multipolygon{mapbox::geometry::multi_polygon<int16_t>{
+        {{{0, 0}, {40, 0}, {40, 40}, {0, 40}, {0, 0}}}, {{{50, 0}, {50, 40}, {90, 40}, {90, 0}, {50, 0}}}}};
+    const GeoJSONTileFeature feature{multipolygon};
+    const auto& rings = feature.getGeometries();
+
+    ASSERT_EQ(2u, rings.size());
+    EXPECT_EQ((GeometryCoordinates{{0, 0}, {40, 0}, {40, 40}, {0, 40}, {0, 0}}), rings[0]);
+    EXPECT_EQ((GeometryCoordinates{{50, 0}, {90, 0}, {90, 40}, {50, 40}, {50, 0}}), rings[1]);
 }

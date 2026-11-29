@@ -835,8 +835,8 @@ void main() {
 
 
     // Same rigid whole-building lift as the plain instanced shader: elevation at the polygon
-    // centroid (from the aliased instance record). The pattern position and the side gradient
-    // keep the height above the ground, so the pattern does not shift with the terrain.
+    // centroid (from the aliased instance record). As in maplibre-gl-js, the wall pattern follows
+    // the raised height and the side gradient keeps the height above the ground.
     const vec2 centroidPos = unpack_int(instanceVector.instance[gl_InstanceIndex].centroid_pos);
     const float ele = get_elevation(centroidPos, dem_sampler, drawable.dem_coords, drawable.dem_unpack,
                                     drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
@@ -881,7 +881,7 @@ void main() {
     const vec2 display_size_a = vec2((pattern_br_a.x - pattern_tl_a.x) / pixelRatio, (pattern_br_a.y - pattern_tl_a.y) / pixelRatio);
     const vec2 display_size_b = vec2((pattern_br_b.x - pattern_tl_b.x) / pixelRatio, (pattern_br_b.y - pattern_tl_b.y) / pixelRatio);
 
-    const vec2 pos = vec2(edgedistance, z * drawable.height_factor); // extrusion side
+    const vec2 pos = vec2(edgedistance, lifted_z * drawable.height_factor); // extrusion side
 
     vec4 lighting = vec4(0.0, 0.0, 0.0, 1.0);
     float directional = clamp(dot(normal, props.light_position_base.xyz), 0.0, 1.0);

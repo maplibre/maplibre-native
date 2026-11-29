@@ -16,6 +16,7 @@
 #pragma warning(pop)
 #endif
 
+#include <algorithm>
 #include <numbers>
 
 using namespace std::numbers;
@@ -74,6 +75,28 @@ GeometryCollection fixupPolygons(const GeometryCollection& rings) {
     clipper.execute(clip_type_union, multipolygon, fill_type_even_odd, fill_type_even_odd);
 
     return toGeometryCollection(std::move(multipolygon));
+}
+
+GeometryCollection rewindPolygons(const mapbox::geometry::geometry<int16_t>& geometry) {
+    MLN_TRACE_FUNC();
+
+    auto rings = apply_visitor(ToGeometryCollection(), geometry);
+    std::size_t index = 0;
+    const auto rewind = [&](const mapbox::geometry::polygon<int16_t>& polygon) {
+        for (std::size_t i = 0; i < polygon.size(); ++i, ++index) {
+            if ((signedArea(rings[index]) < 0) == (i == 0)) {
+                std::ranges::reverse(rings[index]);
+            }
+        }
+    };
+    if (geometry.is<mapbox::geometry::polygon<int16_t>>()) {
+        rewind(geometry.get<mapbox::geometry::polygon<int16_t>>());
+    } else if (geometry.is<mapbox::geometry::multi_polygon<int16_t>>()) {
+        for (const auto& polygon : geometry.get<mapbox::geometry::multi_polygon<int16_t>>()) {
+            rewind(polygon);
+        }
+    }
+    return rings;
 }
 
 std::vector<GeometryCollection> classifyRings(const GeometryCollection& rings) {

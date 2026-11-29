@@ -677,8 +677,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float z = (t != 0.0) ? height : base;     // TODO: This would come out wrong on GL for negative values, check it...
 
     // Same rigid whole-building lift as the plain instanced shader: elevation at the polygon
-    // centroid (from the aliased instance record). The pattern position and the side gradient
-    // keep the height above the ground, so the pattern does not shift with the terrain.
+    // centroid (from the aliased instance record). As in maplibre-gl-js, the wall pattern follows
+    // the raised height and the side gradient keeps the height above the ground.
     const float ele = get_elevation(float2(outline[instanceID].centroid_pos), demTexture, demSampler,
                                     drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim,
                                     drawable.dem_exaggeration, drawable.dem_enabled);
@@ -726,7 +726,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float2 display_size_a = float2((pattern_br_a.x - pattern_tl_a.x) / pixelRatio, (pattern_br_a.y - pattern_tl_a.y) / pixelRatio);
     const float2 display_size_b = float2((pattern_br_b.x - pattern_tl_b.x) / pixelRatio, (pattern_br_b.y - pattern_tl_b.y) / pixelRatio);
 
-    const float2 pos = float2(edgedistance, z * drawable.height_factor); // extrusion side
+    const float2 pos = float2(edgedistance, lifted_z * drawable.height_factor); // extrusion side
 
     float4 lighting = float4(0.0, 0.0, 0.0, 1.0);
     float directional = clamp(dot(normal, props.light_position_base.xyz), 0.0, 1.0);
