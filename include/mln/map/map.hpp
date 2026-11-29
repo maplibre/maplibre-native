@@ -142,7 +142,8 @@ public:
     // Projection onto 3D terrain. Answered from the map's copy of the renderer's terrain heights
     // (RendererObserver::onTerrainElevationIndexChanged), so they never wait on the render side.
     // Without terrain, or where no DEM is loaded yet, each falls back to its sea-level version.
-    /// Exaggerated terrain height in metres at a location; nullopt without terrain data there.
+    /// Exaggerated terrain height in metres at a location: the ground the terrain mesh draws there, so a
+    /// camera set above it is above the drawn ground. nullopt without terrain data there.
     std::optional<double> getTerrainElevation(const LatLng&) const;
     /// Screen position of the terrain surface at a location (pixelForLatLng at its height).
     ScreenCoordinate pixelForLatLngOnTerrain(const LatLng&) const;

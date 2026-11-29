@@ -332,9 +332,9 @@ public:
 
     /**
      * @brief Bring the map side's copy of the terrain heights (getElevationIndex) up to date.
-     * Cheap when nothing changed: it rebuilds only when the loaded DEM tiles or the exaggeration
-     * differ from the last call, copying just the tiles it has not copied before, and drops the
-     * copy while terrain is off. Render-thread only.
+     * Cheap when nothing changed: it rebuilds only when the loaded DEM tiles, the mesh tiles drawn
+     * or the exaggeration differ from the last call, copying just the DEM tiles it has not copied
+     * before, and drops the copy while terrain is off. Render-thread only.
      * @return true when getElevationIndex changed, so the map needs the new one
      */
     bool updateElevationIndex();
@@ -592,7 +592,7 @@ private:
 #endif
 
     // Mesh resolution (grid cells per side)
-    static constexpr size_t MESH_SIZE = 128;
+    static constexpr size_t MESH_SIZE = TerrainElevationIndex::meshCells;
 
     // Log the camera eye's clearance over the rendered terrain (throttled), so tests can report
     // when the sea-level-anchored camera dips below terrain (TERRAIN.md Phase 4). See the .cpp.
@@ -654,6 +654,8 @@ private:
         bool isCopyOf(const DEMData* dem) const;
     };
     std::unordered_map<UnwrappedTileID, ElevationGridCopy> elevationGrids;
+    /// The tiles of the last mesh cover update() drew, whose ground elevationIndex answers
+    std::vector<UnwrappedTileID> drawnMeshTiles;
     std::shared_ptr<const TerrainElevationIndex> elevationIndex;
 
 #if MLN_RENDER_BACKEND_OPENGL

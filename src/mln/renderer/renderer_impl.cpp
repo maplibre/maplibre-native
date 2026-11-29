@@ -897,8 +897,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         }
     }
 
-    // Hand the map side a fresh copy of the terrain heights whenever the loaded DEM tiles change
-    // (RenderTerrain::updateElevationIndex), and null when terrain goes away.
+    // Hand the map side a fresh copy of the terrain heights whenever the loaded DEM tiles or the mesh
+    // tiles drawn change (RenderTerrain::updateElevationIndex), and null when terrain goes away.
     {
         std::shared_ptr<const TerrainElevationIndex> elevationIndex;
         if (auto* terrain = orchestrator.getRenderTerrain()) {
