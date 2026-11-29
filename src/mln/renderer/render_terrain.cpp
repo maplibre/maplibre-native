@@ -704,6 +704,8 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     std::set<UnwrappedTileID> meshTiles = frameMeshCover ? std::move(*frameMeshCover)
                                                          : computeMeshCover(state, updateParameters);
     frameMeshCover.reset();
+    // The map's heights are the drawn ground's (updateElevationIndex)
+    drawnMeshTiles.assign(meshTiles.begin(), meshTiles.end());
 
     skirtEdgeMasks.clear();
     if (meshSkirtLength == TerrainSkirtLength::Shared) {
@@ -1217,7 +1219,7 @@ bool RenderTerrain::updateElevationIndex() {
     const auto loaded = loadedDEMTiles(demSource);
     const float exaggeration = getExaggeration();
     bool changed = !elevationIndex || elevationIndex->getExaggeration() != exaggeration ||
-                   loaded.size() != elevationGrids.size();
+                   loaded.size() != elevationGrids.size() || elevationIndex->getMeshTiles() != drawnMeshTiles;
     if (!changed) {
         for (const auto& tile : loaded) {
             const auto found = elevationGrids.find(tile.id);
@@ -1254,7 +1256,7 @@ bool RenderTerrain::updateElevationIndex() {
         elevationIndex.reset();
         return hadIndex;
     }
-    elevationIndex = std::make_shared<const TerrainElevationIndex>(std::move(tiles), exaggeration);
+    elevationIndex = std::make_shared<const TerrainElevationIndex>(std::move(tiles), exaggeration, drawnMeshTiles);
     return true;
 }
 
