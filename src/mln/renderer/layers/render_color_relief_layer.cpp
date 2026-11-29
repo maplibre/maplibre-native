@@ -60,6 +60,11 @@ void RenderColorReliefLayer::transition(const TransitionParameters& parameters) 
     updateColorRamp();
 }
 
+void RenderColorReliefLayer::transitionGlobalState(const TransitionParameters& parameters,
+                                                   const GlobalStateChange& change) {
+    unevaluated = impl_cast(baseImpl).paint.transitionedGlobalState(parameters, change, std::move(unevaluated));
+}
+
 void RenderColorReliefLayer::evaluate(const PropertyEvaluationParameters& parameters) {
     if (colorRampGlobalState != parameters.globalState) {
         const auto& rampValue = unevaluated.get<ColorReliefColor>().getValue();

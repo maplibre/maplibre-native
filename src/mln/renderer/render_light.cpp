@@ -10,6 +10,10 @@ void RenderLight::transition(const TransitionParameters& parameters) {
     transitioning = impl->properties.transitioned(parameters, std::move(transitioning));
 }
 
+void RenderLight::transitionGlobalState(const TransitionParameters& parameters, const GlobalStateChange& change) {
+    transitioning = impl->properties.transitionedGlobalState(parameters, change, std::move(transitioning));
+}
+
 void RenderLight::evaluate(const PropertyEvaluationParameters& parameters) {
     evaluated = transitioning.evaluate(parameters);
 }

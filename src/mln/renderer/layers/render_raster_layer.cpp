@@ -46,6 +46,10 @@ void RenderRasterLayer::transition(const TransitionParameters& parameters) {
     styleDependencies = unevaluated.getDependencies();
 }
 
+void RenderRasterLayer::transitionGlobalState(const TransitionParameters& parameters, const GlobalStateChange& change) {
+    unevaluated = impl_cast(baseImpl).paint.transitionedGlobalState(parameters, change, std::move(unevaluated));
+}
+
 void RenderRasterLayer::evaluate(const PropertyEvaluationParameters& parameters) {
     const auto previousProperties = staticImmutableCast<RasterLayerProperties>(evaluatedProperties);
     auto properties = makeMutable<RasterLayerProperties>(

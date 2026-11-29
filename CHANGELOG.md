@@ -36,6 +36,7 @@
 ### 🐞 Bug fixes
 
 - *...Add new stuff here...*
+- [core] Transition paint and light properties that read the global state from the value they showed when the state changes.
 - [core] Skip transitions for properties the style spec does not let transition.
 - [core] Apply feature state to a tile once, then only its changes, instead of re-applying the whole stored state to every rendered tile on every frame.
 - [core] Stop custom geometry tile callbacks before cancelled tiles are released on a worker thread.

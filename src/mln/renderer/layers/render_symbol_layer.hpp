@@ -77,6 +77,7 @@ protected:
 
 private:
     void transition(const TransitionParameters &) override;
+    void transitionGlobalState(const TransitionParameters &, const GlobalStateChange &) override;
     void evaluate(const PropertyEvaluationParameters &) override;
     bool hasTransition() const override;
     bool hasCrossfade() const override;
