@@ -640,6 +640,7 @@ TEST(PluginApi, LaysATileOutOnceTheResourcesItsFeaturesNameHaveLoaded) {
                               .glyphManager = std::make_shared<GlyphManager>(),
                               .prefetchZoomDelta = 0,
                               .threadPool = {Scheduler::GetBackground(), uniqueID},
+                              .dynamicTextureAtlas = nullptr,
                               .isUpdateSynchronous = true};
 
     style::conversion::Error error;
@@ -736,6 +737,7 @@ TEST(PluginApi, WaitsForResourcesWhenAnImageIsAnsweredDuringParse) {
                               .glyphManager = std::make_shared<GlyphManager>(),
                               .prefetchZoomDelta = 0,
                               .threadPool = {Scheduler::GetBackground(), uniqueID},
+                              .dynamicTextureAtlas = nullptr,
                               .isUpdateSynchronous = true};
 
     style::conversion::Error error;
