@@ -786,6 +786,23 @@ public:
   return _mbglMap->getTileLodZoomShift();
 }
 
+- (void)setTerrainHazeColor:(nullable NSColor *)terrainHazeColor {
+  _mbglMap->setTerrainHaze((terrainHazeColor ?: NSColor.clearColor).mgl_color,
+                         _mbglMap->getTerrainHazeRange());
+}
+
+- (NSColor *)terrainHazeColor {
+  return [NSColor mgl_colorWithColor:_mbglMap->getTerrainHazeColor()];
+}
+
+- (void)setTerrainHazeRange:(CGFloat)terrainHazeRange {
+  _mbglMap->setTerrainHaze(_mbglMap->getTerrainHazeColor(), static_cast<float>(terrainHazeRange));
+}
+
+- (CGFloat)terrainHazeRange {
+  return _mbglMap->getTerrainHazeRange();
+}
+
 - (void)setTerrainLoadMode:(MLNTerrainLoadMode)terrainLoadMode {
   _mbglMap->setTerrainLoadMode(MLNTerrainLoadModeToMBGL(terrainLoadMode));
 }
@@ -800,6 +817,35 @@ public:
 
 - (MLNTerrainSkirtLength)terrainSkirtLength {
   return MLNTerrainSkirtLengthFromMBGL(_mbglMap->getTerrainSkirtLength());
+}
+
+- (void)setFrustumOffset:(NSEdgeInsets)frustumOffset {
+  _mbglMap->setFrustumOffset(MLNEdgeInsetsFromNSEdgeInsets(frustumOffset));
+}
+
+- (NSEdgeInsets)frustumOffset {
+  return NSEdgeInsetsFromMLNEdgeInsets(_mbglMap->getFrustumOffset());
+}
+
+- (void)setCenterClampedToGround:(BOOL)centerClampedToGround {
+  _mbglMap->setCenterClampedToGround(centerClampedToGround);
+}
+
+- (BOOL)isCenterClampedToGround {
+  return _mbglMap->getCenterClampedToGround();
+}
+
+- (nullable NSNumber *)terrainElevationForCoordinate:(CLLocationCoordinate2D)coordinate {
+  if (!CLLocationCoordinate2DIsValid(coordinate)) {
+    return nil;
+  }
+  std::optional<double> elevation =
+      _mbglMap->getTerrainElevation(MLNLatLngFromLocationCoordinate2D(coordinate));
+  return elevation ? @(*elevation) : nil;
+}
+
+- (mln::Map &)mbglMap {
+  return *_mbglMap;
 }
 
 - (mln::Renderer *)renderer {
@@ -1374,6 +1420,65 @@ public:
   [self setZoomLevel:zoomLevel animated:NO];
 }
 
+- (CLLocationDistance)centerAltitude {
+  return _mbglMap->getCameraOptions().centerAltitude.value_or(0.0);
+}
+
+- (BOOL)setCenterAltitudeKeepingView:(CLLocationDistance)altitude {
+  MLNLogDebug(@"Setting centerAltitude keeping the view: %f", altitude);
+  return _mbglMap->setCenterAltitudeKeepingView(altitude);
+}
+
+- (void)setCenterCoordinate:(CLLocationCoordinate2D)centerCoordinate
+             centerAltitude:(CLLocationDistance)centerAltitude
+          fromEyeCoordinate:(CLLocationCoordinate2D)eyeCoordinate
+                eyeAltitude:(CLLocationDistance)eyeAltitude {
+  MLNLogDebug(@"Setting centerCoordinate: %@ centerAltitude: %f fromEyeCoordinate: %@ "
+              @"eyeAltitude: %f",
+              MLNStringFromCLLocationCoordinate2D(centerCoordinate), centerAltitude,
+              MLNStringFromCLLocationCoordinate2D(eyeCoordinate), eyeAltitude);
+  if (!_mbglMap) {
+    return;
+  }
+  const mln::LatLng center = MLNLatLngFromLocationCoordinate2D(centerCoordinate);
+  const mln::LatLng eye = MLNLatLngFromLocationCoordinate2D(eyeCoordinate);
+  // The camera sits `cameraToCenter` points from the center along the line of sight, and a
+  // point is as many meters up as along the ground at the center's latitude. So measure the
+  // eye's offset from the center in points of the world at zoom level 0, and the zoom level is
+  // the one that scales that offset to `cameraToCenter`.
+  const mln::Point<double> centerPoint = mln::Projection::project(center, 1.0);
+  const mln::Point<double> eyePoint = mln::Projection::project(eye, 1.0);
+  const double worldSize = mln::Projection::worldSize(1.0);
+  double east = centerPoint.x - eyePoint.x;
+  if (east > worldSize / 2) {
+    east -= worldSize;
+  } else if (east < -worldSize / 2) {
+    east += worldSize;
+  }
+  const double north = eyePoint.y - centerPoint.y;
+  const double along = std::hypot(east, north);
+  const double up = (eyeAltitude - centerAltitude) /
+                    mln::Projection::getMetersPerPixelAtLatitude(center.latitude(), 0);
+  const double offset = std::hypot(along, up);
+  const double fieldOfView = mln::util::deg2rad(self.fieldOfView);
+  const double cameraToCenter = 0.5 * self.bounds.size.height / std::tan(fieldOfView / 2);
+  if (!(offset > 0) || !(cameraToCenter > 0) || !std::isfinite(offset)) {
+    return;
+  }
+
+  mln::CameraOptions cameraOptions;
+  cameraOptions.center = center;
+  cameraOptions.centerAltitude = centerAltitude;
+  cameraOptions.zoom = std::log2(cameraToCenter / offset);
+  cameraOptions.pitch = mln::util::rad2deg(std::atan2(along, up));
+  if (along > 0) {
+    cameraOptions.bearing = mln::util::rad2deg(std::atan2(east, north));
+  }
+
+  _mbglMap->cancelTransitions();
+  _mbglMap->jumpTo(cameraOptions);
+}
+
 - (void)setZoomLevel:(double)zoomLevel animated:(BOOL)animated {
   MLNLogDebug(@"Setting zoomLevel: %f animated: %@", zoomLevel, MLNStringFromBOOL(animated));
   [self willChangeValueForKey:@"zoomLevel"];
@@ -1474,6 +1579,15 @@ public:
 - (void)setMaximumPitch:(CGFloat)maximumPitch {
   MLNLogDebug(@"Setting maximumPitch: %f", maximumPitch);
   _mbglMap->setBounds(mln::BoundOptions().withMaxPitch(maximumPitch));
+}
+
+- (CGFloat)fieldOfView {
+  return *_mbglMap->getCameraOptions().fov;
+}
+
+- (void)setFieldOfView:(CGFloat)fieldOfView {
+  MLNLogDebug(@"Setting fieldOfView: %f", fieldOfView);
+  _mbglMap->jumpTo(mln::CameraOptions().withFov(fieldOfView));
 }
 
 + (NSSet<NSString *> *)keyPathsForValuesAffectingCamera {
@@ -1832,6 +1946,7 @@ public:
   NSEventModifierFlags flags = [NSApp currentEvent].modifierFlags;
   if (gestureRecognizer.state == NSGestureRecognizerStateBegan) {
     [self.window invalidateCursorRectsForView:self];
+    _mbglMap->anchorCenterOnTerrain();
     _mbglMap->setGestureInProgress(true);
 
     if (![self isPanningWithGesture]) {
@@ -1929,6 +2044,7 @@ public:
   _mbglMap->cancelTransitions();
 
   if (gestureRecognizer.state == NSGestureRecognizerStateBegan) {
+    _mbglMap->anchorCenterOnTerrain();
     _mbglMap->setGestureInProgress(true);
     _zoomAtBeginningOfGesture = [self zoomLevel];
   } else if (gestureRecognizer.state == NSGestureRecognizerStateChanged) {
@@ -1992,6 +2108,7 @@ public:
   }
 
   _mbglMap->cancelTransitions();
+  _mbglMap->anchorCenterOnTerrain();
 
   NSPoint gesturePoint = [gestureRecognizer locationInView:self];
   [self setZoomLevel:round(self.zoomLevel) + 1 atPoint:gesturePoint animated:YES];
@@ -2003,6 +2120,7 @@ public:
   }
 
   _mbglMap->cancelTransitions();
+  _mbglMap->anchorCenterOnTerrain();
 
   // Tap with two fingers (“right-click”) to zoom out on mice but not trackpads.
   NSPoint gesturePoint = [self convertPoint:event.locationInWindow fromView:nil];
@@ -2018,6 +2136,7 @@ public:
   _mbglMap->cancelTransitions();
 
   if (gestureRecognizer.state == NSGestureRecognizerStateBegan) {
+    _mbglMap->anchorCenterOnTerrain();
     _mbglMap->setGestureInProgress(true);
     _directionAtBeginningOfGesture = self.direction;
   } else if (gestureRecognizer.state == NSGestureRecognizerStateChanged) {
@@ -2055,6 +2174,9 @@ public:
     if (self.zoomEnabled) {
       const double delta = event.scrollingDeltaY / ([event hasPreciseScrollingDeltas] ? 100 : 10);
       if (delta != 0) {
+        if (isScrollWheel || event.phase == NSEventPhaseBegan) {
+          _mbglMap->anchorCenterOnTerrain();
+        }
         double scale = 2.0 / (1.0 + std::exp(-std::abs(delta)));
 
         // Zooming out.
@@ -2069,8 +2191,11 @@ public:
   } else if (self.scrollEnabled &&
              _magnificationGestureRecognizer.state == NSGestureRecognizerStatePossible &&
              _rotationGestureRecognizer.state == NSGestureRecognizerStatePossible) {
-    // Scroll to pan.
+    // Scroll to pan. Anchor once at the start, before any momentum events.
     _mbglMap->cancelTransitions();
+    if (event.phase == NSEventPhaseBegan) {
+      _mbglMap->anchorCenterOnTerrain();
+    }
 
     CGFloat x = event.scrollingDeltaX;
     CGFloat y = event.scrollingDeltaY;
@@ -3332,7 +3457,7 @@ public:
 
 /// Converts a geographic coordinate to a point in the view’s coordinate system.
 - (NSPoint)convertLatLng:(mln::LatLng)latLng toPointToView:(nullable NSView *)view {
-  mln::ScreenCoordinate pixel = _mbglMap->pixelForLatLng(latLng);
+  mln::ScreenCoordinate pixel = _mbglMap->pixelForLatLngOnTerrain(latLng);
   // Cocoa origin is at the lower-left corner.
   pixel.y = NSHeight(self.bounds) - pixel.y;
   return [self convertPoint:NSMakePoint(pixel.x, pixel.y) toView:view];
@@ -3346,7 +3471,7 @@ public:
 - (mln::LatLng)convertPoint:(NSPoint)point toLatLngFromView:(nullable NSView *)view {
   NSPoint convertedPoint = [self convertPoint:point fromView:view];
   return _mbglMap
-      ->latLngForPixel({
+      ->latLngForPixelOnTerrain({
           convertedPoint.x,
           // mbgl origin is at the top-left corner.
           NSHeight(self.bounds) - convertedPoint.y,

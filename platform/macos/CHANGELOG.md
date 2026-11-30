@@ -4,6 +4,8 @@ MapLibre welcomes participation and contributions from everyone. Please read [`C
 
 ## main
 
+- Make coordinate conversions and camera gestures follow 3D terrain. Add `terrainElevationForCoordinate:`, `centerClampedToGround`, `centerAltitude`, `setCenterAltitudeKeepingView:`, `setCenterCoordinate:centerAltitude:fromEyeCoordinate:eyeAltitude:`, `frustumOffset`, `fieldOfView`, `terrainHazeColor`, and `terrainHazeRange` to `MLNMapView` ([#5174](https://github.com/maplibre/maplibre-native/issues/5174)).
+
 - 💥 Breaking: Replace the `Mapbox.h` umbrella header with `MapLibre.h`. `MapLibre.xcframework` no longer ships `Mapbox.h` ([#4731](https://github.com/maplibre/maplibre-native/pull/4731)).
 
   <details>
