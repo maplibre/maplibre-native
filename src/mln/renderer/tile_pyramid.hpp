@@ -105,7 +105,8 @@ private:
                        const util::TileCoverParameters& viewCover,
                        const std::vector<OverscaledTileID>& idealTiles,
                        const Tileset*);
-    void cancelWarming();
+    /// keepViewCount: only the requests ahead are let go; the view's waiting tiles stay counted
+    void cancelWarming(bool keepViewCount = false);
     void onWarmed(const CanonicalTileID&, const Response&);
     std::map<CanonicalTileID, Warming> warming;
     // The last tiles asked for ahead, so none is asked for twice in a row

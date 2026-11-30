@@ -452,12 +452,12 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     cache.deferPendingReleases();
 }
 
-void TilePyramid::cancelWarming() {
+void TilePyramid::cancelWarming(const bool keepViewCount) {
     if (warmingShared) {
         warmingShared->inFlight -= std::min(warmingShared->inFlight, warming.size());
-        warmingShared->viewPending -= std::min(warmingShared->viewPending, viewPending);
+        if (!keepViewCount) warmingShared->viewPending -= std::min(warmingShared->viewPending, viewPending);
     }
-    viewPending = 0;
+    if (!keepViewCount) viewPending = 0;
     tileWarmingStats().aheadLetGo += warming.size();
     warming.clear();
     cameraHeading = false;
@@ -507,15 +507,22 @@ void TilePyramid::updateWarming(const TileParameters& parameters,
                                 const std::vector<OverscaledTileID>& idealTiles,
                                 const Tileset* tileset) {
     const TileWarmingFrame* frame = parameters.warming;
-    if (!frame || !tileset || tileset->tiles.empty() || !parameters.fileSource ||
-        !parameters.fileSource->supportsCacheOnlyRequests() || sourceImpl.isVolatile()) {
-        // Without a cache a response fetched ahead has nowhere to wait
+    if (!frame) {
         cancelWarming();
         warmedInView.clear();
         return;
     }
-    const TileWarmingOptions& options = tileWarmingOptions();
+    // The waiting tiles of every source's view take request slots, also those of a source that
+    // asks for nothing ahead (see `busy` below), so every source counts its own (in update).
     warmingShared = frame->shared;
+    if (!tileset || tileset->tiles.empty() || !parameters.fileSource ||
+        !parameters.fileSource->supportsCacheOnlyRequests() || sourceImpl.isVolatile()) {
+        // Without a cache a response fetched ahead has nowhere to wait
+        cancelWarming(/*keepViewCount*/ true);
+        warmedInView.clear();
+        return;
+    }
+    const TileWarmingOptions& options = tileWarmingOptions();
 
     // Tiles whose request ahead arrived while the view waited: dropped here, made again below
     if (!warmedInView.empty()) {
