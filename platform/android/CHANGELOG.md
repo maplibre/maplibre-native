@@ -9,6 +9,7 @@
 
 ### 🐞 Bug fixes
 
+- With 3D terrain on, an `ImageSource` given a new image or new coordinates shows the change on the terrain at once, instead of keeping its first image.
 - Text a tile was drawn without because its glyph range failed to load is drawn as soon as the range loads, instead of when the tile is next reloaded ([#5086](https://github.com/maplibre/maplibre-native/pull/5086)).
 - With 3D terrain, a map pitched at or just under the level-of-detail pitch threshold (60 degrees) no longer shows the sky through the far corners of the view. Such a view needs more mesh tiles than the load mode's cap when the mesh is no deeper than the DEM, and the farthest were dropped.
 - With 3D terrain on, a `GeoJsonSource` updated with `setGeoJson` or emptied of its features shows the change on the terrain at once, instead of keeping its old content until the next zoom level ([#4816](https://github.com/maplibre/maplibre-native/pull/4816)).
@@ -16,6 +17,7 @@
 - With 3D terrain, each height of the DEM stands at the centre of its pixel, where a hillshade or color-relief layer of the same source draws it, as in maplibre-gl-js. The terrain stood half a DEM pixel north-west of its data (about 6 m with 512 px tiles at zoom 12), so the shading of a hillshade did not line up with the slopes it shades ([#4971](https://github.com/maplibre/maplibre-native/pull/4971)).
 - Revalidate unusable cached resources when resuming an offline download ([#410](https://github.com/maplibre/maplibre-native/issues/410)).
 - A line label with `text-pitch-alignment: viewport` is no longer drawn folded over itself on a pitched map. Such a label follows its line as projected to the screen, where a bend that `text-max-angle` allowed at layout can be a hairpin: it is now left out once it turns by more than twice `text-max-angle` over three glyphs. While the camera moves, a label that was left out comes back only once it is within `text-max-angle` again, so it does not flicker; a map that is not pitched is unchanged ([#5030](https://github.com/maplibre/maplibre-native/pull/5030)).
+- Redraw `TextureView` maps when their window becomes visible, fixing an idle map in a dialog staying blank after returning from the background.
 
 ## 13.8.0
 

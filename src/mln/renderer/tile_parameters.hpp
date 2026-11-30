@@ -3,6 +3,7 @@
 #include <mln/map/mode.hpp>
 #include <mln/actor/scheduler.hpp>
 #include <mln/util/feature.hpp>
+#include <mln/tile/tile_id.hpp>
 #include <mln/util/geo.hpp>
 
 #include <array>
@@ -71,6 +72,13 @@ public:
     /// Where coverTileLimit measures from (normalized web-mercator): the ground under the
     /// camera, RenderTerrain::meshTileCapOrigin, the same point the mesh-tile cap uses.
     std::array<double, 2> coverTileLimitOrigin{{0.0, 0.0}};
+    /// For the terrain's DEM source: the tiles the terrain mesh is drawn for
+    /// (RenderTerrain::computeMeshCover). The mesh draws each of its tiles from the DEM tile of
+    /// the same id or the nearest loaded ancestor, so the source covers a tile only where it is one
+    /// of those, or an ancestor of one. A tile of the cover that is neither, such as the many
+    /// far tiles a ground-level view reaches to the horizon where the mesh is a few coarse tiles,
+    /// holds its heights in memory and is never drawn. Null or empty = the whole cover.
+    std::shared_ptr<const std::vector<UnwrappedTileID>> meshTiles{};
     /// Positions the source asks a tile for as well, wherever the view is: the ground under the
     /// camera's eye, which is often behind or below the view and so outside the frustum the cover
     /// is taken from, and the ground under the map's center, which a camera low over high ground

@@ -615,6 +615,16 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         tileParameters.coverMinZoomReach = terrainEnabled && !isDemSource ? RenderTerrain::sourceMinZoomReach()
                                                                           : std::nullopt;
         tileParameters.alsoCover = isDemSource ? terrainGroundToKnow : std::vector<LatLng>{};
+        // The tiles the terrain mesh is drawn for: the DEM source covers those and no others
+        // (TileParameters::meshTiles). The source is bound first, as its own cover is the first
+        // that needs the mesh.
+        tileParameters.meshTiles = nullptr;
+        if (isDemSource) {
+            renderTerrain->prepareSource(*this);
+            const auto meshCover = renderTerrain->computeMeshCover(updateParameters->transformState, updateParameters);
+            tileParameters.meshTiles = std::make_shared<const std::vector<UnwrappedTileID>>(meshCover.begin(),
+                                                                                            meshCover.end());
+        }
         tileParameters.leaveOutEmptyTiles = terrainEnabled && !isDemSource && RenderTerrain::leavesOutEmptyTiles();
 
         tileParameters.isUpdateSynchronous = sourceImpl->isUpdateSynchronous();

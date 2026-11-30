@@ -4,6 +4,7 @@
 
 #include <mln/geometry/dem_data.hpp>
 #include <mln/gfx/headless_frontend.hpp>
+#include <mln/map/bound_options.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/transform.hpp>
@@ -19,8 +20,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
+#include <numbers>
+#include <optional>
 #include <set>
+#include <string>
 #include <utility>
 
 using namespace mln;
@@ -101,7 +106,7 @@ struct TerrainProjectionTest {
 
 } // namespace
 
-// The copy samples like the renderer: whole metres, scaled by the exaggeration.
+// The copy samples like the renderer: metres, scaled by the exaggeration.
 TEST(TerrainElevationIndex, SamplesTheTileUnderTheLocation) {
     const UnwrappedTileID id(2, 2, 1); // covers Innsbruck at z2
     TerrainElevationIndex index({{id, makeGrid(1234.0)}}, 1.5f);
@@ -112,6 +117,19 @@ TEST(TerrainElevationIndex, SamplesTheTileUnderTheLocation) {
 
     // A location no tile covers has no height, rather than sea level.
     EXPECT_FALSE(index.getElevation(LatLng{-33.87, 151.21}));
+}
+
+// Terrain-RGB holds tenths of a metre, and the terrain shaders draw the ground at them. Cut to
+// whole metres, the copy answered up to a metre under the drawn ground, so a camera stood on the
+// height it gave was inside the ground.
+TEST(TerrainElevationIndex, AHeightKeepsItsTenthsOfAMetre) {
+    const UnwrappedTileID id(2, 2, 1); // covers Innsbruck at z2
+    TerrainElevationIndex index({{id, makeGrid(2618.7)}}, 1.0f);
+
+    const auto elevation = index.getElevation(innsbruck);
+    ASSERT_TRUE(elevation);
+    EXPECT_NEAR(*elevation, 2618.7, 0.01);
+    EXPECT_NEAR(index.getMaxElevation(), 2618.7, 0.01);
 }
 
 // A DEM pixel holds the height of its whole cell, and hillshade and color-relief draw it over that
@@ -655,4 +673,227 @@ TEST(TerrainElevationIndex, QueryingFeaturesPicksTheSlopeUnderThePixel) {
     EXPECT_EQ(1u, renderer->queryRenderedFeatures(onSurface, options).size());
     EXPECT_EQ(0u, renderer->queryRenderedFeatures(atSeaLevel, options).size());
     EXPECT_EQ(0u, renderer->queryRenderedFeatures(atCentreHeight, options).size());
+}
+
+// The mesh tile under a location decides the height: its vertices sit at the corners of its cells,
+// each with the DEM's height there, and between them it is linear on two triangles a cell, split
+// from the top-right to the bottom-left corner. A z3 mesh tile over a 256 px z2 DEM tile has a cell
+// for every DEM pixel. In a pit one pixel deep and 100 m down, each corner of the pit's cell takes the
+// mean of the four pixels around it, 75 m, and so does the whole cell; the DEM has 0 at the pixel's
+// centre.
+TEST(TerrainElevationIndex, AnswersTheGroundTheMeshDraws) {
+    constexpr uint32_t dim = 256;
+    constexpr uint32_t pit = 100;
+    PremultipliedImage image({dim, dim});
+    for (uint32_t y = 0; y < dim; ++y) {
+        for (uint32_t x = 0; x < dim; ++x) {
+            // Terrarium: R * 256 + G - 32768
+            const uint32_t value = (x == pit && y == pit ? 0 : 100) + 32768;
+            uint8_t* px = image.data.get() + (y * dim + x) * 4;
+            px[0] = static_cast<uint8_t>(value >> 8);
+            px[1] = static_cast<uint8_t>(value & 0xFF);
+            px[2] = 0;
+            px[3] = 255;
+        }
+    }
+    const DEMData dem(image, Tileset::RasterEncoding::Terrarium);
+    const auto grid = std::make_shared<const TerrainElevationIndex::Grid>(dem);
+    const UnwrappedTileID demTile(2, 2, 1);
+    // DEM pixel coordinates of tile 2/2/1 to a location
+    const auto at = [&](double x, double y) {
+        return Projection::unproject(Point<double>{2.0 + x / dim, 1.0 + y / dim} * util::tileSize_D, 4.0);
+    };
+    const LatLng pitCentre = at(pit + 0.5, pit + 0.5);
+
+    // Without a mesh tile there, the DEM's own height
+    const TerrainElevationIndex demOnly({{demTile, grid}}, 1.0f);
+    EXPECT_NEAR(*demOnly.getElevation(pitCentre), 0.0, 1e-6);
+
+    // The z3 tile 2/2/1's top-left child holds the pit (pixel 100 of 256 is in its first half)
+    const TerrainElevationIndex index({{demTile, grid}}, 2.0f, {UnwrappedTileID(3, 4, 2)});
+    EXPECT_NEAR(*index.getElevation(pitCentre), 75.0 * 2.0, 1e-6);
+    EXPECT_NEAR(*index.getElevation(at(pit + 0.1, pit + 0.8)), 75.0 * 2.0, 1e-6);
+    // The cell east of the pit's: its west corners 75 m, its east ones 100 m
+    EXPECT_NEAR(*index.getElevation(at(pit + 1.25, pit + 0.5)), (75.0 + 25.0 * 0.25) * 2.0, 1e-6);
+    // The cell south-east of the pit's: its top-left corner 75 m, the others 100 m, so the triangle
+    // with the top-left corner is lower where it reaches
+    EXPECT_NEAR(*index.getElevation(at(pit + 1.25, pit + 1.25)), (75.0 + 25.0 * 0.5) * 2.0, 1e-6);
+    EXPECT_NEAR(*index.getElevation(at(pit + 1.75, pit + 1.75)), 100.0 * 2.0, 1e-6);
+    // Outside the mesh tile, the DEM's height
+    EXPECT_NEAR(*index.getElevation(at(200.5, 200.5)), 100.0 * 2.0, 1e-6);
+}
+
+namespace {
+
+// The terrain mesh has 128 cells a side, so a mesh tile one zoom past a 256 px DEM has a vertex for
+// every DEM pixel, at its corners: a DEM pixel's height sits at its centre (between the vertices),
+// and a vertex takes the mean of the four pixels around it. Over a valley one pixel wide the drawn
+// ground stands well above the valley's floor, while the DEM, sampled at the pixel's centre, has the
+// floor. A 256 px Terrarium DEM to z13, as AWS Terrain Tiles: a valley running east to west along
+// one z13 pixel row, its sides rising 40 m a pixel to 400 m over a 1000 m floor.
+constexpr uint32_t valleyTileSize = 256;
+constexpr double valleyFloor = 1000.0;
+constexpr double valleyRise = 40.0;
+
+double valleyHeight(double rowAtZ13, double floorRow) {
+    return valleyFloor + std::min(valleyRise * std::abs(rowAtZ13 - floorRow), 400.0);
+}
+
+std::string makeValleyTile(const Resource& resource, double floorRow) {
+    int z = 0, x = 0, y = 0;
+    const auto name = resource.url.substr(resource.url.rfind('/') + 1);
+    EXPECT_EQ(std::sscanf(name.c_str(), "%d-%d-%d.png", &z, &x, &y), 3) << resource.url;
+    PremultipliedImage image({valleyTileSize, valleyTileSize});
+    for (uint32_t j = 0; j < valleyTileSize; ++j) {
+        // The z13 pixel row of this pixel's centre, a whole number at a z13 pixel's centre
+        const double row = (y + (j + 0.5) / valleyTileSize) * std::exp2(13 - z) * valleyTileSize - 0.5;
+        // Terrarium: R * 256 + G + B / 256 - 32768
+        const double value = valleyHeight(row, floorRow) + 32768.0;
+        const auto whole = static_cast<uint32_t>(value);
+        for (uint32_t i = 0; i < valleyTileSize; ++i) {
+            uint8_t* px = image.data.get() + (j * valleyTileSize + i) * 4;
+            px[0] = static_cast<uint8_t>(whole >> 8);
+            px[1] = static_cast<uint8_t>(whole & 0xFF);
+            px[2] = static_cast<uint8_t>((value - whole) * 256.0);
+            px[3] = 255;
+        }
+    }
+    return encodePNG(image);
+}
+
+// Blue sky behind the terrain, and red ground: a polygon draped over the terrain, which shows on its
+// underside too.
+const char* valleyStyle = R"STYLE({
+  "version": 8,
+  "sources": {
+    "dem": {
+      "type": "raster-dem",
+      "tiles": ["http://example.com/{z}-{x}-{y}.png"],
+      "encoding": "terrarium",
+      "maxzoom": 13,
+      "tileSize": 256
+    },
+    "ground": {
+      "type": "geojson",
+      "data": {"type": "Polygon", "coordinates": [[[-122, 37], [-118, 37], [-118, 40], [-122, 40], [-122, 37]]]}
+    }
+  },
+  "terrain": {"source": "dem", "exaggeration": 1.0},
+  "layers": [
+    {"id": "sky", "type": "background", "paint": {"background-color": "rgb(0, 0, 255)"}},
+    {"id": "ground", "type": "fill", "source": "ground", "paint": {"fill-color": "rgb(255, 0, 0)", "fill-antialias": false}}
+  ]
+})STYLE";
+
+} // namespace
+
+// A DEM tile that has loaded answers the height read whether or not the mesh tile drawn for the spot
+// exists yet, so a read is never empty while only the mesh lags behind the DEM.
+TEST(TerrainElevationIndex, ADEMTileAnswersBeforeItsMeshTileIsBuilt) {
+    const UnwrappedTileID demTile(2, 2, 1); // covers Innsbruck at z2
+    const auto grid = makeGrid(1234.0);
+
+    // No mesh tile at all
+    const TerrainElevationIndex none({{demTile, grid}}, 1.0f);
+    ASSERT_TRUE(none.getElevation(innsbruck));
+    EXPECT_NEAR(*none.getElevation(innsbruck), 1234.0, 0.01);
+
+    // A mesh tile elsewhere
+    const TerrainElevationIndex elsewhere({{demTile, grid}}, 1.0f, {UnwrappedTileID(3, 0, 0)});
+    ASSERT_TRUE(elsewhere.getElevation(innsbruck));
+    EXPECT_NEAR(*elsewhere.getElevation(innsbruck), 1234.0, 0.01);
+
+    // A coarser mesh tile over the spot while the finer DEM tile is the one that has loaded: the mesh
+    // tile cannot draw from a DEM tile deeper than itself, and the read must not go empty
+    const TerrainElevationIndex coarser({{demTile, grid}}, 1.0f, {UnwrappedTileID(1, 1, 0)});
+    ASSERT_TRUE(coarser.getElevation(innsbruck));
+    EXPECT_NEAR(*coarser.getElevation(innsbruck), 1234.0, 0.01);
+}
+
+// A photo preview's eye at a person's height over the ground, set by the height the map reads there
+// (getTerrainElevation) plus half a meter, as an app does it. In a valley one DEM pixel wide the
+// ground the mesh draws stands meters over the DEM's floor, so an eye half a meter over the floor's
+// height was under the drawn ground, and looking level along the valley it saw the ground from
+// underneath in the top half of the view, where the sky is. The height read has to be the drawn
+// ground's.
+TEST(TerrainElevationIndex, AnEyeHalfAMetreOverTheHeightReadIsOverTheDrawnGround) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    // The valley's floor on the z13 pixel row through 38.7 N
+    const double floorRow = std::round(Projection::project(LatLng{38.7, -120.0}, 13).y * valleyTileSize - 0.5);
+    fileSource->tileResponse = [floorRow](const Resource& resource) {
+        Response res;
+        res.data = std::make_shared<std::string>(makeValleyTile(resource, floorRow));
+        return res;
+    };
+    constexpr uint32_t size = 256;
+    HeadlessFrontend frontend{{size, size}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(valleyStyle);
+    map.setBounds(BoundOptions().withMaxPitch(179));
+    // The app holds the eye where it puts it
+    map.setCenterClampedToGround(false);
+
+    // The eye on the floor's pixel row, a third of the way into a pixel from its west edge, looking
+    // level east along the valley. At zoom 13 the mesh tile under it is z14 or z13 (no deeper than
+    // the cover asks), with its vertices on the corners of the DEM pixels.
+    const LatLng eye = Projection::unproject(
+        Point<double>{
+            (std::floor(Projection::project(LatLng{38.7, -120.0}, 13).x * valleyTileSize) + 0.33) / valleyTileSize,
+            (floorRow + 0.5) / valleyTileSize} *
+            util::tileSize_D,
+        8192.0);
+    constexpr double zoom = 13.0;
+    const double scale = std::exp2(zoom);
+    constexpr double fieldOfView = 40.0;
+    const double cameraToCenter = 0.5 * size / std::tan(fieldOfView * std::numbers::pi / 360.0);
+    const LatLng center = Projection::unproject(Projection::project(eye, scale) + Point<double>{cameraToCenter, 0.0},
+                                                scale);
+    const auto lookFrom = [&](double eyeMeters) {
+        map.jumpTo(CameraOptions()
+                       .withFov(fieldOfView)
+                       .withCenter(center)
+                       .withCenterAltitude(eyeMeters)
+                       .withZoom(zoom)
+                       .withPitch(90.0)
+                       .withBearing(90.0));
+        return frontend.render(map).image;
+    };
+
+    // Each new view brings in its own mesh: read again until the height under the eye holds
+    PremultipliedImage image = lookFrom(valleyFloor + 400.0);
+    std::optional<double> ground;
+    for (int i = 0; i < 8; ++i) {
+        const auto read = map.getTerrainElevation(eye);
+        ASSERT_TRUE(read);
+        const bool held = ground && std::abs(*read - *ground) < 0.01;
+        ground = read;
+        image = lookFrom(*ground + 0.5);
+        if (held) {
+            break;
+        }
+    }
+    const auto location = map.getFreeCameraOptions().getLocation();
+    ASSERT_TRUE(location);
+    ASSERT_NEAR(location->altitude, *ground + 0.5, 0.01);
+    ASSERT_NEAR(location->location.latitude(), eye.latitude(), 1e-6);
+    ASSERT_NEAR(location->location.longitude(), eye.longitude(), 1e-6);
+
+    // Level, the horizon is the middle row. The middle columns of the view's top 40 percent look up
+    // the valley, over its floor and between its sides, and must be sky.
+    int red = 0;
+    int blue = 0;
+    for (uint32_t y = 0; y < size * 4 / 10; ++y) {
+        for (uint32_t x = size / 2 - 4; x < size / 2 + 4; ++x) {
+            const uint8_t* px = image.data.get() + (y * size + x) * 4;
+            red += px[0] > 200 && px[2] < 60 ? 1 : 0;
+            blue += px[2] > 200 && px[0] < 60 ? 1 : 0;
+        }
+    }
+    EXPECT_EQ(red, 0) << "ground over the eye (" << blue << " sky pixels), the eye at " << location->altitude
+                      << " m, the height read " << *ground << " m";
+    EXPECT_GT(blue, 0);
 }
