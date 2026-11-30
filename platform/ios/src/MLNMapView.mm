@@ -1342,7 +1342,6 @@ public:
 
 - (void)updateViewsWithCurrentUpdateParameters {
   // Update UIKit elements, prior to rendering
-  [self updateUserLocationAnnotationView];
   [self updateAnnotationViews];
   [self updateCalloutView];
 }
@@ -7108,6 +7107,10 @@ static void *windowScreenContext = &windowScreenContext;
     return;
   }
 
+  // The renderer publishes this frame's terrain mesh just before this callback. The last DEM
+  // tile can hide or reveal the puck even when the map immediately goes idle.
+  [self updateUserLocationAnnotationView];
+
   if (_isChangingAnnotationLayers) {
     _isChangingAnnotationLayers = NO;
     [self.style didChangeValueForKey:@"layers"];
@@ -7589,7 +7592,13 @@ static void *windowScreenContext = &windowScreenContext;
       annotationView.center = userPoint;
     };
 
-    if (duration > 0) {
+    if (annotationView.hidden) {
+      // The last visible position can be on the other side of a ridge. Reveal the puck at
+      // the new fix, even if a position animation was still running when it disappeared.
+      [annotationView.layer removeAnimationForKey:@"position"];
+      [UIView performWithoutAnimation:animation];
+      duration = 0;
+    } else if (duration > 0) {
       [UIView animateWithDuration:duration
                             delay:0
                           options:(UIViewAnimationOptionCurveLinear |

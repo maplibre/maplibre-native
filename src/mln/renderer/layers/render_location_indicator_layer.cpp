@@ -638,15 +638,30 @@ protected:
         radiusChanged = false;
     }
 
-    // Size in "map pixels" for a screen pixel
-    static float pixelSizeToWorldSizeH(const LatLng& pos, const TransformState& s, double elevation) {
-        ScreenCoordinate posScreen = latLngToScreenCoordinate(pos, s, elevation);
-        ScreenCoordinate posScreenLeftPx = posScreen;
-        posScreenLeftPx.x -= 1;
-        LatLng posLeftPx = screenCoordinateToLatLng(posScreenLeftPx, s, elevation);
-        Point<double> posMerc = project(pos, s);
-        Point<double> posLeftPxMerc = project(posLeftPx, s);
-        return vec2(posMerc - posLeftPxMerc).length();
+    // Map pixels spanned by one horizontal screen pixel in the plane of the sprite.
+    // The local origin projects to the puck anchor. Solve for a point one pixel left of it
+    // on that same plane; unprojecting to the ground would stop at the horizon on an uphill ray.
+    static float pixelSizeToWorldSizeH(const mat4& projection, const TransformState& state) {
+        const double w = projection[15];
+        if (w <= 0.0 || state.getSize().isEmpty()) return 1.0f;
+
+        const double pixel = 2.0 / state.getSize().width;
+        const double x = projection[12] / w;
+        const double y = projection[13] / w;
+
+        // For local position (dx, dy, 0), clip.x = (x - pixel) * clip.w and clip.y = y * clip.w.
+        const double xx = projection[0] - x * projection[3];
+        const double xy = projection[4] - x * projection[7];
+        const double yx = projection[1] - y * projection[3];
+        const double yy = projection[5] - y * projection[7];
+        const double area = xx * yy - xy * yx;
+        const double determinant = area + pixel * (projection[3] * yy - projection[7] * yx);
+        // An edge-on plane or a parallel neighboring ray has no unique ground intersection.
+        constexpr double epsilon = 1e-10;
+        if (std::abs(area) <= epsilon || std::abs(determinant) <= epsilon) {
+            return static_cast<float>(w / state.getCameraToCenterDistance());
+        }
+        return static_cast<float>(std::abs(pixel * w / determinant) * std::hypot(yx, yy));
     }
 
     static vec2 verticalDirectionMercator(const ScreenCoordinate& pos,
@@ -717,7 +732,7 @@ protected:
         Point<double> verticalShift = hatShadowShiftVector(params.puckPosition, params);
         const float horizontalScaleFactor =
             (1.0f - params.perspectiveCompensation) +
-            util::clamp(pixelSizeToWorldSizeH(params.puckPosition, s, params.puckElevation), 0.8f, 10.1f) *
+            util::clamp(pixelSizeToWorldSizeH(projectionPuck, s), 0.8f, 10.1f) *
                 params.perspectiveCompensation; // Compensation factor for the perspective deformation
         //     ^ clamping this to 0.8 to avoid growing the puck too much close to the camera.
 

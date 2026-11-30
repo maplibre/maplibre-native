@@ -29,6 +29,7 @@
 #include <mln/renderer/bucket.hpp>      // drape signature: Bucket::getID content revision
 #include <mln/util/hash.hpp>            // drape signature: hash_combine
 #include <map>
+#include <utility>
 #include <mln/renderer/render_terrain.hpp>
 #include <mln/renderer/dem_elevation_provider.hpp>
 #include <mln/renderer/layers/terrain_layer_tweaker.hpp>
@@ -729,8 +730,31 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
         // draw layer groups, translucent pass; draped groups render only into the
         // terrain render targets (RenderTarget::renderDrapedLayerGroups)
+#if MLN_RENDER_BACKEND_OPENGL
+        // The OpenGL location indicator still renders through a legacy item.
+        auto legacy = layerRenderItems.begin();
+        auto remaining = static_cast<uint32_t>(layerRenderItems.size());
+        const auto renderLegacyItem = [&] {
+            const RenderItem& item = *legacy++;
+            --remaining;
+            if (item.hasRenderPass(parameters.pass)) {
+                item.render(parameters);
+            }
+        };
+#endif
         parameters.currentLayer = static_cast<uint32_t>(orchestrator.numLayerGroups()) - 1;
         orchestrator.visitLayerGroups([&](LayerGroupBase& layerGroup) {
+#if MLN_RENDER_BACKEND_OPENGL
+            // On terrain the location indicator cannot use the constant
+            // sublayer depth: the ground itself already occupies the depth buffer.
+            // Composite it at its style index so subsequent layers (including
+            // translucent extrusions) cover only the pixels they actually draw.
+            if (parameters.terrain) {
+                while (legacy != layerRenderItems.end() && std::cmp_less(legacy->index, layerGroup.getLayerIndex())) {
+                    renderLegacyItem();
+                }
+            }
+#endif
             if (!parameters.terrain || layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
                 !layerGroup.shouldRenderToTerrain()) {
                 layerGroup.render(orchestrator, parameters);
@@ -740,18 +764,16 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             }
         });
 
-        // Finally, render any legacy layers which have not been converted to drawables.
-        // Note that they may be out of order, this is just a temporary fix for `RenderLocationIndicatorLayer` (#2216)
+#if MLN_RENDER_BACKEND_OPENGL
+        // Finish the layers above the last group. Flat maps still use the
+        // original sublayer depth range for their legacy items.
         parameters.depthRangeSize = 1 - (layerRenderItems.size() + 2) * PaintParameters::numSublayers *
                                             PaintParameters::depthEpsilon;
-        int32_t i = static_cast<int32_t>(layerRenderItems.size()) - 1;
-        for (auto it = layerRenderItems.begin(); it != layerRenderItems.end() && i >= 0; ++it, --i) {
-            parameters.currentLayer = i;
-            const RenderItem& item = *it;
-            if (item.hasRenderPass(parameters.pass)) {
-                item.render(parameters);
-            }
+        while (legacy != layerRenderItems.end()) {
+            parameters.currentLayer = remaining - 1;
+            renderLegacyItem();
         }
+#endif
     };
 
     const auto drawableDebugOverlays = [&] {
