@@ -1,8 +1,6 @@
 #include <mln/plugin/plugin_registry.hpp>
 #include <mln/layermanager/layer_manager.hpp>
 #include <mln/style/layers/plugin_style_layer.hpp>
-#include <mln/style/layers/symbol_layer_impl.hpp>
-#include <mln/style/layers/symbol_layer_properties.hpp>
 #include <mln/style/image_impl.hpp>
 #include <mln/style/conversion/json.hpp>
 #include <mln/style/conversion/layer.hpp>
@@ -584,7 +582,25 @@ struct TileResourceRecord {
     std::vector<std::string> created;
     unsigned destroyed = 0;
     std::vector<void*> featureHandles;
+    unsigned layoutsCreated = 0;
+    unsigned layoutsFinished = 0;
+    std::vector<size_t> featurePropertyCounts;
 } tileResources;
+
+// Records the errors of a tile, which otherwise only reach the map's observer.
+class TileErrors final : public TileObserver {
+public:
+    void onTileError(Tile&, std::exception_ptr error) override {
+        try {
+            std::rethrow_exception(error);
+        } catch (const std::exception& exception) {
+            messages.emplace_back(exception.what());
+        } catch (...) {
+            messages.emplace_back("unknown error");
+        }
+    }
+    std::vector<std::string> messages;
+};
 
 } // namespace
 
@@ -689,16 +705,19 @@ TEST(PluginApi, WaitsForResourcesWhenAnImageIsAnsweredDuringParse) {
     ResourceDescriptor input("test.resources-image");
     input.layer.create_layout = [](const mln_plugin_layout_context_v1*, void** instance) {
         static int layout = 0;
+        ++tileResources.layoutsCreated;
         *instance = &layout;
         return MLN_PLUGIN_STATUS_OK;
     };
     input.layer.layout_feature = [](void*, const mln_plugin_feature_v1* feature) {
+        tileResources.featurePropertyCounts.push_back(feature->layout_property_count);
         if (feature->layout_property_count == 1) {
             tileResources.featureHandles.push_back(feature->layout_properties[0].value.data.resource_value.handle);
         }
         return MLN_PLUGIN_STATUS_OK;
     };
     input.layer.finish_layout = [](void*, mln_plugin_bucket_v1* output) {
+        ++tileResources.layoutsFinished;
         *output = {};
         output->struct_size = sizeof(*output);
         return MLN_PLUGIN_STATUS_OK;
@@ -712,16 +731,27 @@ TEST(PluginApi, WaitsForResourcesWhenAnImageIsAnsweredDuringParse) {
         ++tileResources.destroyed;
         delete static_cast<std::string*>(handle);
     };
+    // An image property makes the layout request its image during parse(), before the resources.
+    const std::string patternName = "test-pattern";
+    std::array<mln_plugin_property_descriptor_v1, 2> properties{input.properties[0], {}};
+    properties[1].struct_size = sizeof(properties[1]);
+    properties[1].name = view(patternName);
+    properties[1].type = MLN_PLUGIN_VALUE_IMAGE;
+    properties[1].default_value = {sizeof(mln_plugin_value), MLN_PLUGIN_VALUE_IMAGE, {}};
+    input.layer.properties = properties.data();
+    input.layer.property_count = properties.size();
     ASSERT_EQ(MLN_PLUGIN_STATUS_OK, mln_plugin_register_v1(&input.descriptor, nullptr, 0));
 
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(StubFileSource::ResponseType::Manual);
+    std::vector<std::string> requested;
     fileSource->response = [&](const Resource& resource) -> std::optional<Response> {
+        requested.push_back(resource.url);
         Response response;
         response.data = std::make_shared<std::string>("glb of " + resource.url);
         return response;
     };
-    // The icon is already loaded, so the image manager answers as soon as the tile asks.
+    // The image is already loaded, so the image manager answers as soon as the tile asks.
     auto imageManager = ImageManager::create();
     imageManager->addImage(makeMutable<style::Image::Impl>("pin", PremultipliedImage({4, 4}), 1.0f));
     imageManager->setLoaded(true);
@@ -742,16 +772,12 @@ TEST(PluginApi, WaitsForResourcesWhenAnImageIsAnsweredDuringParse) {
 
     style::conversion::Error error;
     const auto models = style::conversion::convertJSON<std::unique_ptr<style::Layer>>(
-        R"({"id":"models","source":"points","type":")" + input.type + R"(","layout":{"test-model":["get","url"]}})",
+        R"({"id":"models","source":"points","type":")" + input.type +
+            R"(","layout":{"test-model":["get","url"]},"paint":{"test-pattern":"pin"}})",
         error);
     ASSERT_TRUE(models) << error.message;
-    const auto pins = style::conversion::convertJSON<std::unique_ptr<style::Layer>>(
-        R"({"id":"pins","source":"points","type":"symbol","layout":{"icon-image":"pin"}})", error);
-    ASSERT_TRUE(pins) << error.message;
-    const std::vector<Immutable<style::LayerProperties>> layers{
-        makeMutable<style::PluginStyleLayerProperties>(
-            staticImmutableCast<style::PluginStyleLayer::Impl>((*models)->baseImpl)),
-        makeMutable<style::SymbolLayerProperties>(staticImmutableCast<style::SymbolLayer::Impl>((*pins)->baseImpl))};
+    const std::vector<Immutable<style::LayerProperties>> layers{makeMutable<style::PluginStyleLayerProperties>(
+        staticImmutableCast<style::PluginStyleLayer::Impl>((*models)->baseImpl))};
 
     mapbox::feature::feature_collection<int16_t> features;
     mapbox::feature::feature<int16_t> car{mapbox::geometry::point<int16_t>(100, 100)};
@@ -759,13 +785,21 @@ TEST(PluginApi, WaitsForResourcesWhenAnImageIsAnsweredDuringParse) {
     features.push_back(std::move(car));
     {
         GeoJSONTile tile(OverscaledTileID(0, 0, 0), "points", parameters, std::make_shared<PointData>(features));
+        TileErrors errors;
+        tile.setObserver(&errors);
         tile.setLayers(layers, nullptr);
         // The image answered during parse(), but the model has not arrived, so nothing is laid out yet.
         EXPECT_FALSE(tile.isComplete());
-        EXPECT_TRUE(tileResources.featureHandles.empty());
+        EXPECT_EQ(0u, tileResources.layoutsCreated);
 
         fileSource->respondToAll();
+        EXPECT_EQ((std::vector<std::string>{"asset://car.glb"}), requested);
         EXPECT_TRUE(tile.isComplete());
+        EXPECT_EQ(std::vector<std::string>{}, errors.messages);
+        EXPECT_EQ((std::vector<std::string>{"glb of asset://car.glb"}), tileResources.created);
+        EXPECT_EQ(1u, tileResources.layoutsCreated);
+        EXPECT_EQ(1u, tileResources.layoutsFinished);
+        EXPECT_EQ(std::vector<size_t>{1}, tileResources.featurePropertyCounts);
         ASSERT_EQ(1u, tileResources.featureHandles.size());
         ASSERT_NE(nullptr, tileResources.featureHandles[0]);
         EXPECT_EQ("glb of asset://car.glb", *static_cast<std::string*>(tileResources.featureHandles[0]));
