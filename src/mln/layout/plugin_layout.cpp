@@ -118,30 +118,14 @@ void PluginLayout::prepareResources(const LayoutResourceMap& resources) {
     for (const auto& url : resourceURLs) {
         const auto resource = resources.find(url);
         if (resource == resources.end() || !resource->second) continue;
-        auto handle = resource->second->getOrCreate(
-            registration.get(), [&](const std::string& data) -> std::shared_ptr<void> {
-                void* created = nullptr;
-                const auto status = registration->createResource(
-                    {url.data(), url.size()}, reinterpret_cast<const uint8_t*>(data.data()), data.size(), &created);
-                // Every returned handle transfers to the host, including on failure.
-                std::shared_ptr<void> owned = created ? std::shared_ptr<void>(created, registration->destroyResource)
-                                                      : nullptr;
-                if (status != MLN_PLUGIN_STATUS_OK) {
-                    Log::Error(
-                        Event::Style,
-                        "Plugin layer type '" + registration->type + "' failed to create resource '" + url + "'");
-                    return nullptr;
-                }
-                return owned;
-            });
-        resourceHandles.insert_or_assign(url, std::move(handle));
+        resourceHandles.insert_or_assign(url, resource->second->handle(*registration, url));
     }
 }
 
 void* PluginLayout::resourceHandle(const std::string& url) const {
     if (url.empty()) return nullptr;
     const auto handle = resourceHandles.find(url);
-    return handle == resourceHandles.end() ? nullptr : handle->second.get();
+    return handle == resourceHandles.end() || !handle->second ? nullptr : handle->second->value;
 }
 
 void PluginLayout::createBucket(const ImagePositions& imagePositions,

@@ -1,3 +1,4 @@
+#include <mln/plugin/plugin_registry.hpp>
 #include <mln/test/stub_file_source.hpp>
 #include <mln/tile/layout_resource_manager.hpp>
 #include <mln/storage/response.hpp>
@@ -168,32 +169,74 @@ TEST(LayoutResourceManager, CancelsARequestNoTileWaitsFor) {
     EXPECT_TRUE(fixture.requested.empty());
 }
 
-TEST(LayoutResource, CreatesAnObjectOncePerOwnerAcrossThreads) {
-    const LayoutResource resource(std::make_shared<const std::string>("bytes"));
-    std::atomic<int> creates{0};
-    const auto create = [&](const std::string& data) -> std::shared_ptr<void> {
-        ++creates;
-        return std::make_shared<std::string>(data);
-    };
-    const int owner = 0, otherOwner = 0;
-    std::vector<std::shared_ptr<void>> made(8);
-    std::vector<std::thread> threads;
-    for (auto& result : made) threads.emplace_back([&] { result = resource.getOrCreate(&owner, create); });
-    for (auto& thread : threads) thread.join();
-    EXPECT_EQ(1, creates.load());
-    for (const auto& result : made) EXPECT_EQ(made.front(), result);
+namespace {
 
-    EXPECT_NE(made.front(), resource.getOrCreate(&otherOwner, create));
-    EXPECT_EQ(2, creates.load());
+std::atomic<int> resourcesCreated{0};
+std::atomic<int> resourcesDestroyed{0};
+
+mln_plugin_status createResource(mln_plugin_string, const uint8_t* data, size_t size, void** handle) {
+    ++resourcesCreated;
+    const std::string bytes(reinterpret_cast<const char*>(data), size);
+    *handle = new std::string(bytes);
+    // A broken file still hands its handle to the host, which must destroy it.
+    return bytes == "broken" ? MLN_PLUGIN_STATUS_CALLBACK_ERROR : MLN_PLUGIN_STATUS_OK;
+}
+
+void destroyResource(void* handle) {
+    ++resourcesDestroyed;
+    delete static_cast<std::string*>(handle);
+}
+
+plugin::RegisteredLayerPtr resourceLayerType(const char* type) {
+    plugin::LayerType layerType;
+    layerType.type = type;
+    layerType.createResource = createResource;
+    layerType.destroyResource = destroyResource;
+    return std::make_shared<const plugin::RegisteredLayer>(std::move(layerType));
+}
+
+} // namespace
+
+TEST(LayoutResource, CreatesAHandleOncePerLayerTypeAcrossThreads) {
+    resourcesCreated = resourcesDestroyed = 0;
+    const auto layerType = resourceLayerType("test.resource");
+    const auto otherLayerType = resourceLayerType("test.other-resource");
+    {
+        const LayoutResource resource(std::make_shared<const std::string>("bytes"));
+        std::vector<std::shared_ptr<const PluginResourceHandle>> made(8);
+        std::vector<std::thread> threads;
+        for (auto& result : made) {
+            threads.emplace_back([&] { result = resource.handle(*layerType, "asset://car.glb"); });
+        }
+        for (auto& thread : threads) thread.join();
+        EXPECT_EQ(1, resourcesCreated.load());
+        ASSERT_TRUE(made.front());
+        EXPECT_EQ("bytes", *static_cast<const std::string*>(made.front()->value));
+        for (const auto& result : made) EXPECT_EQ(made.front(), result);
+
+        EXPECT_NE(made.front(), resource.handle(*otherLayerType, "asset://car.glb"));
+        EXPECT_EQ(2, resourcesCreated.load());
+        EXPECT_EQ(0, resourcesDestroyed.load());
+    }
+    // Each handle is destroyed once, with the resource.
+    EXPECT_EQ(2, resourcesDestroyed.load());
 }
 
 TEST(LayoutResource, CreatesNothingFromAFailedLoad) {
+    resourcesCreated = resourcesDestroyed = 0;
+    const auto layerType = resourceLayerType("test.failed-resource");
     const LayoutResource resource(nullptr);
-    const int owner = 0;
-    bool called = false;
-    EXPECT_EQ(nullptr, resource.getOrCreate(&owner, [&](const std::string&) -> std::shared_ptr<void> {
-        called = true;
-        return std::make_shared<int>(1);
-    }));
-    EXPECT_FALSE(called);
+    EXPECT_EQ(nullptr, resource.handle(*layerType, "asset://car.glb"));
+    EXPECT_EQ(0, resourcesCreated.load());
+}
+
+TEST(LayoutResource, DestroysTheHandleOfAFailedCreation) {
+    resourcesCreated = resourcesDestroyed = 0;
+    const auto layerType = resourceLayerType("test.broken-resource");
+    const LayoutResource resource(std::make_shared<const std::string>("broken"));
+    EXPECT_EQ(nullptr, resource.handle(*layerType, "asset://car.glb"));
+    EXPECT_EQ(nullptr, resource.handle(*layerType, "asset://car.glb"));
+    // Created once, and its handle destroyed at once.
+    EXPECT_EQ(1, resourcesCreated.load());
+    EXPECT_EQ(1, resourcesDestroyed.load());
 }

@@ -1,9 +1,9 @@
 #pragma once
 
+#include <mln/plugin/plugin_api.h>
 #include <mln/util/chrono.hpp>
 
 #include <cstdint>
-#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -16,8 +16,28 @@ class AsyncRequest;
 class FileSource;
 class Response;
 
+namespace plugin {
+struct RegisteredLayer;
+} // namespace plugin
+
+// What a plugin layer type's create_resource made from a resource. Its destroy_resource frees it.
+class PluginResourceHandle {
+public:
+    PluginResourceHandle(void* value_, mln_plugin_destroy_resource_fn destroy_)
+        : value(value_),
+          destroy(destroy_) {}
+    ~PluginResourceHandle() { destroy(value); }
+    PluginResourceHandle(const PluginResourceHandle&) = delete;
+    PluginResourceHandle& operator=(const PluginResourceHandle&) = delete;
+
+    void* const value;
+
+private:
+    const mln_plugin_destroy_resource_fn destroy;
+};
+
 // The bytes of a URL that a layout needs before it builds its buckets, shared by the tiles that use the URL.
-// A layer type makes its own object from the bytes once, through getOrCreate. The objects live as long as the
+// Each layer type makes its handle from the bytes once, through handle(). The handles live as long as the
 // resource, which lives until the last tile that uses it lets it go.
 class LayoutResource {
 public:
@@ -27,14 +47,14 @@ public:
     // Null when the URL could not be loaded.
     const std::shared_ptr<const std::string> data;
 
-    // The object that `create` makes from the bytes for `owner`: made by the first call, on any thread, and
-    // returned by every later call. A null result is kept too, so `create` runs at most once per owner.
-    std::shared_ptr<void> getOrCreate(const void* owner,
-                                      const std::function<std::shared_ptr<void>(const std::string&)>& create) const;
+    // The handle that the layer type's create_resource makes from the bytes at url: made by the first call, on any
+    // thread, and returned by every later call. Null when the URL could not be loaded or create_resource failed. A
+    // null result is kept too, so create_resource runs at most once per layer type.
+    std::shared_ptr<const PluginResourceHandle> handle(const plugin::RegisteredLayer&, const std::string& url) const;
 
 private:
     mutable std::mutex mutex;
-    mutable std::map<const void*, std::shared_ptr<void>> created;
+    mutable std::map<const plugin::RegisteredLayer*, std::shared_ptr<const PluginResourceHandle>> handles;
 };
 
 using LayoutResourceDependencies = std::set<std::string>;

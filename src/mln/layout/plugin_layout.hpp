@@ -49,7 +49,7 @@ private:
     bool needsImages = false;
     // The URLs that the RESOURCE properties of the layer evaluate to in this tile, and the handles made from them.
     LayoutResourceDependencies resourceURLs;
-    std::map<std::string, std::shared_ptr<void>> resourceHandles;
+    std::map<std::string, std::shared_ptr<const PluginResourceHandle>> resourceHandles;
     const float zoom;
     const bool stillImage;
     const std::shared_ptr<const GlobalStateMap> globalState;

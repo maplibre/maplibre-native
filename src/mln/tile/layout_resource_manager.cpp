@@ -1,5 +1,6 @@
 #include <mln/tile/layout_resource_manager.hpp>
 
+#include <mln/plugin/plugin_registry.hpp>
 #include <mln/storage/file_source.hpp>
 #include <mln/storage/resource.hpp>
 #include <mln/storage/response.hpp>
@@ -19,13 +20,27 @@ constexpr Seconds maxRetryDelay{300};
 
 } // namespace
 
-std::shared_ptr<void> LayoutResource::getOrCreate(
-    const void* owner, const std::function<std::shared_ptr<void>(const std::string&)>& create) const {
+std::shared_ptr<const PluginResourceHandle> LayoutResource::handle(const plugin::RegisteredLayer& layerType,
+                                                                   const std::string& url) const {
     std::lock_guard lock(mutex);
-    const auto found = created.find(owner);
-    if (found != created.end()) return found->second;
-    auto made = data ? create(*data) : nullptr;
-    created.emplace(owner, made);
+    const auto found = handles.find(&layerType);
+    if (found != handles.end()) return found->second;
+    std::shared_ptr<const PluginResourceHandle> made;
+    if (data) {
+        void* created = nullptr;
+        const auto status = layerType.createResource(
+            {url.data(), url.size()}, reinterpret_cast<const uint8_t*>(data->data()), data->size(), &created);
+        // Every returned handle transfers to the host, including on failure.
+        auto owned = created ? std::make_shared<const PluginResourceHandle>(created, layerType.destroyResource)
+                             : nullptr;
+        if (status == MLN_PLUGIN_STATUS_OK) {
+            made = std::move(owned);
+        } else {
+            Log::Error(Event::Style,
+                       "Plugin layer type '" + layerType.type + "' failed to create resource '" + url + "'");
+        }
+    }
+    handles.emplace(&layerType, made);
     return made;
 }
 
