@@ -9,9 +9,18 @@ namespace shaders {
 
 using FillShaderSource = ShaderSource<BuiltIn::FillShader, gfx::Backend::Type::Metal>;
 
-const std::array<AttributeInfo, 2> FillShaderSource::attributes = {
+const std::array<AttributeInfo, 3> FillShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, fillUBOCount + 0, idFillPosVertexAttribute},
-    AttributeInfo{1, gfx::AttributeDataType::UInt, fillUBOCount + 1, idFillColorVertexAttribute},
+
+    // Used only in rounded corners
+    AttributeInfo{1, gfx::AttributeDataType::Short2, fillUBOCount + 1, idFillNeighborVertexAttribute},
+
+    // Feature-table index. Paint values are read from the feature buffer.
+    AttributeInfo{2, gfx::AttributeDataType::UInt, fillUBOCount + 2, idFillColorVertexAttribute},
+};
+const std::array<AttributeInfo, 1> FillShaderSource::instanceAttributes = {
+    // Used only in rounded corners
+    AttributeInfo{3, gfx::AttributeDataType::UInt3, fillUBOCount + 3, idFillTriangleIndicesAttribute},
 };
 const std::array<TextureInfo, 0> FillShaderSource::textures = {};
 
@@ -31,9 +40,18 @@ const std::array<TextureInfo, 0> FillOutlineShaderSource::textures = {};
 
 using FillPatternShaderSource = ShaderSource<BuiltIn::FillPatternShader, gfx::Backend::Type::Metal>;
 
-const std::array<AttributeInfo, 2> FillPatternShaderSource::attributes = {
+const std::array<AttributeInfo, 3> FillPatternShaderSource::attributes = {
     AttributeInfo{0, gfx::AttributeDataType::Short2, fillUBOCount + 0, idFillPosVertexAttribute},
-    AttributeInfo{1, gfx::AttributeDataType::UInt, fillUBOCount + 1, idFillColorVertexAttribute},
+
+    // Used only in rounded corners
+    AttributeInfo{1, gfx::AttributeDataType::Short2, fillUBOCount + 1, idFillNeighborVertexAttribute},
+
+    // Feature-table index. Paint values are read from the feature buffer.
+    AttributeInfo{2, gfx::AttributeDataType::UInt, fillUBOCount + 2, idFillColorVertexAttribute},
+};
+const std::array<AttributeInfo, 1> FillPatternShaderSource::instanceAttributes = {
+    // Used only in rounded corners
+    AttributeInfo{3, gfx::AttributeDataType::UInt3, fillUBOCount + 3, idFillTriangleIndicesAttribute},
 };
 const std::array<TextureInfo, 1> FillPatternShaderSource::textures = {
     TextureInfo{0, idFillImageTexture},

@@ -1030,6 +1030,7 @@ void RenderLocationIndicatorLayer::render(PaintParameters& paintParameters) {
     }
 
     // Reset GL state to a known state so the CustomLayer always has a clean slate.
+    glContext.program = 0;
     glContext.bindVertexArray = 0;
     glContext.setDepthMode(paintParameters.depthModeForSublayer(0, gfx::DepthMaskType::ReadOnly));
     glContext.setStencilMode(gfx::StencilMode::disabled());
@@ -1118,6 +1119,12 @@ void RenderLocationIndicatorLayer::update(gfx::ShaderRegistry& shaders,
     }
 
     auto* localLayerGroup = static_cast<LayerGroup*>(layerGroup.get());
+
+    // recreate drawables if any is dropped
+    constexpr std::size_t locationIndicatorDrawables = 5;
+    if (localLayerGroup->getDrawableCount() != locationIndicatorDrawables) {
+        removeAllDrawables();
+    }
 
     if (localLayerGroup->getDrawableCount() == 0) {
         // create empty drawable using a builder
