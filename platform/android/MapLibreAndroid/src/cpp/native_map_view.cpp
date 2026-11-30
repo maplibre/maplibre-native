@@ -101,8 +101,7 @@ NativeMapView::NativeMapView(jni::JNIEnv& _env,
         .withConstrainMode(ConstrainMode::HeightOnly)
         .withViewportMode(ViewportMode::Default)
         .withCrossSourceCollisions(NativeMapOptions::crossSourceCollisions(_env, jNativeMapOptions))
-        .withFastPFOREnabled(NativeMapOptions::fastPFOREnabled(_env, jNativeMapOptions))
-        .withRenderedFeatureInfo(NativeMapOptions::featureInfoEnabled(_env, jNativeMapOptions));
+        .withFastPFOREnabled(NativeMapOptions::fastPFOREnabled(_env, jNativeMapOptions));
 
     // Create the core map
     map = std::make_unique<mln::Map>(*rendererFrontend,
@@ -111,6 +110,9 @@ NativeMapView::NativeMapView(jni::JNIEnv& _env,
                                      mln::android::FileSource::getSharedResourceOptions(_env, jFileSource),
                                      mln::android::FileSource::getSharedClientOptions(_env, jFileSource),
                                      mln::android::NativeMapOptions::getActionJournalOptions(_env, jNativeMapOptions));
+    if (NativeMapOptions::featureInfoEnabled(_env, jNativeMapOptions)) {
+        map->setCaptureRenderedFeatureInfo(true);
+    }
 }
 
 /**

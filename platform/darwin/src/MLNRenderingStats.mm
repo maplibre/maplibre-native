@@ -1,4 +1,5 @@
 #import "MLNRenderingStats_Private.h"
+#import "MLNValueEvaluator.h"
 
 #import <CoreGraphics/CoreGraphics.h>
 
@@ -48,6 +49,11 @@
       [tileIDs addObject:[[MLNOverscaledTileID alloc] initWithTileID:tileID]];
     }
     _tileIDs = tileIDs;
+    if (info.properties) {
+      _properties = ValueEvaluator()(*info.properties);
+    } else {
+      _properties = @{};
+    }
   }
   return self;
 }

@@ -1,5 +1,6 @@
 #include "rendering_stats.hpp"
 
+#include "gson/json_object.hpp"
 #include "java/util.hpp"
 
 #include <mln/gfx/rendering_stats.hpp>
@@ -49,12 +50,15 @@ struct FeatureInfoTag {
     static constexpr auto Name() { return "org/maplibre/android/maps/RenderingStats$FeatureInfo"; }
     static auto New(JNIEnv& env, const std::string& featureID, const gfx::RenderingStats::FeatureInfo& info) {
         const auto& javaClass = Class<FeatureInfoTag>::Singleton(env);
-        static const auto constructor = javaClass.GetConstructor<String, Object<NDCBoundTag>, Object<Set>>(env);
+        static const auto constructor =
+            javaClass.GetConstructor<String, Object<NDCBoundTag>, Object<Set>, Object<gson::JsonObject>>(env);
+        const PropertyMap empty;
         return javaClass.New(env,
                              constructor,
                              Make<String>(env, featureID),
                              NDCBoundTag::New(env, info.ndcBound),
-                             makeTileSet(env, info.tileIDs));
+                             makeTileSet(env, info.tileIDs),
+                             gson::JsonObject::New(env, info.properties ? *info.properties : empty));
     }
 
 protected:

@@ -136,7 +136,8 @@ SymbolLayout::SymbolLayout(const BucketParameters& parameters,
       tileSize(static_cast<uint32_t>(util::tileSize_D * overscaling)),
       tilePixelRatio(static_cast<float>(util::EXTENT) / tileSize),
       layout(createLayout(toSymbolLayerProperties(layers.at(0)).layerImpl().layout, zoom, parameters.globalState)),
-      retainFeaturesById(parameters.retainFeaturesById) {
+      retainFeaturesById(parameters.retainFeaturesById),
+      renderedFeatureProperties(parameters.renderedFeatureProperties) {
     const SymbolLayer::Impl& leader = toSymbolLayerProperties(layers.at(0)).layerImpl();
 
     textSize = leader.layout.get<TextSize>();
@@ -1070,6 +1071,9 @@ void SymbolLayout::createBucket(const ImagePositions&,
         const auto& feature = features.at(symbolInstance.getLayoutFeatureIndex());
         const auto retainFeatureId = (retainFeaturesById && feature.feature) ? Bucket::getRetainFeatureID(feature)
                                                                              : std::optional<std::string>{};
+        if (retainFeatureId && !bucket->hasRetainedFeatureProperties(*retainFeatureId)) {
+            bucket->retainFeatureProperties(*retainFeatureId, renderedFeatureProperties.capture(feature));
+        }
 
         // Insert final placement into collision tree and add glyphs/icons to buffers
 

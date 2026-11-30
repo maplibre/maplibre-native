@@ -153,6 +153,7 @@ private:
 
     bool needFinalizeSymbolsVal = false;
     bool retainFeaturesById = false;
+    RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
 };
 
 } // namespace mln

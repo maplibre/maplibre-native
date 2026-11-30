@@ -25,6 +25,8 @@ MLN_EXPORT
 /// NDC positive is up/right
 @property (readonly, nonatomic) CGRect ndcBound;
 @property (readonly, nonatomic) NSSet<MLNOverscaledTileID *> *tileIDs;
+/// Source properties captured with this feature. Empty when property capture is disabled.
+@property (readonly, nonatomic) NSDictionary<NSString *, id> *properties;
 @end
 
 MLN_EXPORT

@@ -235,7 +235,7 @@ void RenderLineLayer::captureRenderedFeatures(const LineBucket& bucket,
         };
 
         if (const auto bound = computeFeatureNDCBound(featureEntry.vertexCount, *tileMatrix, getVertex)) {
-            stats.addRenderedFeature(featureID, *bound, {tileID});
+            stats.addRenderedFeature(featureID, *bound, {tileID}, featureEntry.properties);
         }
     }
 }
@@ -426,7 +426,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         auto& paintPropertyBinders = bucket.paintPropertyBinders.at(getID());
         const auto& evaluated = getEvaluated<LineLayerProperties>(renderData->layerProperties);
 
-        if (parameters->captureRenderedFeatures) {
+        if (bucket.retainsFeaturesById()) {
             const auto& params = renderTree.getParameters().transformParams;
             captureRenderedFeatures(bucket, tile, paintPropertyBinders, evaluated, state, params);
         }

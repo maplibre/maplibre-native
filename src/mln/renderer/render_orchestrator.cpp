@@ -234,7 +234,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                   .tileLodMode = updateParameters->tileLodMode,
                                   .dynamicTextureAtlas = dynamicTextureAtlas,
                                   .globalState = globalState,
-                                  .captureRenderedFeatures = updateParameters->captureRenderedFeatures};
+                                  .captureRenderedFeatures = updateParameters->captureRenderedFeatures,
+                                  .renderedFeatureProperties = updateParameters->renderedFeatureProperties};
 
     glyphManager->setURL(updateParameters->glyphURL);
     glyphManager->setFontFaces(updateParameters->fontFaces);

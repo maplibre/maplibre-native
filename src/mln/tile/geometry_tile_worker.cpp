@@ -41,6 +41,7 @@ GeometryTileWorker::GeometryTileWorker(OptionalActorRef<GeometryTileWorker> self
                                        gfx::DynamicTextureAtlasPtr dynamicTextureAtlas_,
                                        std::shared_ptr<FontFaces> fontFaces_,
                                        bool captureRenderedFeatures_,
+                                       RenderedFeatureProperties renderedFeatureProperties_,
                                        TileObserver* observer_)
     : self(std::move(self_)),
       parent(std::move(parent_)),
@@ -51,6 +52,7 @@ GeometryTileWorker::GeometryTileWorker(OptionalActorRef<GeometryTileWorker> self
       mode(mode_),
       pixelRatio(pixelRatio_),
       captureRenderedFeatures(captureRenderedFeatures_),
+      renderedFeatureProperties(std::move(renderedFeatureProperties_)),
       showCollisionBoxes(showCollisionBoxes_),
       dynamicTextureAtlas(dynamicTextureAtlas_),
       fontFaces(fontFaces_),
@@ -463,7 +465,8 @@ void GeometryTileWorker::parse() {
                                     .pixelRatio = pixelRatio,
                                     .layerType = leaderImpl.getTypeInfo(),
                                     .globalState = globalState,
-                                    .retainFeaturesById = captureRenderedFeatures};
+                                    .retainFeaturesById = captureRenderedFeatures,
+                                    .renderedFeatureProperties = renderedFeatureProperties};
 
         auto geometryLayer = (*data)->getLayer(leaderImpl.sourceLayer);
         if (!geometryLayer) {
@@ -503,6 +506,7 @@ void GeometryTileWorker::parse() {
             std::shared_ptr<Bucket> bucket = LayerManager::get()->createBucket(parameters, group);
 
             bucket->setRetainFeaturesById(captureRenderedFeatures);
+            bucket->setRenderedFeatureProperties(renderedFeatureProperties);
             bucket->reserveFeatures(geometryLayer->featureCount());
 
             for (std::size_t i = 0; !obsolete && i < geometryLayer->featureCount(); i++) {

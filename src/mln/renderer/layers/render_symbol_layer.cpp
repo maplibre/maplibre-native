@@ -720,7 +720,10 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                 return slice<0, 3>(outPos) / outPos[3];
             };
             if (const auto bound = computeFeatureNDCBound(vertexCount, getVertex)) {
-                stats.addRenderedFeature(*symbol.featureId, *bound, {tile.getOverscaledTileID()});
+                stats.addRenderedFeature(*symbol.featureId,
+                                         *bound,
+                                         {tile.getOverscaledTileID()},
+                                         bucket.propertiesForFeature(*symbol.featureId));
             }
 #if MLN_USE_SYMBOL_INSTANCING
             startIndex += quadCount;
@@ -869,7 +872,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
         assert(bucket.paintProperties.contains(getID()));
         const auto& bucketPaintProperties = bucket.paintProperties.at(getID());
 
-        if (updateParameters->captureRenderedFeatures) {
+        if (bucket.retainsFeaturesById()) {
             const auto& params = renderTree.getParameters().transformParams;
             captureRenderedFeatures(tile, bucket, evaluated, state, params);
         }

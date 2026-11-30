@@ -741,8 +741,7 @@ public:
       .withConstrainMode(mln::ConstrainMode::None)
       .withViewportMode(mln::ViewportMode::Default)
       .withCrossSourceCollisions(enableCrossSourceCollisions)
-      .withFastPFOREnabled(mlnMapoptions.fastPFOREnabled)
-      .withRenderedFeatureInfo(mlnMapoptions.featureInfoEnabled);
+      .withFastPFOREnabled(mlnMapoptions.fastPFOREnabled);
 
   mln::TileServerOptions *tileServerOptions =
       [[MLNSettings sharedSettings] tileServerOptionsInternal];
@@ -763,6 +762,9 @@ public:
   NSAssert(!_mbglMap, @"_mbglMap should be NULL");
   _mbglMap = std::make_unique<mln::Map>(*_rendererFrontend, *_mbglView, mapOptions, resourceOptions,
                                         clientOptions, actionJournalOptions);
+  if (mlnMapoptions.featureInfoEnabled) {
+    _mbglMap->setCaptureRenderedFeatureInfo(true);
+  }
 
   // start paused if launch into the background
   if (background) {
