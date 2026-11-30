@@ -4,6 +4,7 @@
 #include <mln/style/image_impl.hpp>
 #include <mln/style/layer_impl.hpp>
 #include <mln/tile/geometry_tile_data.hpp>
+#include <mln/text/cross_tile_symbol_index.hpp>
 #include <mln/util/identity.hpp>
 
 #include <atomic>
@@ -21,6 +22,7 @@ class OverscaledTileID;
 class PatternDependency;
 using PatternLayerMap = mln::unordered_map<std::string, PatternDependency>;
 class Placement;
+class RenderTerrain;
 class TransformState;
 class BucketPlacementData;
 class RenderTile;
@@ -64,15 +66,27 @@ public:
     // Returns a pair, the first element of which is a bucket cross-tile id
     // on success call; `0` otherwise. The second element is `true` if
     // the bucket was originally registered; `false` otherwise.
-    virtual std::pair<uint32_t, bool> registerAtCrossTileIndex(CrossTileSymbolLayerIndex&, const RenderTile&) {
+    // `getElevation` (null off terrain) lifts symbols onto the terrain for the index's viewport test.
+    virtual std::pair<uint32_t, bool> registerAtCrossTileIndex(CrossTileSymbolLayerIndex&,
+                                                               const RenderTile&,
+                                                               const SymbolElevationFn* /*getElevation*/) {
         return std::make_pair(0u, false);
     }
     // Places this bucket to the given placement.
     virtual void place(Placement&, const BucketPlacementData&, std::set<uint32_t>&) {}
-    virtual void updateVertices(
-        const Placement&, bool /*updateOpacities*/, const TransformState&, const RenderTile&, std::set<uint32_t>&) {}
+    virtual void updateVertices(const Placement&,
+                                bool /*updateOpacities*/,
+                                const TransformState&,
+                                const RenderTile&,
+                                std::set<uint32_t>&,
+                                const RenderTerrain* /*terrain*/ = nullptr) {}
 
     const util::SimpleIdentity& getID() const { return bucketID; }
+
+    /// Changes whenever what the bucket draws changes while its ID stays: an image source keeps one
+    /// bucket and swaps its image or corners. A terrain drape folds it in to bake the bucket again.
+    std::uint32_t getContentRevision() const { return contentRevision; }
+    void markContentChanged() { ++contentRevision; }
 
 #if MLN_SYMBOL_GUARDS
     virtual bool check(source_location) { return true; }
@@ -98,6 +112,7 @@ protected:
     std::atomic<bool> uploaded{false};
 
     util::SimpleIdentity bucketID;
+    std::uint32_t contentRevision = 0;
 
     std::optional<std::thread::id> renderThreadID;
 
