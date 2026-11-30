@@ -3,6 +3,7 @@
 #include <mln/renderer/render_tile.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/tile_parameters.hpp>
+#include <mln/renderer/tile_warming.hpp>
 #include <mln/tile/vector_mlt_tile.hpp>
 #include <mln/tile/vector_mvt_tile.hpp>
 
@@ -45,7 +46,8 @@ void RenderVectorSource::updateInternal(const Tileset& tileset,
                                return std::make_unique<VectorMVTTile>(
                                    tileID, baseImpl->id, parameters, tileset, observer_);
                            }
-                       });
+                       },
+                       tileWarmingOptions().vectorSources ? &tileset : nullptr);
 }
 
 } // namespace mln

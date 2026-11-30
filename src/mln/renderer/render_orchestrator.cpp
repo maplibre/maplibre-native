@@ -353,6 +353,32 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                                  : 0;
     tileParameters.coverTileLimitOrigin = RenderTerrain::meshTileCapOrigin(updateParameters->transformState);
 
+    // Proof of concept: where the camera is heading, for the tiles the sources ask for ahead of
+    // the view. Outlives the source update loop below.
+    TileWarmingFrame warmingFrame;
+    const TileWarmingOptions& warmingOptions = tileWarmingOptions();
+    if (warmingOptions.enabled && terrainEnabled && isMapModeContinuous) {
+        warmingFrame.now = updateParameters->timePoint;
+        warmingFrame.shared = tileWarmingShared;
+        const double lookAhead = warmingOptions.lookAheadSeconds > 0
+                                     ? warmingOptions.lookAheadSeconds
+                                     : std::clamp(1.5 * tileWarmingShared->roundTripSeconds + 0.3,
+                                                  TileWarmingOptions::shortestLookAhead,
+                                                  TileWarmingOptions::longestLookAhead);
+        warmingFrame.state = cameraPredictor.predict(updateParameters->transformState,
+                                                     updateParameters->timePoint,
+                                                     lookAhead);
+        warmingFrame.jumped = cameraPredictor.jumped();
+        if (warmingFrame.state &&
+            updateParameters->transformState.getPitch() > util::deg2rad(warmingOptions.maxPitchDegrees)) {
+            warmingFrame.state.reset();
+        }
+        if (warmingFrame.state) {
+            warmingFrame.origin = RenderTerrain::meshTileCapOrigin(*warmingFrame.state);
+        }
+        tileParameters.warming = &warmingFrame;
+    }
+
     // The ground under the camera's eye has to be known to keep the eye above it
     // (Renderer::Impl::render), and its DEM tile lies outside the view's cover as often as not.
     // So does the ground under the center, for the center clamp: with the center at sea level
@@ -624,6 +650,12 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             const auto meshCover = renderTerrain->computeMeshCover(updateParameters->transformState, updateParameters);
             tileParameters.meshTiles = std::make_shared<const std::vector<UnwrappedTileID>>(meshCover.begin(),
                                                                                             meshCover.end());
+        }
+        warmingFrame.meshTiles = nullptr;
+        if (isDemSource && warmingFrame.state) {
+            const auto aheadCover = renderTerrain->computeMeshCover(*warmingFrame.state, updateParameters);
+            warmingFrame.meshTiles = std::make_shared<const std::vector<UnwrappedTileID>>(aheadCover.begin(),
+                                                                                          aheadCover.end());
         }
         tileParameters.leaveOutEmptyTiles = terrainEnabled && !isDemSource && RenderTerrain::leavesOutEmptyTiles();
 

@@ -34,7 +34,8 @@ void RenderRasterSource::updateInternal(const Tileset& tileset,
                        tileset.bounds,
                        [&](const OverscaledTileID& tileID, TileObserver* observer_) {
                            return std::make_unique<RasterTile>(tileID, baseImpl->id, parameters, tileset, observer_);
-                       });
+                       },
+                       &tileset);
     algorithm::updateTileMasks(tilePyramid.getRenderedTiles());
 }
 

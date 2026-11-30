@@ -21,6 +21,7 @@ class FileSource;
 class AnnotationManager;
 class ImageManager;
 class GlyphManager;
+struct TileWarmingFrame;
 
 namespace gfx {
 class DynamicTextureAtlas;
@@ -90,6 +91,9 @@ public:
     bool leaveOutEmptyTiles = false;
     /// With terrain on: util::TileCoverParameters::minZoomReach for the source's covers.
     std::optional<uint8_t> coverMinZoomReach = std::nullopt;
+    /// Proof of concept: where the camera is heading, for the tiles a source asks for ahead of the
+    /// view (TilePyramid::updateWarming). Null = off.
+    const TileWarmingFrame* warming = nullptr;
 };
 
 } // namespace mln

@@ -2,6 +2,12 @@
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/render_source.hpp>
 #include <mln/renderer/tile_parameters.hpp>
+#include <mln/renderer/tile_warming.hpp>
+#include <mln/storage/file_source.hpp>
+#include <mln/storage/resource.hpp>
+#include <mln/storage/response.hpp>
+#include <mln/util/async_request.hpp>
+#include <mln/util/tileset.hpp>
 #include <mln/renderer/query.hpp>
 #include <mln/map/transform.hpp>
 #include <mln/math/clamp.hpp>
@@ -33,7 +39,9 @@ TilePyramid::TilePyramid(const TaggedScheduler& threadPool_)
     : cache(threadPool_),
       observer(&nullObserver) {}
 
-TilePyramid::~TilePyramid() = default;
+TilePyramid::~TilePyramid() {
+    cancelWarming();
+}
 
 bool TilePyramid::isLoaded() const {
     for (const auto& pair : tiles) {
@@ -63,7 +71,8 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                          const uint16_t tileSize,
                          const Range<uint8_t> zoomRange,
                          std::optional<LatLngBounds> bounds,
-                         std::function<std::unique_ptr<Tile>(const OverscaledTileID&, TileObserver*)> createTile) {
+                         std::function<std::unique_ptr<Tile>(const OverscaledTileID&, TileObserver*)> createTile,
+                         const Tileset* warmingTileset) {
     emptyTileIDs.clear();
 
     // If we need a relayout, abandon any cached tiles; they're now stale.
@@ -74,6 +83,7 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     // If we're not going to render anything, move our existing tiles into
     // the cache (if they're not stale) or abandon them, and return.
     if (!needsRendering) {
+        cancelWarming();
         for (auto& entry : tiles) {
             if (!needsRelayout) {
                 // These tiles are invisible, we set optional necessity
@@ -213,15 +223,25 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         emptyTileIDs.erase(std::unique(emptyTileIDs.begin(), emptyTileIDs.end()), emptyTileIDs.end());
     }
 
+    updateWarming(parameters, sourceImpl, tileSize, zoomRange, tileCoverParameters, idealTiles, warmingTileset);
+
     // Stores a list of all the tiles that we're definitely going to retain.
     // There are two kinds of tiles we need: the ideal tiles determined by the
     // tile cover. They may not yet be in use because they're still loading. In
     // addition to that, we also need to retain all tiles that we're actively
     // using, e.g. as a replacement for tile that aren't loaded yet.
     std::set<OverscaledTileID> retain;
+    std::size_t viewPendingNow = 0;
 
     auto retainTileFn = [&](Tile& tile, TileNecessity necessity) -> void {
+        // Its request ahead is on its way: the tile waits for that one rather than ask again
+        // (updateWarming lets go of the request once the wait is over)
+        if (necessity == TileNecessity::Required &&
+            (warming.contains(tile.id.canonical) || heldBack.contains(tile.id.canonical))) {
+            necessity = TileNecessity::Optional;
+        }
         if (retain.emplace(tile.id).second) {
+            if (necessity == TileNecessity::Required && !tile.isLoaded()) ++viewPendingNow;
             tile.setUpdateParameters({.minimumUpdateInterval = minimumUpdateInterval, .isVolatile = isVolatile});
             tile.setNecessity(necessity);
         }
@@ -326,6 +346,39 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                                  zoomRange,
                                  maxParentTileOverscaleFactor);
 
+    if (warmingShared) {
+        warmingShared->viewPending -= std::min(warmingShared->viewPending, viewPending);
+        warmingShared->viewPending += viewPendingNow;
+        viewPending = viewPendingNow;
+    }
+
+    if (TileWarmingStats& stats = tileWarmingStats(); stats.enabled) {
+        const auto now = Clock::now();
+        if (statsUpdated && !idealTiles.empty()) {
+            const double dt = std::min(0.25, std::chrono::duration<double>(now - *statsUpdated).count());
+            std::vector<std::pair<double, bool>> byDistance;
+            size_t missing = 0;
+            for (const auto& id : idealTiles) {
+                const Tile* tile = getTileFn(id);
+                const bool isMissing = !tile || !tile->isRenderable();
+                const double scale = static_cast<double>(1u << id.canonical.z);
+                const double dx = (id.canonical.x + 0.5) / scale + id.wrap - parameters.coverTileLimitOrigin[0];
+                const double dy = (id.canonical.y + 0.5) / scale - parameters.coverTileLimitOrigin[1];
+                byDistance.emplace_back(dx * dx + dy * dy, isMissing);
+                if (isMissing) ++missing;
+            }
+            std::sort(byDistance.begin(), byDistance.end());
+            size_t missingNear = 0;
+            for (size_t i = 0; i < std::min<size_t>(12, byDistance.size()); ++i) {
+                if (byDistance[i].second) ++missingNear;
+            }
+            const size_t kind = type == SourceType::RasterDEM ? 1 : 0;
+            stats.missingTileSeconds[kind] += static_cast<double>(missing) * dt;
+            stats.missingNearTileSeconds[kind] += static_cast<double>(missingNear) * dt;
+        }
+        statsUpdated = now;
+    }
+
     for (auto previouslyRenderedTile : previouslyRenderedTiles) {
         Tile& tile = previouslyRenderedTile.second;
         tile.markRenderedPreviously();
@@ -396,6 +449,200 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     }
 
     cache.deferPendingReleases();
+}
+
+void TilePyramid::cancelWarming() {
+    if (warmingShared) {
+        warmingShared->inFlight -= std::min(warmingShared->inFlight, warming.size());
+        warmingShared->viewPending -= std::min(warmingShared->viewPending, viewPending);
+    }
+    viewPending = 0;
+    warming.clear();
+    cameraHeading = false;
+    aheadIDs.clear();
+    heldBack.clear();
+}
+
+void TilePyramid::onWarmed(const CanonicalTileID& id, const Response&) {
+    const auto it = warming.find(id);
+    if (it == warming.end()) return;
+    // Outlives this call: it is the request whose callback this is
+    const auto finished = std::move(it->second.request);
+    const double took = std::chrono::duration<double>(Clock::now() - it->second.started).count();
+    warming.erase(it);
+    if (warmingShared) {
+        if (warmingShared->inFlight > 0) --warmingShared->inFlight;
+        warmingShared->roundTripSeconds += 0.25 * (took - warmingShared->roundTripSeconds);
+    }
+
+    // Whatever came back, the tile is not asked for ahead again for a while.
+    constexpr std::size_t remembered = 512;
+    if (warmed.insert(id).second) {
+        warmedOrder.push_back(id);
+        if (warmedOrder.size() > remembered) {
+            warmed.erase(warmedOrder.front());
+            warmedOrder.pop_front();
+        }
+    }
+
+    // A tile of the view that waited for this request reads the cache: it is made again
+    for (const auto& entry : tiles) {
+        if (entry.first.canonical == id && !entry.second->isRenderable()) {
+            warmedInView.insert(id);
+            if (observer) observer->onTileChanged(*entry.second);
+            break;
+        }
+    }
+}
+
+void TilePyramid::updateWarming(const TileParameters& parameters,
+                                const style::Source::Impl& sourceImpl,
+                                const uint16_t tileSize,
+                                const Range<uint8_t> zoomRange,
+                                const util::TileCoverParameters& viewCover,
+                                const std::vector<OverscaledTileID>& idealTiles,
+                                const Tileset* tileset) {
+    const TileWarmingFrame* frame = parameters.warming;
+    if (!frame || !tileset || tileset->tiles.empty() || !parameters.fileSource ||
+        !parameters.fileSource->supportsCacheOnlyRequests() || sourceImpl.isVolatile()) {
+        // Without a cache a response fetched ahead has nowhere to wait
+        cancelWarming();
+        warmedInView.clear();
+        return;
+    }
+    const TileWarmingOptions& options = tileWarmingOptions();
+    warmingShared = frame->shared;
+
+    // Tiles whose request ahead arrived while the view waited: dropped here, made again below
+    if (!warmedInView.empty()) {
+        for (auto it = tiles.begin(); it != tiles.end();) {
+            if (warmedInView.contains(it->first.canonical) && !it->second->isRenderable()) {
+                cache.deferredRelease(std::move(it->second));
+                it = tiles.erase(it);
+            } else {
+                ++it;
+            }
+        }
+        warmedInView.clear();
+    }
+
+    // The cover of the view the camera is heading for, worked out as the view's own is
+    std::vector<OverscaledTileID> ahead;
+    if (frame->state) {
+        const auto type = sourceImpl.type;
+        const double zoom = util::clamp<double>(frame->state->getZoom() + parameters.tileLodZoomShift,
+                                                frame->state->getMinZoom(),
+                                                frame->state->getMaxZoom());
+        const int32_t overscaledZoom = util::coveringZoomLevel(zoom, type, tileSize);
+        if (std::cmp_greater_equal(overscaledZoom, zoomRange.min)) {
+            const int32_t idealZoom = std::min<int32_t>(zoomRange.max, overscaledZoom);
+            const int32_t tileZoom = type == SourceType::Raster ? idealZoom : overscaledZoom;
+            util::TileCoverParameters aheadCover = viewCover;
+            aheadCover.transformState = *frame->state;
+            if (viewCover.tileLodOrigin) aheadCover.tileLodOrigin = frame->origin;
+            ahead = util::tileCover(aheadCover, idealZoom, zoomRange, tileZoom);
+            if (frame->meshTiles && !frame->meshTiles->empty()) {
+                std::unordered_set<UnwrappedTileID> drawnFrom;
+                for (const auto& meshTile : *frame->meshTiles) {
+                    for (int32_t z = meshTile.canonical.z; z >= 0; --z) {
+                        const UnwrappedTileID ancestor(meshTile.wrap,
+                                                       meshTile.canonical.scaledTo(static_cast<uint8_t>(z)));
+                        if (!drawnFrom.insert(ancestor).second) break;
+                    }
+                }
+                std::erase_if(ahead, [&](const OverscaledTileID& id) { return !drawnFrom.contains(id.toUnwrapped()); });
+            }
+            if (parameters.coverTileLimit > 0) {
+                util::keepNearestTiles(ahead, parameters.coverTileLimit, frame->origin);
+            }
+        }
+    }
+
+    aheadIDs.clear();
+    for (const auto& id : ahead) aheadIDs.insert(id.canonical);
+    cameraHeading = frame->state.has_value();
+    std::set<CanonicalTileID> viewIDs;
+    for (const auto& id : idealTiles) viewIDs.insert(id.canonical);
+
+    // Held back: the tiles of the view that are new to it and not where the camera is heading.
+    // One that stays in view, or is in view when the camera stops, is asked for as usual.
+    std::erase_if(heldBack, [&](const CanonicalTileID& id) {
+        return !cameraHeading || !viewIDs.contains(id) || aheadIDs.contains(id);
+    });
+    // Not the terrain's elevation source: its cover is the mesh's, and it also holds the tiles
+    // under the eye and the centre, which the view ahead is not asked about.
+    if (options.holdBackLeaving && cameraHeading && !parameters.meshTiles) {
+        for (const auto& id : idealTiles) {
+            if (!aheadIDs.contains(id.canonical) && !tiles.contains(id) && !cache.has(id)) {
+                heldBack.insert(id.canonical);
+            }
+        }
+    }
+
+    // Let go of the requests the camera has turned away from, and of those a tile of the view has
+    // waited on long enough: that tile then asks for itself.
+    const auto handOver = std::chrono::duration<double>(options.handOverSeconds);
+    for (auto it = warming.begin(); it != warming.end();) {
+        if (frame->jumped) {
+            it = warming.erase(it);
+            if (warmingShared->inFlight > 0) --warmingShared->inFlight;
+            continue;
+        }
+        const bool inView = viewIDs.contains(it->first);
+        const bool waitedOut = inView && std::chrono::duration<double>(Clock::now() - it->second.started) >= handOver;
+        const bool turnedAway = !inView && frame->state && !aheadIDs.contains(it->first);
+        if (waitedOut || turnedAway) {
+            it = warming.erase(it);
+            if (warmingShared->inFlight > 0) --warmingShared->inFlight;
+        } else {
+            ++it;
+        }
+    }
+
+    // A request ahead is made only while there is a free slot for it to start in at once, with
+    // some left over: one that had to wait its turn behind the view's own requests would be no
+    // further ahead, and a tile of the view that waits on it (see `warming` in update) would wait
+    // on a request that has not started.
+    constexpr std::size_t keptFree = 4;
+    const std::size_t busy = warmingShared->viewPending + warmingShared->inFlight + keptFree;
+    std::size_t room = busy < util::DEFAULT_MAXIMUM_CONCURRENT_REQUESTS
+                           ? util::DEFAULT_MAXIMUM_CONCURRENT_REQUESTS - busy
+                           : 0;
+    if (!frame->state || room == 0 || warmingShared->inFlight >= options.maxInFlight) return;
+
+    // Nearest the camera first: that is where a missing tile shows most
+    const auto distance = [&](const OverscaledTileID& id) {
+        const double scale = static_cast<double>(1u << id.canonical.z);
+        const double dx = (id.canonical.x + 0.5) / scale + id.wrap - frame->origin[0];
+        const double dy = (id.canonical.y + 0.5) / scale - frame->origin[1];
+        return dx * dx + dy * dy;
+    };
+    std::stable_sort(ahead.begin(), ahead.end(), [&](const OverscaledTileID& a, const OverscaledTileID& b) {
+        return distance(a) < distance(b);
+    });
+
+    for (const auto& id : ahead) {
+        if (room == 0 || warmingShared->inFlight >= options.maxInFlight) break;
+        const CanonicalTileID& canonical = id.canonical;
+        if (viewIDs.contains(canonical) || warming.contains(canonical) || warmed.contains(canonical) ||
+            tiles.contains(id) || cache.has(id)) {
+            continue;
+        }
+        Resource resource = Resource::tile(tileset->tiles.front(),
+                                           parameters.pixelRatio,
+                                           static_cast<int32_t>(canonical.x),
+                                           static_cast<int32_t>(canonical.y),
+                                           static_cast<int8_t>(canonical.z),
+                                           tileset->scheme,
+                                           Resource::LoadingMethod::All);
+        resource.setPriority(Resource::Priority::Low);
+        Warming& entry = warming[canonical];
+        entry.started = Clock::now();
+        ++warmingShared->inFlight;
+        --room;
+        entry.request = parameters.fileSource->request(
+            resource, [this, canonical](const Response& response) { onWarmed(canonical, response); });
+    }
 }
 
 void TilePyramid::handleWrapJump(float lng) {

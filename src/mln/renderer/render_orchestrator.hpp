@@ -16,6 +16,7 @@
 #include <mln/renderer/image_manager_observer.hpp>
 #include <mln/text/placement.hpp>
 #include <mln/renderer/render_tree.hpp>
+#include <mln/renderer/tile_warming.hpp>
 
 #include <map>
 #include <memory>
@@ -215,6 +216,9 @@ private:
     RendererObserver* observer;
 
     ZoomHistory zoomHistory;
+    // Proof of concept, see TileWarmingOptions
+    CameraPredictor cameraPredictor;
+    std::shared_ptr<TileWarmingShared> tileWarmingShared = std::make_shared<TileWarmingShared>();
     TransformState transformState;
 
     std::shared_ptr<GlyphManager> glyphManager;

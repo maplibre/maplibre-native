@@ -316,6 +316,8 @@ MLN_CORE_SOURCE = [
     "src/mln/renderer/tile_parameters.hpp",
     "src/mln/renderer/tile_pyramid.cpp",
     "src/mln/renderer/tile_pyramid.hpp",
+    "src/mln/renderer/tile_warming.cpp",
+    "src/mln/renderer/tile_warming.hpp",
     "src/mln/renderer/texture_pool.hpp",
     "src/mln/renderer/tile_render_data.cpp",
     "src/mln/renderer/tile_render_data.hpp",
