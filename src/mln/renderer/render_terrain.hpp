@@ -337,7 +337,7 @@ public:
      * before, and drops the copy while terrain is off. Render-thread only.
      * @return true when getElevationIndex changed, so the map needs the new one
      */
-    bool updateElevationIndex();
+    bool updateElevationIndex(const std::set<UnwrappedTileID>& meshTiles);
 
     /// The map side's copy of the terrain heights, as of the last updateElevationIndex; null while
     /// terrain is off or no DEM tile is loaded.
@@ -654,8 +654,7 @@ private:
         bool isCopyOf(const DEMData* dem) const;
     };
     std::unordered_map<UnwrappedTileID, ElevationGridCopy> elevationGrids;
-    /// The tiles of the last mesh cover update() drew, whose ground elevationIndex answers
-    std::vector<UnwrappedTileID> drawnMeshTiles;
+    /// Heights of the current mesh for CPU-positioned layers and queries on the map side.
     std::shared_ptr<const TerrainElevationIndex> elevationIndex;
 
 #if MLN_RENDER_BACKEND_OPENGL

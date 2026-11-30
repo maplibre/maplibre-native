@@ -132,17 +132,17 @@ std::optional<double> TerrainElevationIndex::getMeshElevation(const LatLng& latL
         const double bl = corner(0, 1);
         if (fx + fy <= 1.0) {
             const double tl = corner(0, 0);
-            return tl + (tr - tl) * fx + (bl - tl) * fy;
+            return (tl + (tr - tl) * fx + (bl - tl) * fy) * exaggeration;
         }
         const double br = corner(1, 1);
-        return br + (bl - br) * (1.0 - fx) + (tr - br) * (1.0 - fy);
+        return (br + (bl - br) * (1.0 - fx) + (tr - br) * (1.0 - fy)) * exaggeration;
     }
     return std::nullopt;
 }
 
 std::optional<double> TerrainElevationIndex::getElevation(const LatLng& latLng) const {
     if (const auto drawn = getMeshElevation(latLng)) {
-        return *drawn * exaggeration;
+        return drawn;
     }
     Point<double> inTile;
     const Tile* tile = findTile(latLng, std::numeric_limits<uint8_t>::max(), inTile);
@@ -150,6 +150,50 @@ std::optional<double> TerrainElevationIndex::getElevation(const LatLng& latLng) 
         return std::nullopt;
     }
     return sampleGrid(*tile->grid, inTile.x, inTile.y) * exaggeration;
+}
+
+bool TerrainElevationIndex::isAnchorOccluded(const TransformState& state,
+                                             const LatLng& anchor,
+                                             double anchorHeight) const {
+    const double scale = state.getScale();
+    const Point<double> world = Projection::project(anchor, scale);
+    vec4 clip{world.x, world.y, anchorHeight, 1};
+    matrix::transformMat4(clip, clip, state.getProjectionMatrix());
+    if (clip[3] <= 0.0 || state.getSize().isEmpty()) return false;
+
+    // calculate_visibility (the circle and symbol shaders) samples the anchor and 0.01 NDC
+    // above it. A depth difference of (1 + bias) / depth_ramp fully hides either sample.
+    const double depthRamp = 10.0 * state.getSize().height;
+    const double hiddenDepth = clip[2] / clip[3] - 1.05 / depthRamp;
+    if (hiddenDepth <= -1.0) return false;
+
+    const auto unproject = [&](double y, double z) {
+        vec4 point{clip[0] / clip[3], y, z, 1};
+        matrix::transformMat4(point, point, state.getInvProjectionMatrix());
+        return vec3{point[0] / point[3], point[1] / point[3], point[2] / point[3]};
+    };
+
+    const auto blocked = [&](double y) {
+        const auto start = unproject(y, -1.0);
+        const auto end = unproject(y, hiddenDepth);
+        const double highest = getMaxElevation();
+        if (std::min(start[2], end[2]) >= highest) return false;
+
+        // Skip the part of the ray above the highest loaded terrain as in terrain picking.
+        const double first = start[2] > highest ? (start[2] - highest) / (start[2] - end[2]) : 0.0;
+        const double last = end[2] > highest ? (highest - start[2]) / (end[2] - start[2]) : 1.0;
+        constexpr int steps = 64;
+        for (int i = 0; i <= steps; ++i) {
+            const double t = std::lerp(first, last, static_cast<double>(i) / steps);
+            const Point<double> point{std::lerp(start[0], end[0], t), std::lerp(start[1], end[1], t)};
+            const auto ground = getMeshElevation(Projection::unproject(point, scale));
+            if (ground && *ground > std::lerp(start[2], end[2], t)) return true;
+        }
+        return false;
+    };
+
+    const double y = clip[1] / clip[3];
+    return blocked(y) && blocked(y + 0.01);
 }
 
 std::optional<LatLng> pickTerrainSurface(const TransformState& state,

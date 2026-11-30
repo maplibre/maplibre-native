@@ -3,6 +3,7 @@
 #include <mln/test/map_adapter.hpp>
 
 #include <mln/gfx/headless_frontend.hpp>
+#include <mln/layermanager/layer_manager.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/style/image.hpp>
@@ -43,14 +44,14 @@ void encodeHeight(uint8_t* px, double metres) {
     px[3] = 255;
 }
 
-std::string makeRidgeTile(const CanonicalTileID& id) {
+std::string makeRidgeTile(const CanonicalTileID& id, double groundMetres = 0.0) {
     PremultipliedImage image({demTileSize, demTileSize});
     const double tiles = std::pow(2.0, id.z);
     for (uint32_t y = 0; y < demTileSize; ++y) {
         // Latitude of the texel row's centre
         const double worldY = (id.y + (y + 0.5) / demTileSize) / tiles;
         const double lat = util::rad2deg(std::atan(std::sinh(M_PI * (1.0 - 2.0 * worldY))));
-        const double metres = lat >= ridgeSouthLat && lat <= ridgeNorthLat ? ridgeMetres : 0.0;
+        const double metres = groundMetres + (lat >= ridgeSouthLat && lat <= ridgeNorthLat ? ridgeMetres : 0.0);
         for (uint32_t x = 0; x < demTileSize; ++x) {
             encodeHeight(image.data.get() + (y * demTileSize + x) * 4, metres);
         }
@@ -168,14 +169,15 @@ const std::string heatmapLayer = R"JSON({"id": "icons", "type": "heatmap", "sour
 
 // Renders the scene above with `layer` in place of the symbol layer and checks the near point is drawn and the far
 // one hidden
-void expectOnlyTheNearPointIsDrawn(const std::string& layer) {
+void expectOnlyTheNearPointIsDrawn(const std::string& layer, double groundMetres = 0.0) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
-    fileSource->tileResponse = [](const Resource& resource) {
+    fileSource->tileResponse = [groundMetres](const Resource& resource) {
         Response res;
         res.data = std::make_shared<std::string>(makeRidgeTile({static_cast<uint8_t>(resource.tileData->z),
                                                                 static_cast<uint32_t>(resource.tileData->x),
-                                                                static_cast<uint32_t>(resource.tileData->y)}));
+                                                                static_cast<uint32_t>(resource.tileData->y)},
+                                                               groundMetres));
         return res;
     };
     HeadlessFrontend frontend{{512, 512}, 1};
@@ -201,8 +203,8 @@ void expectOnlyTheNearPointIsDrawn(const std::string& layer) {
         image = frontend.render(map).image;
     }
 
-    const ScreenCoordinate front = map.pixelForLatLng(LatLng{centreLat, centreLon});
-    const ScreenCoordinate behind = map.pixelForLatLng(LatLng{behindLat, centreLon});
+    const ScreenCoordinate front = map.pixelForLatLng(LatLng{centreLat, centreLon}, groundMetres);
+    const ScreenCoordinate behind = map.pixelForLatLng(LatLng{behindLat, centreLon}, groundMetres);
     ASSERT_GT(front.y - behind.y, 20.0);
     ASSERT_GT(behind.y, 10.0);
 
@@ -218,4 +220,18 @@ TEST(TerrainOcclusion, ACircleBehindARidgeIsHidden) {
 
 TEST(TerrainOcclusion, AHeatmapBehindARidgeIsHidden) {
     expectOnlyTheNearPointIsDrawn(heatmapLayer);
+}
+
+TEST(TerrainOcclusion, LocationIndicatorFollowsHighGroundAndIsHiddenBehindARidge) {
+    if (!LayerManager::get()->hasLayerType("location-indicator")) {
+        GTEST_SKIP() << "no location-indicator layer on this platform";
+    }
+
+    // At this pitch the red disks sit well above the pixels for the same coordinates at sea level.
+    const std::string pucks = R"({"id":"near", "type":"location-indicator", "paint":{
+        "location":[46,10,0], "accuracy-radius":110, "accuracy-radius-color":"#f00"}},
+        {"id":"far", "type":"location-indicator", "paint":{"location":[)" +
+                              std::to_string(behindLat) +
+                              R"(,10,0], "accuracy-radius":110, "accuracy-radius-color":"#f00"}})";
+    expectOnlyTheNearPointIsDrawn(pucks, 1000.0);
 }

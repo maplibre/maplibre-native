@@ -305,6 +305,8 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
         frameDrapeTargetCount = demTileIDs.size();
         // Hand the exact cover to RenderTerrain so its mesh matches this pool
         terrain->setFrameMeshCover(demTileIDs);
+        // CPU-positioned layers need the ground from this frame, including in single-frame stills.
+        terrain->updateElevationIndex(demTileIDs);
     } else {
         // The pool persists across frames, so release the drape targets when
         // terrain is disabled instead of holding their textures indefinitely
@@ -902,7 +904,6 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
     {
         std::shared_ptr<const TerrainElevationIndex> elevationIndex;
         if (auto* terrain = orchestrator.getRenderTerrain()) {
-            terrain->updateElevationIndex();
             elevationIndex = terrain->getElevationIndex();
         }
         if (elevationIndex != reportedElevationIndex) {

@@ -11,6 +11,7 @@
 #include <mln/renderer/image_manager.hpp>
 #include <mln/renderer/layers/render_location_indicator_layer.hpp>
 #include <mln/renderer/paint_parameters.hpp>
+#include <mln/renderer/render_terrain.hpp>
 #include <mln/renderer/render_tree.hpp>
 #include <mln/renderer/update_parameters.hpp>
 #include <mln/style/layers/location_indicator_layer_impl.hpp>
@@ -74,12 +75,13 @@ struct LocationIndicatorRenderParameters {
     double zoom = 0.0;
     double bearing = 0.0;
     double pitch = 0.0;
-    std::array<double, 16> projectionMatrix;
+    std::array<double, 16> projectionMatrix{};
     const TransformState* state = nullptr;
     ImageManager* imageManager = nullptr;
     // some testing defaults, for before it gets updated via props
     double puckBearing = 0.0;
     LatLng puckPosition = {0, 0};
+    double puckElevation = 0.0;
     double errorRadiusMeters = 0.0;
     mln::Color errorRadiusColor{0, 0, 0, 0};
     mln::Color errorRadiusBorderColor{0, 0, 0, 0};
@@ -498,8 +500,23 @@ public:
 #endif
     }
 
-    void updatePuckGeometry(const mln::LocationIndicatorRenderParameters& params) {
-        if (params.projectionMatrix != oldParams.projectionMatrix) positionChanged = true;
+    void updatePuckGeometry(const RenderTerrain* terrain) {
+        auto& params = parameters;
+        const auto index = terrain ? terrain->getElevationIndex() : nullptr;
+        const LatLng position = params.state->latLngNearCenter(params.puckPosition);
+        // The location indicator follows the drawn surface, including terrain exaggeration.
+        params.puckElevation = index ? index->getMeshElevation(position).value_or(0.0) : 0.0;
+        if (params.projectionMatrix != oldParams.projectionMatrix || params.puckElevation != oldParams.puckElevation) {
+            positionChanged = true;
+        }
+
+        if (!index) {
+            terrainOccluded = false;
+        } else if (positionChanged || params.puckPosition != oldParams.puckPosition ||
+                   index != lastElevationIndex.lock()) {
+            terrainOccluded = index->isAnchorOccluded(*params.state, position, params.puckElevation);
+        }
+        lastElevationIndex = index;
         if (params.puckPosition != oldParams.puckPosition) {
             positionChanged = true;
             ruler = mapbox::cheap_ruler::CheapRuler(params.puckPosition.latitude(),
@@ -525,7 +542,7 @@ public:
         projectionCircle = params.projectionMatrix;
         const Point<double> positionMercator = project(params.puckPosition, *params.state);
         matrix::identity(translation);
-        matrix::translate(translation, translation, positionMercator.x, positionMercator.y, 0.0);
+        matrix::translate(translation, translation, positionMercator.x, positionMercator.y, params.puckElevation);
         matrix::multiply(projectionCircle, projectionCircle, translation);
 
         if (positionChanged) {
@@ -548,6 +565,7 @@ public:
         if (!dirtyFeature) return;
         dirtyFeature = false;
         featureEnvelope->clear();
+        if (terrainOccluded) return;
 #ifndef MLN_DRAWABLE_LOCATION_INDICATOR
         if (!texPuck || !texPuck->isValid()) return;
 #else
@@ -568,6 +586,8 @@ public:
         featureEnvelope->push_back(border);
     }
 
+    bool isTerrainOccluded() const { return terrainOccluded; }
+
     const auto& getProjectionCircle() const { return projectionCircle; }
     const auto& getProjectionPuck() const { return projectionPuck; }
 
@@ -580,8 +600,9 @@ public:
     }
 
 protected:
-    static ScreenCoordinate latLngToScreenCoordinate(const LatLng& p, const TransformState& s) {
-        ScreenCoordinate point = s.latLngToScreenCoordinate(s.latLngNearCenter(p));
+    static ScreenCoordinate latLngToScreenCoordinate(const LatLng& p, const TransformState& s, double elevation) {
+        vec4 clip;
+        ScreenCoordinate point = s.latLngToScreenCoordinate(s.latLngNearCenter(p), elevation, clip);
         point.y = s.getSize().height - point.y;
         return point;
     }
@@ -618,26 +639,23 @@ protected:
     }
 
     // Size in "map pixels" for a screen pixel
-    static float pixelSizeToWorldSizeH(const LatLng& pos, const TransformState& s) {
-        ScreenCoordinate posScreen = latLngToScreenCoordinate(pos, s);
+    static float pixelSizeToWorldSizeH(const LatLng& pos, const TransformState& s, double elevation) {
+        ScreenCoordinate posScreen = latLngToScreenCoordinate(pos, s, elevation);
         ScreenCoordinate posScreenLeftPx = posScreen;
         posScreenLeftPx.x -= 1;
-        LatLng posLeftPx = screenCoordinateToLatLng(posScreenLeftPx, s);
+        LatLng posLeftPx = screenCoordinateToLatLng(posScreenLeftPx, s, elevation);
         Point<double> posMerc = project(pos, s);
         Point<double> posLeftPxMerc = project(posLeftPx, s);
         return vec2(posMerc - posLeftPxMerc).length();
     }
 
-    static vec2 verticalDirectionMercator(const LatLng& pos, const TransformState& s) {
-        ScreenCoordinate posScreen = latLngToScreenCoordinate(pos, s);
-        Point<double> posMerc = project(pos, s);
-        return verticalDirectionMercator(posScreen, posMerc, s);
-    }
-
-    static vec2 verticalDirectionMercator(const ScreenCoordinate& pos, Point<double> posMerc, const TransformState& s) {
+    static vec2 verticalDirectionMercator(const ScreenCoordinate& pos,
+                                          Point<double> posMerc,
+                                          const TransformState& s,
+                                          double elevation) {
         ScreenCoordinate screenDy = pos;
         screenDy.y -= 1;
-        LatLng posDy = screenCoordinateToLatLng(screenDy, s);
+        LatLng posDy = screenCoordinateToLatLng(screenDy, s, elevation);
         Point<double> posMercDy = project(posDy, s);
         return verticalDirectionMercator(posMerc, posMercDy);
     }
@@ -651,21 +669,11 @@ protected:
     static Point<double> hatShadowShiftVector(const LatLng& position,
                                               const mln::LocationIndicatorRenderParameters& params) {
         const TransformState& s = *params.state;
-        ScreenCoordinate posScreen = latLngToScreenCoordinate(position, s);
+        ScreenCoordinate posScreen = latLngToScreenCoordinate(position, s, params.puckElevation);
         posScreen.y = params.height - 1; // moving it to bottom
-        Point<double> posMerc = project(screenCoordinateToLatLng(posScreen, s), s);
-        vec2 verticalShiftAtPos = verticalDirectionMercator(posScreen, posMerc, s);
+        Point<double> posMerc = project(screenCoordinateToLatLng(posScreen, s, params.puckElevation), s);
+        vec2 verticalShiftAtPos = verticalDirectionMercator(posScreen, posMerc, s, params.puckElevation);
         return {verticalShiftAtPos.x, verticalShiftAtPos.y};
-    }
-
-    static vec2 directionAtPositionScreen(const LatLng& position, float bearing, const TransformState& s) {
-        const double scale = s.getScale();
-        const vec2 rot = vec2(0.0, -1.0).rotated(-bearing);
-        Point<double> posMerc = project(position, s);
-        Point<double> posMercDelta = posMerc + rot.toPoint();
-        ScreenCoordinate posScreen = latLngToScreenCoordinate(position, s);
-        ScreenCoordinate posScreenDelta = latLngToScreenCoordinate(Projection::unproject(posMercDelta, scale), s);
-        return vec2(posScreenDelta - posScreen).normalized();
     }
 
     void updatePuck(const mln::LocationIndicatorRenderParameters& params) {
@@ -709,7 +717,7 @@ protected:
         Point<double> verticalShift = hatShadowShiftVector(params.puckPosition, params);
         const float horizontalScaleFactor =
             (1.0f - params.perspectiveCompensation) +
-            util::clamp(pixelSizeToWorldSizeH(params.puckPosition, s), 0.8f, 10.1f) *
+            util::clamp(pixelSizeToWorldSizeH(params.puckPosition, s, params.puckElevation), 0.8f, 10.1f) *
                 params.perspectiveCompensation; // Compensation factor for the perspective deformation
         //     ^ clamping this to 0.8 to avoid growing the puck too much close to the camera.
 
@@ -812,12 +820,10 @@ protected:
     void drawHat() { drawQuad(hatBuffer, hatGeometry, texPuckHat); }
 #endif
 
-    static LatLng screenCoordinateToLatLng(const ScreenCoordinate& p,
-                                           const TransformState& s,
-                                           LatLng::WrapMode wrapMode = LatLng::Wrapped) {
+    static LatLng screenCoordinateToLatLng(const ScreenCoordinate& p, const TransformState& s, double elevation) {
         ScreenCoordinate flippedPoint = p;
         flippedPoint.y = s.getSize().height - flippedPoint.y;
-        return s.screenCoordinateToLatLng(flippedPoint, wrapMode);
+        return s.screenCoordinateToLatLng(flippedPoint, elevation, LatLng::Wrapped);
     }
 
 #ifndef MLN_DRAWABLE_LOCATION_INDICATOR
@@ -874,6 +880,8 @@ protected:
     mln::mat4 projectionCircle{};
     mln::mat4 projectionPuck{};
 
+    std::weak_ptr<const TerrainElevationIndex> lastElevationIndex;
+    bool terrainOccluded = false;
     bool positionChanged = false;
     bool radiusChanged = false;
     bool bearingChanged = false;
@@ -1012,8 +1020,6 @@ void RenderLocationIndicatorLayer::prepare(const LayerPrepareParameters& p) {
     mat4 projMatrix;
     state.getProjMatrix(projMatrix);
     renderImpl->parameters.projectionMatrix = projMatrix;
-
-    renderImpl->updatePuckGeometry(renderImpl->parameters);
 }
 
 void RenderLocationIndicatorLayer::populateDynamicRenderFeatureIndex(DynamicFeatureIndex& index) const {
@@ -1023,6 +1029,9 @@ void RenderLocationIndicatorLayer::populateDynamicRenderFeatureIndex(DynamicFeat
 
 #ifndef MLN_DRAWABLE_LOCATION_INDICATOR
 void RenderLocationIndicatorLayer::render(PaintParameters& paintParameters) {
+    renderImpl->updatePuckGeometry(paintParameters.terrain);
+    if (renderImpl->isTerrainOccluded()) return;
+
     auto& glContext = static_cast<gl::Context&>(paintParameters.context);
 
     if (paintParameters.captureRenderedFeatures) {
@@ -1032,7 +1041,9 @@ void RenderLocationIndicatorLayer::render(PaintParameters& paintParameters) {
     // Reset GL state to a known state so the CustomLayer always has a clean slate.
     glContext.program = 0;
     glContext.bindVertexArray = 0;
-    glContext.setDepthMode(paintParameters.depthModeForSublayer(0, gfx::DepthMaskType::ReadOnly));
+    glContext.setDepthMode(paintParameters.terrain
+                               ? gfx::DepthMode::disabled()
+                               : paintParameters.depthModeForSublayer(0, gfx::DepthMaskType::ReadOnly));
     glContext.setStencilMode(gfx::StencilMode::disabled());
     glContext.setColorMode(paintParameters.colorModeForRenderPass()); // this is gfx::ColorMode::alphaBlended()
     glContext.setCullFaceMode(gfx::CullFaceMode::disabled());
@@ -1069,18 +1080,13 @@ void RenderLocationIndicatorLayer::update(gfx::ShaderRegistry& shaders,
                                           gfx::Context& context,
                                           const TransformState&,
                                           const std::shared_ptr<UpdateParameters>& updateParameters,
-                                          [[maybe_unused]] const PaintParameters& paintParameters,
+                                          const PaintParameters& paintParameters,
                                           const RenderTree&,
                                           UniqueChangeRequestVec& changes) {
+    renderImpl->updatePuckGeometry(paintParameters.terrain);
     constexpr auto drawPasses = RenderPass::Translucent;
 
     stats.renderedFeatures.clear();
-
-    // If the result is transparent or missing, just remove any existing drawables and stop
-    if (drawPasses == RenderPass::None) {
-        removeAllDrawables();
-        return;
-    }
 
     if (!quadShader) {
         quadShader = context.getGenericShader(shaders, "LocationIndicatorTexturedShader");
@@ -1107,6 +1113,9 @@ void RenderLocationIndicatorLayer::update(gfx::ShaderRegistry& shaders,
             return;
         }
     }
+
+    layerGroup->setEnabled(!renderImpl->isTerrainOccluded());
+    if (renderImpl->isTerrainOccluded()) return;
 
     if (!layerTweaker) {
         layerTweaker = std::make_shared<LocationIndicatorLayerTweaker>(
