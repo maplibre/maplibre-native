@@ -352,7 +352,8 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         viewPending = viewPendingNow;
     }
 
-    if (TileWarmingStats& stats = tileWarmingStats(); stats.enabled) {
+    if (TileWarmingStats& stats = tileWarmingStats();
+        stats.enabled && (parameters.meshTiles || parameters.coverTileLimit > 0)) {
         const auto now = Clock::now();
         if (statsUpdated && !idealTiles.empty()) {
             const double dt = std::min(0.25, std::chrono::duration<double>(now - *statsUpdated).count());
@@ -372,7 +373,7 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
             for (size_t i = 0; i < std::min<size_t>(12, byDistance.size()); ++i) {
                 if (byDistance[i].second) ++missingNear;
             }
-            const size_t kind = type == SourceType::RasterDEM ? 1 : 0;
+            const size_t kind = type == SourceType::RasterDEM ? 1 : type == SourceType::Raster ? 0 : 2;
             stats.missingTileSeconds[kind] += static_cast<double>(missing) * dt;
             stats.missingNearTileSeconds[kind] += static_cast<double>(missingNear) * dt;
         }
@@ -457,6 +458,7 @@ void TilePyramid::cancelWarming() {
         warmingShared->viewPending -= std::min(warmingShared->viewPending, viewPending);
     }
     viewPending = 0;
+    tileWarmingStats().aheadLetGo += warming.size();
     warming.clear();
     cameraHeading = false;
     aheadIDs.clear();
@@ -470,6 +472,7 @@ void TilePyramid::onWarmed(const CanonicalTileID& id, const Response&) {
     const auto finished = std::move(it->second.request);
     const double took = std::chrono::duration<double>(Clock::now() - it->second.started).count();
     warming.erase(it);
+    ++tileWarmingStats().aheadAnswered;
     if (warmingShared) {
         if (warmingShared->inFlight > 0) --warmingShared->inFlight;
         warmingShared->roundTripSeconds += 0.25 * (took - warmingShared->roundTripSeconds);
@@ -481,6 +484,7 @@ void TilePyramid::onWarmed(const CanonicalTileID& id, const Response&) {
         warmedOrder.push_back(id);
         if (warmedOrder.size() > remembered) {
             warmed.erase(warmedOrder.front());
+            warmedUsed.erase(warmedOrder.front());
             warmedOrder.pop_front();
         }
     }
@@ -562,7 +566,12 @@ void TilePyramid::updateWarming(const TileParameters& parameters,
     for (const auto& id : ahead) aheadIDs.insert(id.canonical);
     cameraHeading = frame->state.has_value();
     std::set<CanonicalTileID> viewIDs;
-    for (const auto& id : idealTiles) viewIDs.insert(id.canonical);
+    for (const auto& id : idealTiles) {
+        viewIDs.insert(id.canonical);
+        if (warmed.contains(id.canonical) && warmedUsed.insert(id.canonical).second) {
+            ++tileWarmingStats().aheadUsed;
+        }
+    }
 
     // Held back: the tiles of the view that are new to it and not where the camera is heading.
     // One that stays in view, or is in view when the camera stops, is asked for as usual.
@@ -586,12 +595,14 @@ void TilePyramid::updateWarming(const TileParameters& parameters,
         if (frame->jumped) {
             it = warming.erase(it);
             if (warmingShared->inFlight > 0) --warmingShared->inFlight;
+            ++tileWarmingStats().aheadLetGo;
             continue;
         }
         const bool inView = viewIDs.contains(it->first);
         const bool waitedOut = inView && std::chrono::duration<double>(Clock::now() - it->second.started) >= handOver;
         const bool turnedAway = !inView && frame->state && !aheadIDs.contains(it->first);
         if (waitedOut || turnedAway) {
+            ++(waitedOut ? tileWarmingStats().aheadWaitedOut : tileWarmingStats().aheadLetGo);
             it = warming.erase(it);
             if (warmingShared->inFlight > 0) --warmingShared->inFlight;
         } else {
@@ -639,6 +650,7 @@ void TilePyramid::updateWarming(const TileParameters& parameters,
         Warming& entry = warming[canonical];
         entry.started = Clock::now();
         ++warmingShared->inFlight;
+        ++tileWarmingStats().aheadMade;
         --room;
         entry.request = parameters.fileSource->request(
             resource, [this, canonical](const Response& response) { onWarmed(canonical, response); });

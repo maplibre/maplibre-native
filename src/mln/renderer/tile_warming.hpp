@@ -43,13 +43,21 @@ struct TileWarmingOptions {
 
 TileWarmingOptions& tileWarmingOptions();
 
-/// For measurements: how long the tiles of the view were missing, summed over tiles, for the
-/// terrain's elevation source [1] and every other source [0].
+/// For measurements: how long the tiles of the view were missing under terrain, summed over
+/// tiles, for raster sources [0], the terrain's elevation source [1] and every other source [2].
 struct TileWarmingStats {
     bool enabled = false;
-    std::array<double, 2> missingTileSeconds{{0.0, 0.0}};
+    std::array<double, 3> missingTileSeconds{{0.0, 0.0, 0.0}};
     /// The same over only the twelve tiles nearest the camera
-    std::array<double, 2> missingNearTileSeconds{{0.0, 0.0}};
+    std::array<double, 3> missingNearTileSeconds{{0.0, 0.0, 0.0}};
+    /// Requests ahead of the view: made, answered, let go because the camera turned away or
+    /// jumped, let go because a tile of the view had waited on one long enough, and tiles
+    /// fetched ahead that the view then came to.
+    std::size_t aheadMade = 0;
+    std::size_t aheadAnswered = 0;
+    std::size_t aheadLetGo = 0;
+    std::size_t aheadWaitedOut = 0;
+    std::size_t aheadUsed = 0;
 };
 
 TileWarmingStats& tileWarmingStats();
@@ -63,6 +71,10 @@ struct TileWarmingShared {
     /// Tiles of the view that are waiting for their data, over every source
     std::size_t viewPending = 0;
 };
+
+/// For measurements in an app: with the MLN_TILE_WARMING_LOG environment variable set to a file
+/// path, TileWarmingStats are kept and a line of them is added to that file once a second.
+void logTileWarmingStats(const TileWarmingShared&);
 
 /// One frame's worth of TileWarmingOptions for the sources.
 struct TileWarmingFrame {

@@ -4,7 +4,9 @@
 #include <mln/util/geo.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <numbers>
 #include <sstream>
@@ -61,9 +63,57 @@ double pixels(const TransformState& state, double latitude, double dLatitude, do
 
 } // namespace
 
+namespace {
+
+const char* statsLogPath() {
+    static const char* path = std::getenv("MLN_TILE_WARMING_LOG");
+    return path && *path ? path : nullptr;
+}
+
+} // namespace
+
 TileWarmingStats& tileWarmingStats() {
-    static TileWarmingStats stats;
+    static TileWarmingStats stats = [] {
+        TileWarmingStats initial;
+        initial.enabled = statsLogPath() != nullptr;
+        return initial;
+    }();
     return stats;
+}
+
+void logTileWarmingStats(const TileWarmingShared& shared) {
+    const char* path = statsLogPath();
+    if (!path) return;
+    static std::chrono::steady_clock::time_point written;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - written < std::chrono::seconds(1)) return;
+    written = now;
+    std::FILE* file = std::fopen(path, "a");
+    if (!file) return;
+    const TileWarmingStats& stats = tileWarmingStats();
+    const double wallClock =
+        std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+    std::fprintf(file,
+                 "%.3f on=%d missRaster=%.3f missDem=%.3f missOther=%.3f nearRaster=%.3f nearDem=%.3f "
+                 "nearOther=%.3f made=%zu answered=%zu letGo=%zu waitedOut=%zu used=%zu inFlight=%zu "
+                 "viewPending=%zu roundTrip=%.3f\n",
+                 wallClock,
+                 tileWarmingOptions().enabled ? 1 : 0,
+                 stats.missingTileSeconds[0],
+                 stats.missingTileSeconds[1],
+                 stats.missingTileSeconds[2],
+                 stats.missingNearTileSeconds[0],
+                 stats.missingNearTileSeconds[1],
+                 stats.missingNearTileSeconds[2],
+                 stats.aheadMade,
+                 stats.aheadAnswered,
+                 stats.aheadLetGo,
+                 stats.aheadWaitedOut,
+                 stats.aheadUsed,
+                 shared.inFlight,
+                 shared.viewPending,
+                 shared.roundTripSeconds);
+    std::fclose(file);
 }
 
 TileWarmingOptions& tileWarmingOptions() {
