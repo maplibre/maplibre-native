@@ -27,6 +27,10 @@ public:
     /// One DEM tile's heights in metres (DEMData::getElevation), `dim + 2` square including the
     /// border texel on every side, which bilinear sampling between pixel centres reads within half
     /// a pixel of the tile's edge. `get` takes DEM pixel coordinates, -1 to `dim`.
+    /// No ground lies deeper than the ocean floor (the Challenger Deep is about 10,935 m); a
+    /// height below this is a bad or no-data value, and does not stretch the pick's march.
+    static constexpr float lowestGroundMeters = -11000.0f;
+
     struct Grid {
         explicit Grid(const DEMData&);
 
@@ -34,7 +38,8 @@ public:
         std::vector<float> heights;
         /// Highest of `heights`, unexaggerated
         float maxHeight = 0.0f;
-        /// Lowest of `heights`, unexaggerated; 0 when none is below sea level
+        /// Lowest of `heights` no deeper than `lowestGroundMeters`, unexaggerated; 0 when none is
+        /// below sea level
         float minHeight = 0.0f;
 
         float get(int32_t x, int32_t y) const {
@@ -101,6 +106,6 @@ std::optional<LatLng> pickTerrainSurface(const TransformState& state,
                                          const ScreenCoordinate& pixel,
                                          const std::function<std::optional<double>(const LatLng&)>& elevationAt,
                                          double maxElevation,
-                                         double minElevation = 0.0);
+                                         double minElevation);
 
 } // namespace mln

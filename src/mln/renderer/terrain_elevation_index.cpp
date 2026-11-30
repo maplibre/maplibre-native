@@ -19,7 +19,9 @@ TerrainElevationIndex::Grid::Grid(const DEMData& dem)
             const float h = dem.getElevation(x, y);
             heights[static_cast<size_t>(y + 1) * side + static_cast<size_t>(x + 1)] = h;
             maxHeight = std::max(maxHeight, h);
-            minHeight = std::min(minHeight, h);
+            if (h >= lowestGroundMeters) {
+                minHeight = std::min(minHeight, h);
+            }
         }
     }
 }
