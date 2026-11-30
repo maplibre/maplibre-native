@@ -49,7 +49,11 @@ public:
     std::shared_ptr<const PropertyMap> capture(const GeometryTileFeature&) const;
 
 private:
-    enum class Mode { All, None, Named };
+    enum class Mode {
+        All,
+        None,
+        Named
+    };
 
     using NameSet = unordered_set<std::string>;
 

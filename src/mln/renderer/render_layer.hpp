@@ -365,10 +365,9 @@ public:
                 hit->second.mergeFrom(bound, tileIDs, properties);
             } else {
                 // new feature, add it
-                renderedFeatures.insert({std::move(featureID),
-                                         {.ndcBound = bound,
-                                          .tileIDs = std::move(tileIDs),
-                                          .properties = std::move(properties)}});
+                renderedFeatures.insert(
+                    {std::move(featureID),
+                     {.ndcBound = bound, .tileIDs = std::move(tileIDs), .properties = std::move(properties)}});
             }
         }
 

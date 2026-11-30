@@ -406,16 +406,15 @@ TEST(FeatureTracking, PropertiesAll) {
 
     // Icon and text for the same id are one reported feature, with every source property.
     EXPECT_EQ(1, test.map.getRenderedFeatureCount("pt0", test.symbolLayerName));
-    test.map.getRenderedFeatures(
-        "pt0", test.symbolLayerName, std::nullopt, [](const auto&, const auto& info) -> bool {
-            EXPECT_TRUE(info.properties);
-            if (!info.properties) {
-                return false;
-            }
-            expectProperty(*info.properties, "name", std::string("0"));
-            expectProperty(*info.properties, "opacity", 0.5);
-            return true;
-        });
+    test.map.getRenderedFeatures("pt0", test.symbolLayerName, std::nullopt, [](const auto&, const auto& info) -> bool {
+        EXPECT_TRUE(info.properties);
+        if (!info.properties) {
+            return false;
+        }
+        expectProperty(*info.properties, "name", std::string("0"));
+        expectProperty(*info.properties, "opacity", 0.5);
+        return true;
+    });
 
     EXPECT_EQ(1, test.map.getRenderedFeatureCount("poly0", test.fillLayerName));
     test.map.getRenderedFeatures("poly0", test.fillLayerName, std::nullopt, [](const auto&, const auto& info) -> bool {

@@ -1482,7 +1482,7 @@ void GLFWView::onDidFinishRenderingFrame(const RenderFrameStatus &status) {
             if (feature.second.properties) {
                 ss << " props=";
                 bool firstProperty = true;
-                for (const auto& property : *feature.second.properties) {
+                for (const auto &property : *feature.second.properties) {
                     if (!firstProperty) {
                         ss << ",";
                     }
