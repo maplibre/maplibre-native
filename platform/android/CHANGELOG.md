@@ -6,6 +6,10 @@
 
 - Add `RasterDemSource(id, uri, tileSize, encoding)` and `RasterDemSource.getEncoding()`, with the `ENCODING_MAPBOX` and `ENCODING_TERRARIUM` constants, so a `raster-dem` source created in code from a `url` or `pmtiles://` URI can decode Terrarium tiles. Before, only style JSON and `TileSet.encoding` could set it, and such a source decoded as Mapbox.
 
+### 🐞 Bug fixes
+
+- Redraw `TextureView` maps when their window becomes visible, fixing an idle map in a dialog staying blank after returning from the background.
+
 ## 13.8.0
 
 ### ✨ Features and improvements
