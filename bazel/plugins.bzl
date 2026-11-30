@@ -11,7 +11,6 @@ MLN_PLUGIN_HEADERS = [
     "src/mln/renderer/layers/render_plugin_style_layer.hpp",
     "src/mln/renderer/layers/plugin_layer_tweaker.hpp",
     "src/mln/plugin/plugin_drawable_data.hpp",
-    "src/mln/tile/layout_resource_manager.hpp",
 ]
 
 MLN_PLUGIN_SOURCE = [

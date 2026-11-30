@@ -1,19 +1,38 @@
 #pragma once
 
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+
+#if MLN_WITH_PLUGINS
 #include <mln/plugin/plugin_api.h>
 #include <mln/util/chrono.hpp>
 
 #include <cstdint>
-#include <map>
-#include <memory>
 #include <mutex>
-#include <set>
-#include <string>
+#endif
 
 namespace mln {
 
-class AsyncRequest;
 class FileSource;
+class LayoutResource;
+
+// The URLs a layout needs loaded before it builds its buckets, and the resources loaded from them. Only plugin layer
+// types have layout resources, so without plugins both stay empty.
+using LayoutResourceDependencies = std::set<std::string>;
+using LayoutResourceMap = std::map<std::string, std::shared_ptr<const LayoutResource>>;
+
+class LayoutResourceRequestor {
+public:
+    virtual ~LayoutResourceRequestor() = default;
+    // Some or all of the requested resources, in one or more calls.
+    virtual void onLayoutResourcesAvailable(LayoutResourceMap) = 0;
+};
+
+#if MLN_WITH_PLUGINS
+
+class AsyncRequest;
 class Response;
 
 namespace plugin {
@@ -57,16 +76,6 @@ private:
     mutable std::map<const plugin::RegisteredLayer*, std::shared_ptr<const PluginResourceHandle>> handles;
 };
 
-using LayoutResourceDependencies = std::set<std::string>;
-using LayoutResourceMap = std::map<std::string, std::shared_ptr<const LayoutResource>>;
-
-class LayoutResourceRequestor {
-public:
-    virtual ~LayoutResourceRequestor() = default;
-    // Some or all of the requested resources, in one or more calls.
-    virtual void onLayoutResourcesAvailable(LayoutResourceMap) = 0;
-};
-
 // Loads layout resources through the file source and hands them to the tiles that asked for them. Runs on the
 // render thread. A URL is requested once while a tile uses its resource. A failed load is handed out as a
 // resource without data. Until its retry time, which follows the file source's own retry rules, tiles that ask
@@ -98,5 +107,16 @@ private:
 
     std::map<std::string, Entry> entries;
 };
+
+#else
+
+// Without plugins no layout has resource dependencies, so no tile asks for a resource.
+class LayoutResourceManager {
+public:
+    void getResources(LayoutResourceRequestor&, const LayoutResourceDependencies&, FileSource*) {}
+    void removeRequestor(LayoutResourceRequestor&) {}
+};
+
+#endif
 
 } // namespace mln
