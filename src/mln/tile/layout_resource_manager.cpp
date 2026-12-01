@@ -51,6 +51,7 @@ LayoutResourceManager::~LayoutResourceManager() = default;
 void LayoutResourceManager::getResources(LayoutResourceRequestor& requestor,
                                          const LayoutResourceDependencies& dependencies,
                                          FileSource* fileSource) {
+    std::scoped_lock lock(mutex);
     LayoutResourceMap ready;
     for (const auto& url : dependencies) {
         auto& entry = entries[url];
@@ -86,11 +87,13 @@ void LayoutResourceManager::getResources(LayoutResourceRequestor& requestor,
 }
 
 void LayoutResourceManager::removeRequestor(LayoutResourceRequestor& requestor) {
+    std::scoped_lock lock(mutex);
     for (auto& [url, entry] : entries) entry.requestors.erase(&requestor);
     prune();
 }
 
 void LayoutResourceManager::onResponse(const std::string& url, const Response& response) {
+    std::scoped_lock lock(mutex);
     const auto found = entries.find(url);
     if (found == entries.end() || response.notModified) return;
     auto& entry = found->second;

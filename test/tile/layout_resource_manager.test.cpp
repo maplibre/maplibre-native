@@ -8,6 +8,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <functional>
 #include <thread>
 #include <vector>
 
@@ -167,6 +169,60 @@ TEST(LayoutResourceManager, CancelsARequestNoTileWaitsFor) {
     fixture.manager.removeRequestor(requestor);
     fixture.fileSource.respondToAll();
     EXPECT_TRUE(fixture.requested.empty());
+}
+
+TEST(LayoutResourceManager, TakesAnAnswerTheFileSourceGivesInsideTheRequest) {
+    util::RunLoop loop;
+    StubFileSource fileSource{StubFileSource::ResponseType::Synchronous};
+    fileSource.response = [](const Resource& resource) -> std::optional<Response> {
+        Response response;
+        response.data = std::make_shared<std::string>("bytes of " + resource.url);
+        return response;
+    };
+    LayoutResourceManager manager;
+    Requestor requestor;
+    manager.getResources(requestor, {"asset://car.glb"}, &fileSource);
+    EXPECT_EQ(1u, requestor.calls);
+    ASSERT_TRUE(requestor.received.at("asset://car.glb")->data);
+    EXPECT_EQ("bytes of asset://car.glb", *requestor.received.at("asset://car.glb")->data);
+}
+
+namespace {
+
+class CallbackRequestor final : public LayoutResourceRequestor {
+public:
+    explicit CallbackRequestor(std::function<void()> callback_)
+        : callback(std::move(callback_)) {}
+    void onLayoutResourcesAvailable(LayoutResourceMap) override { callback(); }
+
+private:
+    std::function<void()> callback;
+};
+
+} // namespace
+
+// A tile's destructor removes the tile on a worker thread. The removal waits until a notification that has started
+// returns, so that the tile is never called once its destructor goes on.
+TEST(LayoutResourceManager, RemovingARequestorOnAnotherThreadWaitsForItsNotification) {
+    Fixture fixture;
+    std::thread remover;
+    std::atomic<bool> removed{false};
+    bool removedDuringNotification = true;
+    CallbackRequestor* self = nullptr;
+    CallbackRequestor requestor([&] {
+        remover = std::thread([&] {
+            fixture.manager.removeRequestor(*self);
+            removed = true;
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        removedDuringNotification = removed;
+    });
+    self = &requestor;
+    fixture.manager.getResources(requestor, {"asset://car.glb"}, &fixture.fileSource);
+    fixture.fileSource.respondToAll();
+    remover.join();
+    EXPECT_FALSE(removedDuringNotification);
+    EXPECT_TRUE(removed);
 }
 
 namespace {
