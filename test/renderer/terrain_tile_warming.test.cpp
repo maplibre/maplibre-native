@@ -306,13 +306,19 @@ struct Journey {
 
 Journey journeyNamed(const std::string& name, double speed /* metres per second */, double turnRate) {
     if (name == "pan") {
-        return {6.0, [=](double t) { return Camera{.north = speed * t}; }};
+        return {6.0, [=](double t) {
+                    return Camera{.north = speed * t};
+                }};
     }
     if (name == "turn") {
-        return {6.0, [=](double t) { return Camera{.bearing = turnRate * t}; }};
+        return {6.0, [=](double t) {
+                    return Camera{.bearing = turnRate * t};
+                }};
     }
     if (name == "zoom") {
-        return {3.0, [=](double t) { return Camera{.zoom = 15.0 + 0.4 * t}; }};
+        return {3.0, [=](double t) {
+                    return Camera{.zoom = 15.0 + 0.4 * t};
+                }};
     }
     if (name == "wander") {
         // North, then east while turning, a pause, then back the way it came
