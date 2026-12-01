@@ -35,8 +35,9 @@ Value copyValue(const mln_plugin_value& value) {
                                                   static_cast<double>(value.data.color_value.a)}};
         case MLN_PLUGIN_VALUE_IMAGE:
         case MLN_PLUGIN_VALUE_STRING:
-        case MLN_PLUGIN_VALUE_RESOURCE:
             return Value{copyString(value.data.string_value)};
+        case MLN_PLUGIN_VALUE_RESOURCE:
+            return Value{copyString(value.data.resource_value.url)};
     }
     return {};
 }
@@ -322,9 +323,10 @@ bool appendProperties(const mln_plugin_property_descriptor_v1* properties,
         if (property.struct_size < sizeof(mln_plugin_property_descriptor_v1) || !validString(property.name) ||
             property.default_value.struct_size < sizeof(mln_plugin_value) ||
             property.default_value.type != property.type ||
-            ((property.type == MLN_PLUGIN_VALUE_STRING || property.type == MLN_PLUGIN_VALUE_IMAGE ||
-              property.type == MLN_PLUGIN_VALUE_RESOURCE) &&
+            ((property.type == MLN_PLUGIN_VALUE_STRING || property.type == MLN_PLUGIN_VALUE_IMAGE) &&
              !validOptionalString(property.default_value.data.string_value)) ||
+            (property.type == MLN_PLUGIN_VALUE_RESOURCE &&
+             !validOptionalString(property.default_value.data.resource_value.url)) ||
             (property.expression_capabilities & ~validExpressionCapabilities) != 0) {
             error = "plugin property descriptor is malformed";
             return false;
