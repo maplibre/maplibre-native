@@ -431,8 +431,11 @@ void GeometryTileWorker::requestNewImages(const ImageDependencies& imageDependen
 void GeometryTileWorker::requestNewResources(const LayoutResourceDependencies& resourceDependencies) {
     MLN_TRACE_FUNC();
 
-    // Keep only what the current layouts use, so that a resource no tile needs any more can be released.
-    std::erase_if(resourceMap, [&](const auto& entry) { return !resourceDependencies.contains(entry.first); });
+    // Keep only what the current layouts use, so that a resource no tile needs any more can be released. A failed load
+    // is dropped too, so that it is asked for again below.
+    std::erase_if(resourceMap, [&](const auto& entry) {
+        return !resourceDependencies.contains(entry.first) || isMissingLayoutResource(entry.second);
+    });
     std::erase_if(pendingResourceDependencies, [&](const auto& url) { return !resourceDependencies.contains(url); });
 
     LayoutResourceDependencies missing;
