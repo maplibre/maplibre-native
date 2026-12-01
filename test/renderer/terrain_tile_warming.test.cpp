@@ -220,8 +220,7 @@ public:
     }
 
     bool quiet() const {
-        return onWire.empty() && cacheLookups.empty() && waiting[0].empty() && waiting[1].empty() &&
-               waiting[2].empty();
+        return onWire.empty() && cacheLookups.empty() && waiting[0].empty() && waiting[1].empty() && waiting[2].empty();
     }
 
     void resetCounts() {
@@ -381,7 +380,8 @@ TEST(TerrainTileWarming, Bench) {
     map.getStyle().loadJSON(benchStyle);
     map.setBounds(BoundOptions().withMaxPitch(85.0));
 
-    const Journey journey = journeyNamed(journeyName, pointsPerSecond * metresPerPoint(start.latitude(), 15.6), turnRate);
+    const Journey journey = journeyNamed(
+        journeyName, pointsPerSecond * metresPerPoint(start.latitude(), 15.6), turnRate);
     const auto jumpTo = [&](const Camera& camera) {
         const double latitude = start.latitude() + camera.north / 111320.0;
         const double longitude = start.longitude() +
@@ -465,7 +465,8 @@ TEST(TerrainTileWarming, Bench) {
 
     std::printf(
         "WARMBENCH journey=%s pitch=%.0f latency=%.2f speed=%.0f turn=%.0f warming=%d lookahead=%.2f inflight=%zu "
-        "handover=%.1f holdback=%d | missImage=%.1f missImageNear=%.1f missDem=%.1f missDemNear=%.1f | viewTiles=%zu instant=%zu tileSeconds=%.1f finestSeconds=%.1f meanWait=%.2f "
+        "handover=%.1f holdback=%d | missImage=%.1f missImageNear=%.1f missDem=%.1f missDemNear=%.1f | viewTiles=%zu "
+        "instant=%zu tileSeconds=%.1f finestSeconds=%.1f meanWait=%.2f "
         "p90Wait=%.2f abandoned=%zu | viewRequests=%zu aheadRequests=%zu aheadFetched=%zu aheadUsed=%zu "
         "fetchedTwice=%zu aheadCanceledOnWire=%zu aheadCanceledWaiting=%zu viewCanceledOnWire=%zu | "
         "loopTurnsPerSecond=%.0f\n",

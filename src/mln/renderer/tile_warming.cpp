@@ -91,8 +91,7 @@ void logTileWarmingStats(const TileWarmingShared& shared) {
     std::FILE* file = std::fopen(path, "a");
     if (!file) return;
     const TileWarmingStats& stats = tileWarmingStats();
-    const double wallClock =
-        std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
+    const double wallClock = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
     std::fprintf(file,
                  "%.3f on=%d missRaster=%.3f missDem=%.3f missOther=%.3f nearRaster=%.3f nearDem=%.3f "
                  "nearOther=%.3f made=%zu answered=%zu letGo=%zu waitedOut=%zu used=%zu inFlight=%zu "

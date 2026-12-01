@@ -24,18 +24,19 @@ void RenderRasterSource::updateInternal(const Tileset& tileset,
                                         const bool needsRendering,
                                         const bool needsRelayout,
                                         const TileParameters& parameters) {
-    tilePyramid.update(layers,
-                       needsRendering,
-                       needsRelayout,
-                       parameters,
-                       *baseImpl,
-                       resolveTileSize(impl().getTileSize()),
-                       tileset.zoomRange,
-                       tileset.bounds,
-                       [&](const OverscaledTileID& tileID, TileObserver* observer_) {
-                           return std::make_unique<RasterTile>(tileID, baseImpl->id, parameters, tileset, observer_);
-                       },
-                       &tileset);
+    tilePyramid.update(
+        layers,
+        needsRendering,
+        needsRelayout,
+        parameters,
+        *baseImpl,
+        resolveTileSize(impl().getTileSize()),
+        tileset.zoomRange,
+        tileset.bounds,
+        [&](const OverscaledTileID& tileID, TileObserver* observer_) {
+            return std::make_unique<RasterTile>(tileID, baseImpl->id, parameters, tileset, observer_);
+        },
+        &tileset);
     algorithm::updateTileMasks(tilePyramid.getRenderedTiles());
 }
 

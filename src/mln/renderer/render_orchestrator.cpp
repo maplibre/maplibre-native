@@ -365,9 +365,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                      : std::clamp(1.5 * tileWarmingShared->roundTripSeconds + 0.3,
                                                   TileWarmingOptions::shortestLookAhead,
                                                   TileWarmingOptions::longestLookAhead);
-        warmingFrame.state = cameraPredictor.predict(updateParameters->transformState,
-                                                     updateParameters->timePoint,
-                                                     lookAhead);
+        warmingFrame.state = cameraPredictor.predict(
+            updateParameters->transformState, updateParameters->timePoint, lookAhead);
         warmingFrame.jumped = cameraPredictor.jumped();
         if (warmingFrame.state &&
             updateParameters->transformState.getPitch() > util::deg2rad(warmingOptions.maxPitchDegrees)) {
