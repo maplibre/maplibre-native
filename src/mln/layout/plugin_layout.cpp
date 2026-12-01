@@ -84,7 +84,8 @@ PluginLayout::PluginLayout(const BucketParameters& parameters,
             continue;
         }
         style::PluginPropertyValue::EvaluationStorage storage;
-        auto url = urlOf(value.evaluate(zoom, definition, storage));
+        auto url = urlOf(value.evaluate(
+            style::expression::EvaluationContext(zoom).withGlobalState(globalState.get()), definition, storage));
         if (!url.empty()) resourceURLs.insert(std::move(url));
     }
     if (!featureResourceDefinitions.empty()) {
@@ -96,16 +97,15 @@ PluginLayout::PluginLayout(const BucketParameters& parameters,
             if (!feature) continue;
             const auto type = plugin::geometryType(feature->getType());
             if (type == 0 || (registration->geometryTypeMask & type) == 0) continue;
-            if (!leader.filter(style::expression::EvaluationContext(zoom, feature.get())
-                                   .withCanonicalTileID(&parameters.tileID.canonical)
-                                   .withGlobalState(globalState.get()))) {
-                continue;
-            }
+            const auto context = style::expression::EvaluationContext(zoom, feature.get(), &noFeatureState)
+                                     .withCanonicalTileID(&parameters.tileID.canonical)
+                                     .withGlobalState(globalState.get());
+            if (!leader.filter(context)) continue;
             DrawnFeature drawn{.index = i, .urls = {}};
             drawn.urls.reserve(featureResourceValues.size());
             for (size_t r = 0; r < featureResourceValues.size(); ++r) {
-                drawn.urls.push_back(urlOf(featureResourceValues[r].evaluate(
-                    zoom, *feature, noFeatureState, *featureResourceDefinitions[r], storage[r])));
+                drawn.urls.push_back(
+                    urlOf(featureResourceValues[r].evaluate(context, *featureResourceDefinitions[r], storage[r])));
                 if (!drawn.urls.back().empty()) resourceURLs.insert(drawn.urls.back());
             }
             drawnFeatures->push_back(std::move(drawn));
@@ -153,11 +153,13 @@ void PluginLayout::createBucket(const ImagePositions& imagePositions,
     std::vector<mln_plugin_property_value_v1> layoutProperties;
     std::vector<style::PluginPropertyValue::EvaluationStorage> storage(layoutValues.size());
     layoutProperties.reserve(layoutValues.size());
+    // The same context as for the constructor's RESOURCE URLs, so that each URL finds its handle.
+    const auto tileContext = style::expression::EvaluationContext(zoom).withGlobalState(globalState.get());
     for (size_t i = 0; i < layoutValues.size(); ++i) {
         const auto& definition = *layoutDefinitions[i];
         layoutProperties.push_back({sizeof(mln_plugin_property_value_v1),
                                     {definition.name.data(), definition.name.size()},
-                                    layoutValues[i].evaluate(zoom, definition, storage[i]),
+                                    layoutValues[i].evaluate(tileContext, definition, storage[i]),
                                     static_cast<uint8_t>(leader.pluginProperties.contains(definition.name))});
         // A RESOURCE value that depends on the feature has its handle in layout_feature only.
         if (definition.type == MLN_PLUGIN_VALUE_RESOURCE && !layoutValues[i].isDataDriven()) {
@@ -198,14 +200,13 @@ void PluginLayout::createBucket(const ImagePositions& imagePositions,
         const std::size_t i = drawnFeatures ? (*drawnFeatures)[n].index : n;
         auto feature = sourceLayer->getFeature(i);
         if (!feature) continue;
+        const auto featureContext = style::expression::EvaluationContext(zoom, feature.get(), &noFeatureState)
+                                        .withCanonicalTileID(&canonical)
+                                        .withGlobalState(globalState.get());
         if (!drawnFeatures) {
             const auto type = plugin::geometryType(feature->getType());
             if (type == 0 || (registration->geometryTypeMask & type) == 0) continue;
-            if (!leader.filter(style::expression::EvaluationContext(zoom, feature.get())
-                                   .withCanonicalTileID(&canonical)
-                                   .withGlobalState(globalState.get()))) {
-                continue;
-            }
+            if (!leader.filter(featureContext)) continue;
         }
 
         for (size_t p = 0; p < layoutValues.size(); ++p) {
@@ -220,7 +221,7 @@ void PluginLayout::createBucket(const ImagePositions& imagePositions,
                 value.data.resource_value.handle = resourceHandle(url);
                 continue;
             }
-            value = layoutValues[p].evaluate(zoom, *feature, noFeatureState, *layoutDefinitions[p], featureStorage[p]);
+            value = layoutValues[p].evaluate(featureContext, *layoutDefinitions[p], featureStorage[p]);
         }
         plugin::FeatureView pluginFeature(*feature, i);
         pluginFeature.value.layout_properties = featureProperties.data();

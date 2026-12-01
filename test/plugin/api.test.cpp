@@ -13,9 +13,11 @@
 #include <mln/text/glyph_manager.hpp>
 #include <mln/tile/geojson_tile.hpp>
 #include <mln/util/chrono.hpp>
+#include <mln/util/feature.hpp>
 #include <mln/util/run_loop.hpp>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <map>
@@ -921,4 +923,50 @@ TEST(PluginApi, RequestsAFailedResourceAgainOnTheNextParse) {
         EXPECT_EQ("glb of asset://car.glb", handleData(tileResources.featureHandles[1]));
     }
     EXPECT_EQ(1u, tileResources.destroyed);
+}
+
+TEST(PluginApi, EvaluatesResourceUrlsWithTheGlobalState) {
+    tileResources = {};
+    ResourceDescriptor input("test.resources-global-state");
+    recordResources(input);
+    ASSERT_EQ(MLN_PLUGIN_STATUS_OK, mln_plugin_register_v1(&input.descriptor, nullptr, 0));
+
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(StubFileSource::ResponseType::Manual);
+    std::vector<std::string> requested;
+    fileSource->response = [&](const Resource& resource) -> std::optional<Response> {
+        requested.push_back(resource.url);
+        Response response;
+        response.data = std::make_shared<std::string>("glb of " + resource.url);
+        return response;
+    };
+    TransformState transformState;
+    util::SimpleIdentity uniqueID;
+    const auto parameters = resourceTileParameters(transformState, uniqueID, fileSource);
+    // One URL for the whole layer and one for each feature, both from the global state.
+    const std::vector<Immutable<style::LayerProperties>> layers{
+        resourceLayer(R"({"id":"constant","source":"points","type":")" + input.type +
+                      R"(","layout":{"test-model":["global-state","model"]}})"),
+        resourceLayer(R"({"id":"feature","source":"points","type":")" + input.type +
+                      R"(","layout":{"test-model":["concat",["global-state","folder"],["get","name"]]}})")};
+    const auto globalState = std::make_shared<const GlobalStateMap>(
+        GlobalStateMap{{"model", std::string("asset://bus.glb")}, {"folder", std::string("asset://models/")}});
+
+    mapbox::feature::feature_collection<int16_t> features;
+    mapbox::feature::feature<int16_t> car{mapbox::geometry::point<int16_t>(100, 100)};
+    car.properties = {{"name", std::string("car.glb")}};
+    features.push_back(std::move(car));
+    {
+        GeoJSONTile tile(OverscaledTileID(0, 0, 0), "points", parameters, std::make_shared<PointData>(features));
+        tile.setLayers(layers, globalState);
+        fileSource->respondToAll();
+        EXPECT_TRUE(tile.isComplete());
+        std::sort(requested.begin(), requested.end());
+        EXPECT_EQ((std::vector<std::string>{"asset://bus.glb", "asset://models/car.glb"}), requested);
+        // Each layer's feature finds the handle of the URL that was requested for it.
+        std::vector<std::string> handles;
+        for (void* handle : tileResources.featureHandles) handles.push_back(handleData(handle));
+        std::sort(handles.begin(), handles.end());
+        EXPECT_EQ((std::vector<std::string>{"glb of asset://bus.glb", "glb of asset://models/car.glb"}), handles);
+    }
 }
