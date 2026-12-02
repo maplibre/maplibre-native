@@ -278,6 +278,16 @@ std::unique_ptr<Model> parseGLB(const uint8_t* bytes, size_t size, std::string& 
         error = first && first->message ? first->message : "TinyGLTF could not parse the GLB";
         return {};
     }
+    // A required extension changes what the data means: Draco and Meshopt, for example, leave the accessors
+    // without the vertices they compress. A model that needs one the plugin does not implement would be drawn
+    // wrong, so it is rejected instead.
+    for (uint32_t i = 0; i < source->extensions_required_count; ++i) {
+        const auto& name = source->extensions_required[i];
+        if (!tg3_str_equals_cstr(name, "KHR_mesh_quantization")) {
+            error = "GLB requires the unsupported extension " + std::string(name.data, name.len);
+            return {};
+        }
+    }
     auto result = std::make_unique<Model>();
     const int32_t defaultScene = source->default_scene;
     const int sceneIndex = defaultScene >= 0 ? defaultScene : (source->scenes_count == 0 ? -1 : 0);

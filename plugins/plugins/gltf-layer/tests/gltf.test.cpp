@@ -29,30 +29,15 @@ void append32(std::vector<uint8_t>& out, uint32_t value) {
     for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(value >> (8 * i)));
 }
 
-// A binary glTF holding one triangle with a base color factor, built by hand so the test needs no asset.
-std::vector<uint8_t> triangleGLB(const std::string& baseColor = "1,0.5,0.25,1") {
-    std::string json =
-        R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
-        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],)"
-        R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[)" +
-        baseColor +
-        R"(]}}],)"
-        R"("buffers":[{"byteLength":44}],)"
-        R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],)"
-        R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},)"
-        R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}]})";
+void append16(std::vector<uint8_t>& out, uint16_t value) {
+    out.push_back(static_cast<uint8_t>(value));
+    out.push_back(static_cast<uint8_t>(value >> 8));
+}
+
+// A binary glTF of `json` and the buffer `bin`, both padded to 4 bytes as the GLB container requires.
+std::vector<uint8_t> makeGLB(std::string json, std::vector<uint8_t> bin) {
     while (json.size() % 4 != 0) json.push_back(' ');
-
-    std::vector<uint8_t> bin;
-    const float positions[] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
-    bin.resize(sizeof(positions));
-    std::memcpy(bin.data(), positions, sizeof(positions));
-    for (uint16_t index : {0, 1, 2}) {
-        bin.push_back(static_cast<uint8_t>(index));
-        bin.push_back(0);
-    }
     while (bin.size() % 4 != 0) bin.push_back(0);
-
     std::vector<uint8_t> glb;
     append32(glb, 0x46546C67); // "glTF"
     append32(glb, 2);
@@ -66,6 +51,31 @@ std::vector<uint8_t> triangleGLB(const std::string& baseColor = "1,0.5,0.25,1") 
     return glb;
 }
 
+// The buffer of a triangle at (0, 0, 0), (1, 0, 0), (0, 1, 0): float positions, then 16-bit indices.
+std::vector<uint8_t> triangleBuffer() {
+    std::vector<uint8_t> bin;
+    const float positions[] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+    bin.resize(sizeof(positions));
+    std::memcpy(bin.data(), positions, sizeof(positions));
+    for (uint16_t index : {0, 1, 2}) append16(bin, index);
+    return bin;
+}
+
+// A binary glTF holding one triangle with a base color factor, built by hand so the test needs no asset.
+// `extra` is inserted at the top level of the JSON, `primitive` into the triangle's primitive.
+std::vector<uint8_t> triangleGLB(const std::string& baseColor = "1,0.5,0.25,1",
+                                 const std::string& extra = "",
+                                 const std::string& primitive = R"("indices":1,)") {
+    return makeGLB(
+        R"({"asset":{"version":"2.0"},)" + extra + R"("scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)" +
+            R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},)" + primitive + R"("material":0}]}],)" +
+            R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[)" + baseColor + R"(]}}],)" +
+            R"("buffers":[{"byteLength":44}],)"
+            R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}],)"
+            R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},)"
+            R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}]})",
+        triangleBuffer());
+}
 mln_plugin_property_value_v1 modelURL(void* model) {
     mln_plugin_property_value_v1 property{};
     property.struct_size = sizeof(property);
@@ -239,4 +249,22 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
 
     for (void* model : models) layer.destroy_resource(model);
     layer.destroy_resource(triangle);
+}
+
+TEST(GltfLayer, AssetVariants) {
+    CHECK(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+
+    // A model that requires an extension the plugin does not implement, such as Draco compression, is rejected
+    // rather than drawn from accessors that lack its vertices.
+    const auto draco = triangleGLB("1,1,1,1",
+                                   R"("extensionsUsed":["KHR_draco_mesh_compression"],)"
+                                   R"("extensionsRequired":["KHR_draco_mesh_compression"],)");
+    void* handle = &handle;
+    CHECK(layer.create_resource({"test://draco.glb", 16}, draco.data(), draco.size(), &handle) ==
+          MLN_PLUGIN_STATUS_CALLBACK_ERROR);
+    CHECK(handle == nullptr);
+    // An extension that is only used, not required, leaves the model drawable.
+    void* used = createModel(layer, triangleGLB("1,1,1,1", R"("extensionsUsed":["KHR_materials_unlit"],)"));
+    layer.destroy_resource(used);
 }
