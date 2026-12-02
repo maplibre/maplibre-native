@@ -25,11 +25,14 @@ void GeoJSONTile::updateData(std::shared_ptr<style::GeoJSONData> data_, bool nee
     assert(data_);
     data = std::move(data_);
     if (needsRelayout) reset();
+    // An older layout can finish while the new tile data is still being fetched.
+    awaitingTileData = true;
+    const auto request = ++tileDataRequest;
     data->getTile(
         id.canonical,
-        [this, self = weakFactory.makeWeakPtr(), capturedData = data.get()](TileFeatures features) {
-            // If the data has changed, a new request is being processed, ignore this one
-            if (auto guard = self.lock(); self && data.get() == capturedData) {
+        [this, self = weakFactory.makeWeakPtr(), request](TileFeatures features) {
+            if (auto guard = self.lock(); self && tileDataRequest == request) {
+                awaitingTileData = false;
                 setData(std::make_unique<GeoJSONTileData>(std::move(features)));
             }
         },

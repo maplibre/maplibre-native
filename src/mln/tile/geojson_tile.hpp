@@ -3,6 +3,8 @@
 #include <mln/tile/geometry_tile.hpp>
 #include <mln/util/feature.hpp>
 
+#include <cstdint>
+
 namespace mln {
 namespace style {
 class GeoJSONData;
@@ -21,12 +23,16 @@ public:
 
     void updateData(std::shared_ptr<style::GeoJSONData> data, bool needsRelayout, bool runSynchronously);
 
+    bool isComplete() const override { return !awaitingTileData && GeometryTile::isComplete(); }
+
     void querySourceFeatures(std::vector<Feature>& result,
                              const SourceQueryOptions&,
                              const GlobalStateMap* globalState) override;
 
 private:
     std::shared_ptr<style::GeoJSONData> data;
+    bool awaitingTileData = false;
+    std::uint64_t tileDataRequest = 0;
     mapbox::base::WeakPtrFactory<GeoJSONTile> weakFactory{this};
     // Do not add members here, see `WeakPtrFactory`
 };
