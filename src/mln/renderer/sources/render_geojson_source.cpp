@@ -89,11 +89,11 @@ void RenderGeoJSONSource::update(Immutable<style::Source::Impl> baseImpl_,
         if (parameters.mode != MapMode::Continuous) {
             // Clearing the tile pyramid in order to avoid render tests being flaky.
             tilePyramid.clearAll();
-        } else if (data_) {
-            tilePyramid.reduceMemoryUse();
+        } else {
+            if (data_) tilePyramid.reduceMemoryUse();
             const uint8_t maxZ = impl().getZoomRange().max;
             for (const auto& pair : tilePyramid.getTiles()) {
-                if (pair.first.canonical.z <= maxZ) {
+                if (!data_ || pair.first.canonical.z <= maxZ) {
                     static_cast<GeoJSONTile*>(pair.second.get())
                         ->updateData(data_, needsRelayout, parameters.isUpdateSynchronous);
                 }

@@ -22,12 +22,16 @@ GeoJSONTile::GeoJSONTile(const OverscaledTileID& overscaledTileID,
 void GeoJSONTile::updateData(std::shared_ptr<style::GeoJSONData> data_, bool needsRelayout, bool runSynchronously) {
     MLN_TRACE_FUNC();
 
-    assert(data_);
+    const auto request = ++tileDataRequest;
     data = std::move(data_);
+    if (!data) {
+        awaitingTileData = false;
+        return;
+    }
+
     if (needsRelayout) reset();
     // An older layout can finish while the new tile data is still being fetched.
     awaitingTileData = true;
-    const auto request = ++tileDataRequest;
     data->getTile(
         id.canonical,
         [this, self = weakFactory.makeWeakPtr(), request](TileFeatures features) {

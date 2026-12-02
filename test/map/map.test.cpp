@@ -39,6 +39,7 @@
 #include <mln/style/sources/vector_source.hpp>
 #include <mln/style/style_impl.hpp>
 #include <mln/style/style.hpp>
+#include <mln/tile/tile_id.hpp>
 #include <mln/util/async_task.hpp>
 #include <mln/util/client_options.hpp>
 #include <mln/util/color.hpp>
@@ -50,6 +51,7 @@
 #include <mln/util/timer.hpp>
 
 #include <atomic>
+#include <utility>
 
 using namespace mln;
 using namespace mln::style;
@@ -1482,6 +1484,125 @@ TEST(Map, TEST_REQUIRES_SERVER(ExpiredSpriteSheet)) {
                   [&] { test.map.getStyle().loadURL(prefix + "style.json"); });
 
     test.runLoop.run();
+}
+
+TEST(Map, IdleWaitsForUpdatedGeoJSONTile) {
+    class DeferredGeoJSONData final : public GeoJSONData {
+    public:
+        explicit DeferredGeoJSONData(std::shared_ptr<GeoJSONData> data_)
+            : data(std::move(data_)) {}
+
+        void getTile(const CanonicalTileID& id, const std::function<void(TileFeatures)>& callback, bool) override {
+            requests.emplace_back([this, id, callback] { data->getTile(id, callback, true); });
+        }
+
+        Features getChildren(std::uint32_t) override { return {}; }
+        Features getLeaves(std::uint32_t, std::uint32_t, std::uint32_t) override { return {}; }
+        std::uint8_t getClusterExpansionZoom(std::uint32_t) override { return 0; }
+
+        bool hasRequests() const { return !requests.empty(); }
+        void deliver() {
+            for (auto& request : std::exchange(requests, {})) {
+                request();
+            }
+        }
+
+    private:
+        std::shared_ptr<GeoJSONData> data;
+        std::vector<std::function<void()>> requests;
+    };
+
+    MapTest<> test{1, MapMode::Continuous};
+    test.map.getStyle().loadJSON(R"({
+      "version": 8,
+      "sources": {
+        "points": {"type": "geojson", "data": {"type": "Point", "coordinates": [0, 0]}}
+      },
+      "layers": [{"id": "points", "type": "circle", "source": "points"}]
+    })");
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{0, 0}).withZoom(0));
+
+    auto runUntilStopped = [&] {
+        bool timedOut = false;
+        util::Timer watchdog;
+        watchdog.start(Seconds(5), Duration::zero(), [&] {
+            timedOut = true;
+            test.runLoop.stop();
+        });
+        test.runLoop.run();
+        return !timedOut;
+    };
+    auto query = [&](const LatLng& point) {
+        return test.frontend.getRenderer()->queryRenderedFeatures(test.frontend.pixelForLatLng(point));
+    };
+
+    test.observer.didBecomeIdleCallback = [&] {
+        test.runLoop.stop();
+    };
+    ASSERT_TRUE(runUntilStopped());
+    ASSERT_EQ(query(LatLng{0, 0}).size(), 1u);
+    auto* source = test.map.getStyle().getSource("points")->as<GeoJSONSource>();
+    ASSERT_NE(source, nullptr);
+
+    auto defer = [&](const char* geojson) {
+        return std::make_shared<DeferredGeoJSONData>(
+            GeoJSONData::create(mapbox::geojson::parse(geojson), Scheduler::GetSequenced()));
+    };
+    auto waitForDeferredFrame = [&](const std::shared_ptr<DeferredGeoJSONData>& deferred) {
+        bool wentIdle = false;
+        test.observer.didBecomeIdleCallback = [&] {
+            wentIdle = true;
+        };
+        test.observer.didFinishRenderingFrameCallback = [&](const auto&) {
+            if (deferred->hasRequests()) test.runLoop.stop();
+        };
+        source->setGeoJSONData(deferred);
+        const bool reachedFrame = runUntilStopped();
+        test.observer.didFinishRenderingFrameCallback = {};
+        test.observer.didBecomeIdleCallback = {};
+        EXPECT_FALSE(wentIdle);
+        return reachedFrame;
+    };
+
+    auto updated = defer(R"({"type": "Point", "coordinates": [30, 0]})");
+    ASSERT_TRUE(waitForDeferredFrame(updated));
+    EXPECT_TRUE(query(LatLng{0, 30}).empty());
+
+    test.observer.didBecomeIdleCallback = [&] {
+        EXPECT_TRUE(query(LatLng{0, 0}).empty());
+        EXPECT_EQ(query(LatLng{0, 30}).size(), 1u);
+        test.runLoop.stop();
+    };
+    updated->deliver();
+    ASSERT_TRUE(runUntilStopped()) << "The map did not become idle after the update finished";
+
+    auto abandoned = defer(R"({"type": "Point", "coordinates": [-30, 0]})");
+    ASSERT_TRUE(waitForDeferredFrame(abandoned));
+    test.observer.didBecomeIdleCallback = [&] {
+        EXPECT_EQ(query(LatLng{0, 30}).size(), 1u);
+        EXPECT_TRUE(query(LatLng{0, -30}).empty());
+        test.runLoop.stop();
+    };
+    source->setGeoJSONData(nullptr);
+    ASSERT_TRUE(runUntilStopped()) << "The map did not become idle after abandoning an update";
+    unsigned restartedParses = 0;
+    test.observer.onTileActionCallback = [&](TileOperation operation, const OverscaledTileID&, const std::string&) {
+        if (operation == TileOperation::StartParse) ++restartedParses;
+    };
+    abandoned->deliver();
+    EXPECT_EQ(restartedParses, 0u);
+    test.observer.onTileActionCallback = {};
+
+    auto removed = defer(R"({"type": "Point", "coordinates": [-30, 0]})");
+    ASSERT_TRUE(waitForDeferredFrame(removed));
+    test.observer.didBecomeIdleCallback = [&] {
+        EXPECT_TRUE(query(LatLng{0, 30}).empty());
+        test.runLoop.stop();
+    };
+    test.map.getStyle().removeLayer("points");
+    test.map.getStyle().removeSource("points");
+    ASSERT_TRUE(runUntilStopped()) << "The map did not become idle after removing the source";
+    removed->deliver();
 }
 
 TEST(Map, SourceMinimumUpdateIntervalOverride) {
