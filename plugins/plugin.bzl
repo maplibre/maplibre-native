@@ -20,6 +20,8 @@ def mln_plugin():
         name = id,
         srcs = native.glob(["shared/cpp/*.cpp", "shared/cpp/*.hpp", "vendor/**/*.hpp", "vendor/**/*.h"], allow_empty = True),
         hdrs = native.glob(["shared/include/*.hpp"]),
+        # C sources that a vendored header includes, which must not be compiled on their own.
+        textual_hdrs = native.glob(["vendor/**/*.c"], allow_empty = True),
         copts = CPP_FLAGS,
         includes = ["shared/include"] + (["vendor"] if native.glob(["vendor/**"], allow_empty = True) else []),
         target_compatible_with = only_with_plugins,
