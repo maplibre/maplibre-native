@@ -214,10 +214,7 @@ int attributeAccessor(const tg3_model& source, const tg3_primitive& primitive, c
     return -1;
 }
 
-void appendPrimitive(const tg3_model& source,
-                     const tg3_primitive& primitive,
-                     const Matrix& transform,
-                     Model& output) {
+void appendPrimitive(const tg3_model& source, const tg3_primitive& primitive, const Matrix& transform, Model& output) {
     // A mode of -1 is the default, which is triangles.
     if ((primitive.mode != TG3_MODE_TRIANGLES && primitive.mode != -1) || primitive.indices < 0 ||
         static_cast<uint32_t>(primitive.indices) >= source.accessors_count) {
@@ -286,7 +283,8 @@ std::unique_ptr<Model> parseGLB(const uint8_t* bytes, size_t size, std::string& 
     const int sceneIndex = defaultScene >= 0 ? defaultScene : (source->scenes_count == 0 ? -1 : 0);
     if (sceneIndex >= 0 && static_cast<uint32_t>(sceneIndex) < source->scenes_count) {
         const auto& scene = source->scenes[sceneIndex];
-        for (uint32_t i = 0; i < scene.nodes_count; ++i) appendNode(*source.get(), scene.nodes[i], identity(), 0, *result);
+        for (uint32_t i = 0; i < scene.nodes_count; ++i)
+            appendNode(*source.get(), scene.nodes[i], identity(), 0, *result);
     } else {
         for (uint32_t node = 0; node < source->nodes_count; ++node) {
             appendNode(*source.get(), static_cast<int>(node), identity(), 0, *result);
