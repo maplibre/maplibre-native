@@ -172,18 +172,21 @@ BufferResource BufferResource::shared() const {
 
 BufferResource& BufferResource::operator=(BufferResource&& other) noexcept {
     assert(&context == &other.context);
-    if (isValid()) {
-        context.threadSafeAccessRenderingStats([&](gfx::RenderingStats& stats) {
-            stats.numBuffers--;
-            stats.memBuffers -= size;
-        });
+    if (this == &other) {
+        return *this;
     }
+
+    // the current allocation may still be in use by a frame in flight
+    destroy(true);
 
     size = other.size;
     usage = other.usage;
+    version = other.version;
     persistent = other.persistent;
     bufferAllocation = std::move(other.bufferAllocation);
     bufferWindowSize = other.bufferWindowSize;
+    bufferWindowVersions = std::move(other.bufferWindowVersions);
+    other.bufferAllocation = nullptr;
     return *this;
 }
 
