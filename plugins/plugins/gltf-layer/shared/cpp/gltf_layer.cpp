@@ -593,12 +593,12 @@ mln_plugin_status finishLayout(void* instance, mln_plugin_bucket_v1* output) {
                              sizeof(Vertex)};
     }
 
-    // Attributes 1-4 are the paint properties, which the host binds itself.
+    // Attributes 1-3 are the paint properties, which the host binds itself.
     layout.attributes = {{
         {sizeof(mln_plugin_attribute_binding_v1), 0, vertexStream, offsetof(Vertex, position), 0},
-        {sizeof(mln_plugin_attribute_binding_v1), 5, vertexStream, offsetof(Vertex, model), 0},
-        {sizeof(mln_plugin_attribute_binding_v1), 6, vertexStream, offsetof(Vertex, normal), 0},
-        {sizeof(mln_plugin_attribute_binding_v1), 7, vertexStream, offsetof(Vertex, color), 0},
+        {sizeof(mln_plugin_attribute_binding_v1), 4, vertexStream, offsetof(Vertex, model), 0},
+        {sizeof(mln_plugin_attribute_binding_v1), 5, vertexStream, offsetof(Vertex, normal), 0},
+        {sizeof(mln_plugin_attribute_binding_v1), 6, vertexStream, offsetof(Vertex, color), 0},
     }};
 
     if (!layout.segments.empty()) {
@@ -636,7 +636,7 @@ struct alignas(16) DrawableUBO {
     float matrix[16];
     float camera[4];
     float view[4];
-    float heading, scale, screenScale, opacity;
+    float heading, scale, opacity, padding;
     float interpolation[4];
 };
 static_assert(offsetof(DrawableUBO, heading) == 96);
@@ -657,7 +657,6 @@ mln_plugin_status updateUniform(const mln_plugin_uniform_context_v1* context,
     value.camera[0] = context->pixels_to_gl_units[0];
     value.camera[1] = context->pixels_to_gl_units[1];
     value.camera[2] = context->pixels_to_tile_units;
-    value.camera[3] = context->camera_to_center_distance;
     value.view[0] = static_cast<float>(context->bearing);
     value.view[1] = context->pixel_ratio;
     value.view[2] = context->pixels_per_meter;
@@ -740,9 +739,6 @@ const mln_plugin_property_descriptor_v1 properties[] = {
     property(str("model-heading"), number(0)),
     // Meters per mesh unit.
     property(str("model-scale"), number(1), 0),
-    // Points per mesh unit. When above zero the mesh keeps that size on screen at every zoom and
-    // `model-scale` is ignored.
-    property(str("model-screen-scale"), number(0), 0),
     property(str("model-opacity"), number(1), 0, 1),
 };
 
@@ -750,11 +746,10 @@ const mln_plugin_shader_attribute_v1 shaderAttributes[] = {
     {sizeof(mln_plugin_shader_attribute_v1), 0, 0, str("a_position"), MLN_PLUGIN_VERTEX_INT16_X2},
     {sizeof(mln_plugin_shader_attribute_v1), 1, 1, str("a_heading"), MLN_PLUGIN_VERTEX_FLOAT_X2},
     {sizeof(mln_plugin_shader_attribute_v1), 2, 2, str("a_scale"), MLN_PLUGIN_VERTEX_FLOAT_X2},
-    {sizeof(mln_plugin_shader_attribute_v1), 3, 3, str("a_screen_scale"), MLN_PLUGIN_VERTEX_FLOAT_X2},
-    {sizeof(mln_plugin_shader_attribute_v1), 4, 4, str("a_opacity"), MLN_PLUGIN_VERTEX_FLOAT_X2},
-    {sizeof(mln_plugin_shader_attribute_v1), 5, 5, str("a_model"), MLN_PLUGIN_VERTEX_FLOAT_X3},
-    {sizeof(mln_plugin_shader_attribute_v1), 6, 6, str("a_normal"), MLN_PLUGIN_VERTEX_FLOAT_X3},
-    {sizeof(mln_plugin_shader_attribute_v1), 7, 7, str("a_color"), MLN_PLUGIN_VERTEX_FLOAT_X4},
+    {sizeof(mln_plugin_shader_attribute_v1), 3, 3, str("a_opacity"), MLN_PLUGIN_VERTEX_FLOAT_X2},
+    {sizeof(mln_plugin_shader_attribute_v1), 4, 4, str("a_model"), MLN_PLUGIN_VERTEX_FLOAT_X3},
+    {sizeof(mln_plugin_shader_attribute_v1), 5, 5, str("a_normal"), MLN_PLUGIN_VERTEX_FLOAT_X3},
+    {sizeof(mln_plugin_shader_attribute_v1), 6, 6, str("a_color"), MLN_PLUGIN_VERTEX_FLOAT_X4},
 };
 static_assert(std::size(shaderAttributes) <= MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES);
 
@@ -780,8 +775,7 @@ constexpr mln_plugin_shader_property_binding_v1 binding(mln_plugin_string name,
 const mln_plugin_shader_property_binding_v1 propertyBindings[] = {
     binding(str("model-heading"), offsetof(DrawableUBO, heading), 1, 0),
     binding(str("model-scale"), offsetof(DrawableUBO, scale), 2, 1),
-    binding(str("model-screen-scale"), offsetof(DrawableUBO, screenScale), 3, 2),
-    binding(str("model-opacity"), offsetof(DrawableUBO, opacity), 4, 3),
+    binding(str("model-opacity"), offsetof(DrawableUBO, opacity), 3, 2),
 };
 
 const mln_plugin_shader_source_v1 shaderSources[] = {

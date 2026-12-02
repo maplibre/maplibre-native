@@ -2,8 +2,8 @@
 //
 // The mesh is stored once per point with its model-space offset kept apart from the point's tile
 // coordinate, so heading, size and opacity are evaluated per frame as paint properties rather
-// than baked into the tile at layout time. Size is either in meters (`model-scale`) or held constant on
-// screen (`model-screen-scale`, in points per mesh unit), the way the system maps keep their puck.
+// than baked into the tile at layout time. Size is in meters (`model-scale`), so a model keeps its real-world
+// size at every zoom.
 #pragma once
 
 inline constexpr char gltfMetalSource[] = R"SHADER(
@@ -12,13 +12,13 @@ using namespace metal;
 
 struct alignas(16) GltfUBO {
     float4x4 matrix;
-    float4 camera;  // pixels_to_gl_units.xy, pixels_to_tile_units, camera_to_center_distance
+    float4 camera;  // pixels_to_gl_units.xy, pixels_to_tile_units, unused
     float4 view;    // bearing, pixel_ratio, pixels_per_meter, unused
     float heading;
     float scale;
-    float screen_scale;
     float opacity;
-    float4 interpolation; // heading, scale, screen_scale, opacity
+    float padding;
+    float4 interpolation; // heading, scale, opacity, unused
 };
 
 struct GltfVertex {
@@ -29,15 +29,12 @@ struct GltfVertex {
 #if !MLN_PLUGIN_PROPERTY_MODEL_SCALE_IS_UNIFORM
     float2 a_scale [[attribute(2)]];
 #endif
-#if !MLN_PLUGIN_PROPERTY_MODEL_SCREEN_SCALE_IS_UNIFORM
-    float2 a_screen_scale [[attribute(3)]];
-#endif
 #if !MLN_PLUGIN_PROPERTY_MODEL_OPACITY_IS_UNIFORM
-    float2 a_opacity [[attribute(4)]];
+    float2 a_opacity [[attribute(3)]];
 #endif
-    float3 a_model [[attribute(5)]];      // mesh vertex, in mesh units
-    float3 a_normal [[attribute(6)]];
-    float4 a_color [[attribute(7)]];      // straight alpha
+    float3 a_model [[attribute(4)]];      // mesh vertex, in mesh units
+    float3 a_normal [[attribute(5)]];
+    float4 a_color [[attribute(6)]];      // straight alpha
 };
 
 struct GltfVaryings {
@@ -56,32 +53,16 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
 #if !MLN_PLUGIN_PROPERTY_MODEL_SCALE_IS_UNIFORM
     scale = mix(in.a_scale.x, in.a_scale.y, u.interpolation.y);
 #endif
-    float screenScale = u.screen_scale;
-#if !MLN_PLUGIN_PROPERTY_MODEL_SCREEN_SCALE_IS_UNIFORM
-    screenScale = mix(in.a_screen_scale.x, in.a_screen_scale.y, u.interpolation.z);
-#endif
     float opacity = u.opacity;
 #if !MLN_PLUGIN_PROPERTY_MODEL_OPACITY_IS_UNIFORM
-    opacity = mix(in.a_opacity.x, in.a_opacity.y, u.interpolation.w);
+    opacity = mix(in.a_opacity.x, in.a_opacity.y, u.interpolation.z);
 #endif
 
     float2 center = float2(in.a_position);
     // The projection reads z as meters and scales it by pixels-per-meter.
     float pixelsPerMeter = u.view.z;
 
-    float tileUnitsPerMeshUnit;
-    float metersPerMeshUnit;
-    if (screenScale > 0.0) {
-        // Points per mesh unit, corrected by the perspective ratio so the on-screen size stays put
-        // when the camera pitches.
-        float4 projected = u.matrix * float4(center, 0.0, 1.0);
-        float pixels = screenScale * (projected.w / u.camera.w);
-        tileUnitsPerMeshUnit = pixels * u.camera.z;
-        metersPerMeshUnit = pixels / pixelsPerMeter;
-    } else {
-        tileUnitsPerMeshUnit = scale * pixelsPerMeter * u.camera.z;
-        metersPerMeshUnit = scale;
-    }
+    float tileUnitsPerMeshUnit = scale * pixelsPerMeter * u.camera.z;
 
     // glTF is right-handed with +Y up and its front facing +Z, which leaves +X on the model's left. At heading 0
     // the front faces north, so +Z is north, +Y up and +X west: a rotation, where +X east would mirror the model.
@@ -93,7 +74,7 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
 
     GltfVaryings out;
     out.position = u.matrix * float4(center + ground * tileUnitsPerMeshUnit,
-                                     in.a_model.y * metersPerMeshUnit,
+                                     in.a_model.y * scale,
                                      1.0);
     out.normal = float3(-c * in.a_normal.x + s * in.a_normal.z, -s * in.a_normal.x - c * in.a_normal.z, in.a_normal.y);
     out.color = float4(in.a_color.rgb, in.a_color.a * clamp(opacity, 0.0, 1.0));
