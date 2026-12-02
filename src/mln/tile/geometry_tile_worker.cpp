@@ -431,8 +431,11 @@ void GeometryTileWorker::requestNewImages(const ImageDependencies& imageDependen
 void GeometryTileWorker::requestNewResources(const LayoutResourceDependencies& resourceDependencies) {
     MLN_TRACE_FUNC();
 
-    // Keep only what the current layouts use, so that a resource no tile needs any more can be released.
-    std::erase_if(resourceMap, [&](const auto& entry) { return !resourceDependencies.contains(entry.first); });
+    // Keep only what the current layouts use, so that a resource no tile needs any more can be released. A failed load
+    // is dropped too, so that it is asked for again below.
+    std::erase_if(resourceMap, [&](const auto& entry) {
+        return !resourceDependencies.contains(entry.first) || isMissingLayoutResource(entry.second);
+    });
     std::erase_if(pendingResourceDependencies, [&](const auto& url) { return !resourceDependencies.contains(url); });
 
     LayoutResourceDependencies missing;
@@ -458,16 +461,6 @@ void GeometryTileWorker::parse() {
     // The layouts created below check the symbols they build; report through the tile's observer,
     // called on this worker thread.
     const ErrorScope errorScope{observer};
-
-    struct ParsingScope {
-        bool& flag;
-        explicit ParsingScope(bool& flag_)
-            : flag(flag_) {
-            flag = true;
-        }
-        ~ParsingScope() { flag = false; }
-    };
-    std::optional<ParsingScope> parsingScope{std::in_place, parsing};
 
     MBGL_TIMING_START(watch)
 
@@ -575,11 +568,12 @@ void GeometryTileWorker::parse() {
         }
     }
 
+    parsing = true;
     requestNewGlyphs(glyphDependencies);
     requestNewImages(imageDependencies);
     requestNewResources(resourceDependencies);
+    parsing = false;
 
-    parsingScope.reset();
     MBGL_TIMING_FINISH(watch,
                        " Action: " << "Parsing,"
                                    << " SourceID: " << sourceID.c_str()

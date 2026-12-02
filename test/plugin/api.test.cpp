@@ -12,9 +12,12 @@
 #include <mln/test/stub_file_source.hpp>
 #include <mln/text/glyph_manager.hpp>
 #include <mln/tile/geojson_tile.hpp>
+#include <mln/util/chrono.hpp>
+#include <mln/util/feature.hpp>
 #include <mln/util/run_loop.hpp>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <map>
@@ -805,4 +808,165 @@ TEST(PluginApi, WaitsForResourcesWhenAnImageIsAnsweredDuringParse) {
         EXPECT_EQ("glb of asset://car.glb", *static_cast<std::string*>(tileResources.featureHandles[0]));
     }
     EXPECT_EQ(1u, tileResources.destroyed);
+}
+
+namespace {
+
+// Records the handle of each feature's model and the resources the layer type creates and destroys.
+void recordResources(ResourceDescriptor& input) {
+    input.layer.create_layout = [](const mln_plugin_layout_context_v1*, void** instance) {
+        static int layout = 0;
+        *instance = &layout;
+        return MLN_PLUGIN_STATUS_OK;
+    };
+    input.layer.layout_feature = [](void*, const mln_plugin_feature_v1* feature) {
+        if (feature->layout_property_count == 1) {
+            tileResources.featureHandles.push_back(feature->layout_properties[0].value.data.resource_value.handle);
+        }
+        return MLN_PLUGIN_STATUS_OK;
+    };
+    input.layer.finish_layout = [](void*, mln_plugin_bucket_v1* output) {
+        *output = {};
+        output->struct_size = sizeof(*output);
+        return MLN_PLUGIN_STATUS_OK;
+    };
+    input.layer.create_resource = [](mln_plugin_string, const uint8_t* data, size_t size, void** handle) {
+        tileResources.created.emplace_back(reinterpret_cast<const char*>(data), size);
+        *handle = new std::string(tileResources.created.back());
+        return MLN_PLUGIN_STATUS_OK;
+    };
+    input.layer.destroy_resource = [](void* handle) {
+        ++tileResources.destroyed;
+        delete static_cast<std::string*>(handle);
+    };
+}
+
+TileParameters resourceTileParameters(const TransformState& transformState,
+                                      const util::SimpleIdentity& uniqueID,
+                                      std::shared_ptr<FileSource> fileSource) {
+    return {.pixelRatio = 1.0,
+            .debugOptions = MapDebugOptions(),
+            .transformState = transformState,
+            .fileSource = std::move(fileSource),
+            .mode = MapMode::Continuous,
+            .annotationManager = {},
+            .imageManager = ImageManager::create(),
+            .glyphManager = std::make_shared<GlyphManager>(),
+            .prefetchZoomDelta = 0,
+            .threadPool = {Scheduler::GetBackground(), uniqueID},
+            .dynamicTextureAtlas = nullptr,
+            .isUpdateSynchronous = true};
+}
+
+Immutable<style::LayerProperties> resourceLayer(const std::string& json) {
+    style::conversion::Error error;
+    const auto layer = style::conversion::convertJSON<std::unique_ptr<style::Layer>>(json, error);
+    EXPECT_TRUE(layer) << error.message;
+    return makeMutable<style::PluginStyleLayerProperties>(
+        staticImmutableCast<style::PluginStyleLayer::Impl>((*layer)->baseImpl));
+}
+
+std::string handleData(void* handle) {
+    return handle ? *static_cast<std::string*>(handle) : std::string("null");
+}
+
+} // namespace
+
+TEST(PluginApi, RequestsAFailedResourceAgainOnTheNextParse) {
+    tileResources = {};
+    ResourceDescriptor input("test.resources-retry");
+    recordResources(input);
+    ASSERT_EQ(MLN_PLUGIN_STATUS_OK, mln_plugin_register_v1(&input.descriptor, nullptr, 0));
+
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(StubFileSource::ResponseType::Manual);
+    std::vector<std::string> requested;
+    bool fail = true;
+    fileSource->response = [&](const Resource& resource) -> std::optional<Response> {
+        requested.push_back(resource.url);
+        Response response;
+        if (fail) {
+            // A rate limit whose retry time has already passed.
+            response.error = std::make_unique<Response::Error>(
+                Response::Error::Reason::RateLimit, "failed", util::now() - Seconds(1));
+        } else {
+            response.data = std::make_shared<std::string>("glb of " + resource.url);
+        }
+        return response;
+    };
+    TransformState transformState;
+    util::SimpleIdentity uniqueID;
+    const auto parameters = resourceTileParameters(transformState, uniqueID, fileSource);
+    const std::vector<Immutable<style::LayerProperties>> layers{resourceLayer(
+        R"({"id":"models","source":"points","type":")" + input.type + R"(","layout":{"test-model":["get","url"]}})")};
+
+    mapbox::feature::feature_collection<int16_t> features;
+    mapbox::feature::feature<int16_t> car{mapbox::geometry::point<int16_t>(100, 100)};
+    car.properties = {{"url", std::string("asset://car.glb")}};
+    features.push_back(std::move(car));
+    {
+        GeoJSONTile tile(OverscaledTileID(0, 0, 0), "points", parameters, std::make_shared<PointData>(features));
+        tile.setLayers(layers, nullptr);
+        fileSource->respondToAll();
+        // The tile is laid out without the model that failed to load.
+        EXPECT_TRUE(tile.isComplete());
+        ASSERT_EQ(1u, tileResources.featureHandles.size());
+        EXPECT_EQ(nullptr, tileResources.featureHandles[0]);
+
+        // The next parse asks for the model again and lays the feature out with it.
+        fail = false;
+        tile.setLayers(layers, nullptr);
+        fileSource->respondToAll();
+        EXPECT_EQ((std::vector<std::string>{"asset://car.glb", "asset://car.glb"}), requested);
+        EXPECT_TRUE(tile.isComplete());
+        ASSERT_EQ(2u, tileResources.featureHandles.size());
+        EXPECT_EQ("glb of asset://car.glb", handleData(tileResources.featureHandles[1]));
+    }
+    EXPECT_EQ(1u, tileResources.destroyed);
+}
+
+TEST(PluginApi, EvaluatesResourceUrlsWithTheGlobalState) {
+    tileResources = {};
+    ResourceDescriptor input("test.resources-global-state");
+    recordResources(input);
+    ASSERT_EQ(MLN_PLUGIN_STATUS_OK, mln_plugin_register_v1(&input.descriptor, nullptr, 0));
+
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(StubFileSource::ResponseType::Manual);
+    std::vector<std::string> requested;
+    fileSource->response = [&](const Resource& resource) -> std::optional<Response> {
+        requested.push_back(resource.url);
+        Response response;
+        response.data = std::make_shared<std::string>("glb of " + resource.url);
+        return response;
+    };
+    TransformState transformState;
+    util::SimpleIdentity uniqueID;
+    const auto parameters = resourceTileParameters(transformState, uniqueID, fileSource);
+    // One URL for the whole layer and one for each feature, both from the global state.
+    const std::vector<Immutable<style::LayerProperties>> layers{
+        resourceLayer(R"({"id":"constant","source":"points","type":")" + input.type +
+                      R"(","layout":{"test-model":["global-state","model"]}})"),
+        resourceLayer(R"({"id":"feature","source":"points","type":")" + input.type +
+                      R"(","layout":{"test-model":["concat",["global-state","folder"],["get","name"]]}})")};
+    const auto globalState = std::make_shared<const GlobalStateMap>(
+        GlobalStateMap{{"model", std::string("asset://bus.glb")}, {"folder", std::string("asset://models/")}});
+
+    mapbox::feature::feature_collection<int16_t> features;
+    mapbox::feature::feature<int16_t> car{mapbox::geometry::point<int16_t>(100, 100)};
+    car.properties = {{"name", std::string("car.glb")}};
+    features.push_back(std::move(car));
+    {
+        GeoJSONTile tile(OverscaledTileID(0, 0, 0), "points", parameters, std::make_shared<PointData>(features));
+        tile.setLayers(layers, globalState);
+        fileSource->respondToAll();
+        EXPECT_TRUE(tile.isComplete());
+        std::sort(requested.begin(), requested.end());
+        EXPECT_EQ((std::vector<std::string>{"asset://bus.glb", "asset://models/car.glb"}), requested);
+        // Each layer's feature finds the handle of the URL that was requested for it.
+        std::vector<std::string> handles;
+        for (void* handle : tileResources.featureHandles) handles.push_back(handleData(handle));
+        std::sort(handles.begin(), handles.end());
+        EXPECT_EQ((std::vector<std::string>{"glb of asset://bus.glb", "glb of asset://models/car.glb"}), handles);
+    }
 }

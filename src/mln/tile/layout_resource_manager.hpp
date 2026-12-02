@@ -76,10 +76,16 @@ private:
     mutable std::map<const plugin::RegisteredLayer*, std::shared_ptr<const PluginResourceHandle>> handles;
 };
 
+// Whether a resource handed to a tile has no data, because its URL could not be loaded. The tile asks for it again on
+// its next parse, and gets it once the manager's retry time has passed.
+inline bool isMissingLayoutResource(const std::shared_ptr<const LayoutResource>& resource) {
+    return !resource || !resource->data;
+}
+
 // Loads layout resources through the file source and hands them to the tiles that asked for them. Runs on the
-// render thread. A URL is requested once while a tile uses its resource. A failed load is handed out as a
-// resource without data. Until its retry time, which follows the file source's own retry rules, tiles that ask
-// get the failure again without a new request.
+// render thread, except removeRequestor, which a tile's destructor can call on a worker thread. A URL is requested
+// once while a tile uses its resource. A failed load is handed out as a resource without data. Until its retry time,
+// which follows the file source's own retry rules, tiles that ask get the failure again without a new request.
 class LayoutResourceManager {
 public:
     LayoutResourceManager();
@@ -105,12 +111,19 @@ private:
     // Drops the entries that no tile waits for or uses.
     void prune();
 
+    // Requestors are called with the lock held, so that a tile destroyed on another thread is never called after
+    // it removed itself. Recursive, because a file source can answer inside request().
+    std::recursive_mutex mutex;
     std::map<std::string, Entry> entries;
 };
 
 #else
 
 // Without plugins no layout has resource dependencies, so no tile asks for a resource.
+inline bool isMissingLayoutResource(const std::shared_ptr<const LayoutResource>&) {
+    return true;
+}
+
 class LayoutResourceManager {
 public:
     void getResources(LayoutResourceRequestor&, const LayoutResourceDependencies&, FileSource*) {}
