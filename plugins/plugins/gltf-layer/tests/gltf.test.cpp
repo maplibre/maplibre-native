@@ -2,21 +2,11 @@
 #include <gtest/gtest.h>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
-#include <iostream>
 #include <set>
 #include <string>
 #include <string_view>
 #include <vector>
-
-#define CHECK(condition)                                   \
-    do {                                                   \
-        if (!(condition)) {                                \
-            std::cerr << __LINE__ << ": " #condition "\n"; \
-            std::abort();                                  \
-        }                                                  \
-    } while (false)
 
 namespace {
 const mln_plugin_descriptor_v1* registered = nullptr;
@@ -120,7 +110,7 @@ mln_plugin_bucket_v1 layOut(const mln_plugin_layer_type_v1& layer,
     context.struct_size = sizeof(context);
     context.extent = 8192;
     instance = nullptr;
-    CHECK(layer.create_layout(&context, &instance) == MLN_PLUGIN_STATUS_OK);
+    EXPECT_EQ(layer.create_layout(&context, &instance), MLN_PLUGIN_STATUS_OK);
     for (size_t i = 0; i < models.size(); ++i) {
         const auto property = modelURL(models[i]);
         mln_plugin_feature_v1 feature{};
@@ -131,11 +121,11 @@ mln_plugin_bucket_v1 layOut(const mln_plugin_layer_type_v1& layer,
         feature.point_count = points.size();
         feature.layout_properties = &property;
         feature.layout_property_count = 1;
-        CHECK(layer.layout_feature(instance, &feature) == MLN_PLUGIN_STATUS_OK);
+        EXPECT_EQ(layer.layout_feature(instance, &feature), MLN_PLUGIN_STATUS_OK);
     }
     mln_plugin_bucket_v1 bucket{};
     bucket.struct_size = sizeof(bucket);
-    CHECK(layer.finish_layout(instance, &bucket) == MLN_PLUGIN_STATUS_OK);
+    EXPECT_EQ(layer.finish_layout(instance, &bucket), MLN_PLUGIN_STATUS_OK);
     return bucket;
 }
 
@@ -154,82 +144,86 @@ uint32_t enabledPasses(const mln_plugin_layer_type_v1& layer, const std::vector<
     mln_plugin_layer_evaluation_v1 output{};
     output.struct_size = sizeof(output);
     output.enabled_passes = 0xff;
-    CHECK(layer.evaluate_layer(values.data(), values.size(), &output) == MLN_PLUGIN_STATUS_OK);
+    EXPECT_EQ(layer.evaluate_layer(values.data(), values.size(), &output), MLN_PLUGIN_STATUS_OK);
     return output.enabled_passes;
 }
 
 void* createModel(const mln_plugin_layer_type_v1& layer, const std::vector<uint8_t>& glb) {
     void* handle = nullptr;
-    CHECK(layer.create_resource({"test://model.glb", 16}, glb.data(), glb.size(), &handle) == MLN_PLUGIN_STATUS_OK);
-    CHECK(handle);
+    EXPECT_EQ(layer.create_resource({"test://model.glb", 16}, glb.data(), glb.size(), &handle), MLN_PLUGIN_STATUS_OK);
+    EXPECT_NE(handle, nullptr);
     return handle;
 }
 } // namespace
 
 TEST(GltfLayer, DescriptorParserAndLayout) {
-    CHECK(mln_gltf_layer_register(nullptr, nullptr, 0) == MLN_PLUGIN_STATUS_NOT_FOUND);
-    CHECK(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
-    CHECK(registered && registered->layer_type_count == 1);
+    ASSERT_TRUE(mln_gltf_layer_register(nullptr, nullptr, 0) == MLN_PLUGIN_STATUS_NOT_FOUND);
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    ASSERT_TRUE(registered && registered->layer_type_count == 1);
     const auto& layer = registered->layer_types[0];
-    CHECK(std::string_view(layer.layer_type.data, layer.layer_type.size) == "gltf");
-    CHECK(layer.backend_mask == MLN_PLUGIN_BACKEND_METAL && layer.enable_near_clipped_matrix);
-    CHECK(layer.create_resource && layer.destroy_resource);
+    ASSERT_TRUE(std::string_view(layer.layer_type.data, layer.layer_type.size) == "gltf");
+    ASSERT_TRUE(layer.backend_mask == MLN_PLUGIN_BACKEND_METAL && layer.enable_near_clipped_matrix);
+    ASSERT_TRUE(layer.create_resource && layer.destroy_resource);
 
     // `model-url` is the .glb file a feature is drawn as, a layout property. `model-occlusion` is a paint property
     // for the whole layer: it picks the draw passes, so it takes camera expressions only.
-    CHECK(std::string_view(layer.properties[0].name.data, layer.properties[0].name.size) == "model-url" &&
-          layer.properties[0].type == MLN_PLUGIN_VALUE_RESOURCE && layer.properties[0].is_layout &&
-          (layer.properties[0].expression_capabilities & MLN_PLUGIN_EXPRESSION_FEATURE));
-    CHECK(std::string_view(layer.properties[1].name.data, layer.properties[1].name.size) == "model-occlusion" &&
-          layer.properties[1].type == MLN_PLUGIN_VALUE_FLOAT && !layer.properties[1].is_layout &&
-          layer.properties[1].expression_capabilities == MLN_PLUGIN_EXPRESSION_CAMERA &&
-          !layer.properties[1].supports_transitions);
+    ASSERT_TRUE(std::string_view(layer.properties[0].name.data, layer.properties[0].name.size) == "model-url" &&
+                layer.properties[0].type == MLN_PLUGIN_VALUE_RESOURCE && layer.properties[0].is_layout &&
+                (layer.properties[0].expression_capabilities & MLN_PLUGIN_EXPRESSION_FEATURE));
+    ASSERT_TRUE(std::string_view(layer.properties[1].name.data, layer.properties[1].name.size) == "model-occlusion" &&
+                layer.properties[1].type == MLN_PLUGIN_VALUE_FLOAT && !layer.properties[1].is_layout &&
+                layer.properties[1].expression_capabilities == MLN_PLUGIN_EXPRESSION_CAMERA &&
+                !layer.properties[1].supports_transitions);
 
     // A 3D layer with an opaque pass, a translucent depth and color pass, and an overlay pass, chosen per frame.
-    CHECK(layer.is_3d && layer.draw_pass_count == 4 && layer.evaluate_layer);
-    CHECK(layer.draw_passes[2].stencil_dedup && !layer.draw_passes[1].color_write && !layer.draw_passes[3].depth_test);
+    ASSERT_TRUE(layer.is_3d && layer.draw_pass_count == 4 && layer.evaluate_layer);
+    ASSERT_TRUE(layer.draw_passes[2].stencil_dedup && !layer.draw_passes[1].color_write &&
+                !layer.draw_passes[3].depth_test);
     // An opaque occluded layer: one pass that writes depth. A constant opacity below 1, or a data-driven one, which
     // is absent from the camera values: the depth then color passes. Without occlusion: the overlay pass only.
     // Transparent: nothing.
-    CHECK(enabledPasses(layer, {cameraNumber("model-opacity", 1), cameraNumber("model-occlusion", 1)}) == 0b0001);
-    CHECK(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraNumber("model-occlusion", 1)}) == 0b0110);
-    CHECK(enabledPasses(layer, {cameraNumber("model-occlusion", 1)}) == 0b0110);
-    CHECK(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraNumber("model-occlusion", 0)}) == 0b1000);
-    CHECK(enabledPasses(layer, {cameraNumber("model-opacity", 0), cameraNumber("model-occlusion", 1)}) == 0);
+    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 1), cameraNumber("model-occlusion", 1)}) == 0b0001);
+    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraNumber("model-occlusion", 1)}) ==
+                0b0110);
+    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-occlusion", 1)}) == 0b0110);
+    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraNumber("model-occlusion", 0)}) ==
+                0b1000);
+    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0), cameraNumber("model-occlusion", 1)}) == 0);
 
     // Every paint property is bound to the shader, and the binding offsets stay inside the uniform block.
     const auto& shader = layer.shaders[0];
-    CHECK(shader.property_binding_count + 2 == layer.property_count);
-    CHECK(shader.attribute_count <= MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES);
+    ASSERT_TRUE(shader.property_binding_count + 2 == layer.property_count);
+    ASSERT_TRUE(shader.attribute_count <= MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES);
     std::set<uint32_t> locations;
     for (size_t i = 0; i < shader.attribute_count; ++i) {
-        CHECK(locations.emplace(shader.attributes[i].location).second);
-        CHECK(shader.attributes[i].attribute_id == shader.attributes[i].location);
+        ASSERT_TRUE(locations.emplace(shader.attributes[i].location).second);
+        ASSERT_TRUE(shader.attributes[i].attribute_id == shader.attributes[i].location);
     }
     const auto& uniform = shader.uniform_blocks[0];
-    CHECK(uniform.byte_size % 16 == 0);
+    ASSERT_TRUE(uniform.byte_size % 16 == 0);
     for (size_t i = 0; i < shader.property_binding_count; ++i) {
         const auto& binding = shader.property_bindings[i];
-        CHECK(binding.uniform_byte_offset + 4 <= uniform.byte_size);
-        CHECK(binding.minimum_attribute_id < shader.attribute_count);
-        CHECK(binding.interpolation_uniform_byte_offset + 4 <= uniform.byte_size);
+        ASSERT_TRUE(binding.uniform_byte_offset + 4 <= uniform.byte_size);
+        ASSERT_TRUE(binding.minimum_attribute_id < shader.attribute_count);
+        ASSERT_TRUE(binding.interpolation_uniform_byte_offset + 4 <= uniform.byte_size);
         // The shader reads the factor as u.interpolation[i / 4][i % 4].
-        CHECK((binding.interpolation_uniform_byte_offset - 128) / sizeof(float) == i);
+        ASSERT_TRUE((binding.interpolation_uniform_byte_offset - 128) / sizeof(float) == i);
     }
 
     // A malformed or empty asset is rejected and yields no handle.
     const uint8_t garbage[] = {1, 2, 3, 4, 5, 6, 7, 8};
     void* handle = &handle;
-    CHECK(layer.create_resource({"test://bad.glb", 14}, garbage, sizeof(garbage), &handle) ==
-          MLN_PLUGIN_STATUS_CALLBACK_ERROR);
-    CHECK(handle == nullptr);
-    CHECK(layer.create_resource({"test://empty.glb", 16}, nullptr, 0, &handle) == MLN_PLUGIN_STATUS_CALLBACK_ERROR);
-    CHECK(handle == nullptr);
+    ASSERT_TRUE(layer.create_resource({"test://bad.glb", 14}, garbage, sizeof(garbage), &handle) ==
+                MLN_PLUGIN_STATUS_CALLBACK_ERROR);
+    ASSERT_TRUE(handle == nullptr);
+    ASSERT_TRUE(layer.create_resource({"test://empty.glb", 16}, nullptr, 0, &handle) ==
+                MLN_PLUGIN_STATUS_CALLBACK_ERROR);
+    ASSERT_TRUE(handle == nullptr);
 
     // A feature without a model (its URL is empty, or the model failed to load) is skipped.
     void* instance = nullptr;
     auto bucket = layOut(layer, {{10, 10}}, {nullptr}, instance);
-    CHECK(bucket.drawable_count == 0 && bucket.index_count == 0);
+    ASSERT_TRUE(bucket.drawable_count == 0 && bucket.index_count == 0);
     layer.destroy_layout(instance);
 
     const auto glb = triangleGLB();
@@ -237,23 +231,23 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
 
     // Two in-tile points; the out-of-tile pair belongs to the neighbouring tiles.
     bucket = layOut(layer, {{0, 0}, {8191, 8191}, {8192, 0}, {-1, 0}}, {triangle}, instance);
-    CHECK(bucket.vertex_stream_count == 1 && bucket.vertex_streams[0].vertex_count == 6);
-    CHECK(bucket.vertex_streams[0].stride == 44);
-    CHECK(bucket.index_count == 6 && bucket.drawable_count == 1);
-    for (size_t i = 0; i < bucket.index_count; ++i) CHECK(bucket.indices[i] < 6);
-    CHECK(bucket.feature_vertex_ranges[0].feature_index == 3);
+    ASSERT_TRUE(bucket.vertex_stream_count == 1 && bucket.vertex_streams[0].vertex_count == 6);
+    ASSERT_TRUE(bucket.vertex_streams[0].stride == 44);
+    ASSERT_TRUE(bucket.index_count == 6 && bucket.drawable_count == 1);
+    for (size_t i = 0; i < bucket.index_count; ++i) ASSERT_TRUE(bucket.indices[i] < 6);
+    ASSERT_TRUE(bucket.feature_vertex_ranges[0].feature_index == 3);
     // The material's base color factor reaches the vertex stream.
     const float* firstVertex = reinterpret_cast<const float*>(bucket.vertex_streams[0].data + 28);
-    CHECK(firstVertex[0] == 1.0f && firstVertex[1] == 0.5f && firstVertex[2] == 0.25f && firstVertex[3] == 1.0f);
+    ASSERT_TRUE(firstVertex[0] == 1.0f && firstVertex[1] == 0.5f && firstVertex[2] == 0.25f && firstVertex[3] == 1.0f);
     layer.destroy_layout(instance);
 
     // Enough points to overflow one 16-bit segment: the layout must split rather than wrap.
     std::vector<mln_plugin_tile_point_v1> many(40000);
     for (size_t i = 0; i < many.size(); ++i) many[i] = {static_cast<int16_t>(i % 8000), static_cast<int16_t>(i / 8000)};
     bucket = layOut(layer, many, {triangle}, instance);
-    CHECK(bucket.drawables[0].segment_count >= 2);
+    ASSERT_TRUE(bucket.drawables[0].segment_count >= 2);
     for (size_t i = 0; i < bucket.drawables[0].segment_count; ++i) {
-        CHECK(bucket.drawables[0].segments[i].vertex_length <= 65535);
+        ASSERT_TRUE(bucket.drawables[0].segments[i].vertex_length <= 65535);
     }
     layer.destroy_layout(instance);
 
@@ -262,8 +256,8 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     uniformContext.struct_size = sizeof(uniformContext);
     uniformContext.pixels_per_meter = 4.5f;
     std::vector<uint8_t> output(uniform.byte_size);
-    CHECK(layer.update_uniform_block(&uniformContext, 0, output.data(), output.size()) == MLN_PLUGIN_STATUS_OK);
-    CHECK(reinterpret_cast<const float*>(output.data())[20 + 2] == 4.5f);
+    ASSERT_TRUE(layer.update_uniform_block(&uniformContext, 0, output.data(), output.size()) == MLN_PLUGIN_STATUS_OK);
+    ASSERT_TRUE(reinterpret_cast<const float*>(output.data())[20 + 2] == 4.5f);
 
     // One layer, one tile, many models: every feature draws the model at its `model-url`, and each
     // feature's vertices carry its own model's material.
@@ -274,14 +268,14 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     std::vector<void*> featureModels;
     for (int i = 0; i < 2 * modelCount; ++i) featureModels.push_back(models[i % modelCount]);
     bucket = layOut(layer, {{5, 5}}, featureModels, instance, 100);
-    CHECK(bucket.drawable_count == 1 && bucket.feature_vertex_range_count == featureModels.size());
-    CHECK(bucket.index_count == 3 * featureModels.size());
+    ASSERT_TRUE(bucket.drawable_count == 1 && bucket.feature_vertex_range_count == featureModels.size());
+    ASSERT_TRUE(bucket.index_count == 3 * featureModels.size());
     for (size_t i = 0; i < bucket.feature_vertex_range_count; ++i) {
         const auto& range = bucket.feature_vertex_ranges[i];
-        CHECK(range.feature_index == 100 + i && range.vertex_count == 3);
+        ASSERT_TRUE(range.feature_index == 100 + i && range.vertex_count == 3);
         const float* color = reinterpret_cast<const float*>(bucket.vertex_streams[0].data + range.first_vertex * 44 +
                                                             28);
-        CHECK(color[0] == static_cast<float>((i % modelCount) / 100.0));
+        ASSERT_TRUE(color[0] == static_cast<float>((i % modelCount) / 100.0));
     }
     layer.destroy_layout(instance);
 
@@ -290,7 +284,7 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
 }
 
 TEST(GltfLayer, AssetVariants) {
-    CHECK(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
     const auto& layer = registered->layer_types[0];
     void* instance = nullptr;
 
@@ -300,9 +294,9 @@ TEST(GltfLayer, AssetVariants) {
                                    R"("extensionsUsed":["KHR_draco_mesh_compression"],)"
                                    R"("extensionsRequired":["KHR_draco_mesh_compression"],)");
     void* handle = &handle;
-    CHECK(layer.create_resource({"test://draco.glb", 16}, draco.data(), draco.size(), &handle) ==
-          MLN_PLUGIN_STATUS_CALLBACK_ERROR);
-    CHECK(handle == nullptr);
+    ASSERT_TRUE(layer.create_resource({"test://draco.glb", 16}, draco.data(), draco.size(), &handle) ==
+                MLN_PLUGIN_STATUS_CALLBACK_ERROR);
+    ASSERT_TRUE(handle == nullptr);
     // An extension that is only used, not required, leaves the model drawable.
     void* used = createModel(layer, triangleGLB("1,1,1,1", R"("extensionsUsed":["KHR_materials_unlit"],)"));
     layer.destroy_resource(used);
@@ -310,11 +304,12 @@ TEST(GltfLayer, AssetVariants) {
     // Normalized integer positions map onto [0, 1], so a quantized triangle has the size of the float one.
     void* quantized = createModel(layer, quantizedTriangleGLB());
     auto bucket = layOut(layer, {{0, 0}}, {quantized}, instance);
-    CHECK(bucket.vertex_stream_count == 1 && bucket.vertex_streams[0].vertex_count == 3 && bucket.index_count == 3);
+    ASSERT_TRUE(bucket.vertex_stream_count == 1 && bucket.vertex_streams[0].vertex_count == 3 &&
+                bucket.index_count == 3);
     const float expected[3][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
     for (size_t vertex = 0; vertex < 3; ++vertex) {
         const float* position = modelPosition(bucket, vertex);
-        for (size_t axis = 0; axis < 3; ++axis) CHECK(position[axis] == expected[vertex][axis]);
+        for (size_t axis = 0; axis < 3; ++axis) ASSERT_TRUE(position[axis] == expected[vertex][axis]);
     }
     layer.destroy_layout(instance);
     layer.destroy_resource(quantized);
@@ -322,9 +317,9 @@ TEST(GltfLayer, AssetVariants) {
     // A primitive without indices draws its vertices as triangles, in order.
     void* nonIndexed = createModel(layer, triangleGLB("1,1,1,1", "", ""));
     bucket = layOut(layer, {{0, 0}}, {nonIndexed}, instance);
-    CHECK(bucket.vertex_streams[0].vertex_count == 3 && bucket.index_count == 3);
-    for (size_t i = 0; i < 3; ++i) CHECK(bucket.indices[i] == i);
-    CHECK(modelPosition(bucket, 1)[0] == 1.0f && modelPosition(bucket, 2)[1] == 1.0f);
+    ASSERT_TRUE(bucket.vertex_streams[0].vertex_count == 3 && bucket.index_count == 3);
+    for (size_t i = 0; i < 3; ++i) ASSERT_TRUE(bucket.indices[i] == i);
+    ASSERT_TRUE(modelPosition(bucket, 1)[0] == 1.0f && modelPosition(bucket, 2)[1] == 1.0f);
     layer.destroy_layout(instance);
     layer.destroy_resource(nonIndexed);
 }
