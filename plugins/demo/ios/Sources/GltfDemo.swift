@@ -5,7 +5,7 @@ import SwiftUI
 /// The `gltf` layer: a 3D model drawn at each point feature. Which model a feature is drawn as is its `model-url`
 /// layout property, here read from the feature, so the boxes around the building alternate between two models. The
 /// heading, size, opacity and altitude are paint properties. Whether the building hides the models behind it is the
-/// `model-occlusion` layout property, which is the same for a whole layer, so the style has a layer of each kind and a
+/// `model-occlusion` paint property, which is the same for a whole layer, so the style has a layer of each kind and a
 /// feature's `occluded` property filters it into one of them.
 struct GltfDemoView: View {
     @StateObject private var status = DemoStatus()

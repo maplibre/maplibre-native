@@ -14,6 +14,7 @@ On macOS the link may need ICU, which Homebrew keeps out of the default library 
 | `basic` | A model drawn with a heading and a size in meters. |
 | `occlusion-behind-extrusion` | A fill extrusion hides a model behind it, and leaves the models in front of and beside it alone. |
 | `occlusion-disabled` | With `model-occlusion: 0` the same model is drawn over the extrusion. |
+| `translucent` | With `model-opacity` below 1 a model shows only its nearest surface, blended once, and hides the model behind it. |
 | `unknown-model` | A model URL from each feature's data; a feature without one is not drawn. |
 
 `occlusion-behind-extrusion` is a regression test: the layer used to be drawn with a 2D depth state, which the

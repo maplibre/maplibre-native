@@ -52,10 +52,10 @@
       "source": "models",
       "filter": ["==", ["get", "occluded"], true],
       "layout": {
-        "model-url": ["get", "model"],
-        "model-occlusion": 1
+        "model-url": ["get", "model"]
       },
       "paint": {
+        "model-occlusion": 1,
         "model-heading": ["get", "heading"],
         "model-scale": ["get", "scale"],
         "model-opacity": ["get", "opacity"],
@@ -68,10 +68,10 @@
       "source": "models",
       "filter": ["==", ["get", "occluded"], false],
       "layout": {
-        "model-url": ["get", "model"],
-        "model-occlusion": 0
+        "model-url": ["get", "model"]
       },
       "paint": {
+        "model-occlusion": 0,
         "model-heading": ["get", "heading"],
         "model-scale": ["get", "scale"],
         "model-opacity": ["get", "opacity"],

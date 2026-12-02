@@ -74,8 +74,6 @@ static_assert(sizeof(Vertex) == 44);
 
 struct Layout {
     uint32_t extent = 8192;
-    // Whether the map's geometry can hide the mesh. When false it is drawn over everything, whatever the layer order.
-    bool occluded = true;
     std::vector<Vertex> vertices;
     std::vector<uint16_t> indices;
     std::vector<mln_plugin_segment_v1> segments;
@@ -386,12 +384,6 @@ mln_plugin_status createLayout(const mln_plugin_layout_context_v1* context, void
     auto layout = std::unique_ptr<Layout>(new (std::nothrow) Layout());
     if (!layout) return MLN_PLUGIN_STATUS_CALLBACK_ERROR;
     layout->extent = context->extent;
-    // A missing or malformed value keeps the default: occluded.
-    for (size_t i = 0; context->properties && i < context->property_count; ++i) {
-        const auto& property = context->properties[i];
-        if (std::string_view(property.name.data, property.name.size) != "model-occlusion") continue;
-        if (property.value.type == MLN_PLUGIN_VALUE_FLOAT) layout->occluded = property.value.data.float_value != 0.0f;
-    }
     startSegment(*layout);
     *instance = layout.release();
     return MLN_PLUGIN_STATUS_OK;
@@ -504,13 +496,7 @@ mln_plugin_status finishLayout(void* instance, mln_plugin_bucket_v1* output) {
         drawable.attribute_count = layout.attributes.size();
         drawable.segments = layout.segments.data();
         drawable.segment_count = layout.segments.size();
-        // Real depth, so the mesh orders against itself and against the map's extrusions. glTF materials
-        // may be double sided, and the plugin does not read that flag, so nothing is culled. Without
-        // `model-occlusion` there is no depth at all, so the mesh is drawn as is, over everything below it.
-        drawable.depth_mode = layout.occluded ? MLN_PLUGIN_DRAWABLE_DEPTH_READ_WRITE
-                                              : MLN_PLUGIN_DRAWABLE_DEPTH_DISABLED;
-        drawable.enable_stencil_overlap = 0;
-        drawable.cull_back_faces = 0;
+        // The draw passes set the depth, stencil, cull and blend state, so the drawable's own flags stay zero.
     }
 
     output->vertex_streams = layout.vertices.empty() ? nullptr : layout.streams.data();
@@ -588,18 +574,18 @@ constexpr mln_plugin_property_descriptor_v1 resourceProperty(mln_plugin_string n
     return p;
 }
 
-// A number for the whole layer, evaluated when a tile is laid out; it takes camera expressions only.
-constexpr mln_plugin_property_descriptor_v1 layoutProperty(mln_plugin_string name,
-                                                           mln_plugin_value value,
-                                                           float minimum,
-                                                           float maximum) {
+// A paint number for the whole layer, which picks the draw passes in evaluate_layer, so it takes camera expressions
+// only and no transitions.
+constexpr mln_plugin_property_descriptor_v1 layerProperty(mln_plugin_string name,
+                                                          mln_plugin_value value,
+                                                          float minimum,
+                                                          float maximum) {
     mln_plugin_property_descriptor_v1 p{};
     p.struct_size = sizeof(p);
     p.name = name;
     p.type = value.type;
     p.default_value = value;
     p.expression_capabilities = MLN_PLUGIN_EXPRESSION_CAMERA;
-    p.is_layout = 1;
     p.has_minimum = true;
     p.minimum = minimum;
     p.has_maximum = true;
@@ -634,7 +620,7 @@ const mln_plugin_property_descriptor_v1 properties[] = {
     resourceProperty(str("model-url")),
     // 1 draws the mesh depth tested against the map, so extrusions can hide it. 0 draws it above everything
     // beneath it in the layer order.
-    layoutProperty(str("model-occlusion"), number(1), 0, 1),
+    layerProperty(str("model-occlusion"), number(1), 0, 1),
     // Degrees clockwise from north, applied on top of the mesh's own forward direction.
     property(str("model-heading"), number(0)),
     // Meters per mesh unit.
@@ -717,6 +703,58 @@ const mln_plugin_shader_descriptor_v1 shaders[] = {
      0,
      0},
 };
+// Every drawable is drawn once for each enabled pass; evaluateLayer enables the ones the layer needs. Nothing is
+// culled, as glTF materials may be double sided and the plugin does not read that flag.
+enum Pass : uint32_t {
+    // An opaque model, depth tested and written so it orders against itself and the map's extrusions.
+    OpaquePass,
+    // A translucent model is drawn as fill-extrusion draws a translucent one: depth first, then only its nearest
+    // surface, once per pixel across the layer, so it neither shows its inner faces nor blends a pixel twice. A
+    // translucent model behind another is hidden by it.
+    TranslucentDepthPass,
+    TranslucentColorPass,
+    // A model with `model-occlusion` 0, drawn as is over everything beneath it. Without depth a translucent one
+    // shows its inner faces.
+    OverlayPass,
+};
+constexpr mln_plugin_draw_pass_v1 passes[] = {
+    {sizeof(mln_plugin_draw_pass_v1), 1, 1, 1, 1, 0, MLN_PLUGIN_CULL_NONE},
+    {sizeof(mln_plugin_draw_pass_v1), 1, 1, 0, 0, 0, MLN_PLUGIN_CULL_NONE},
+    {sizeof(mln_plugin_draw_pass_v1), 1, 1, 1, 1, 1, MLN_PLUGIN_CULL_NONE},
+    {sizeof(mln_plugin_draw_pass_v1), 0, 0, 1, 1, 0, MLN_PLUGIN_CULL_NONE},
+};
+
+const mln_plugin_value* cameraValue(const mln_plugin_property_value_v1* values, size_t count, std::string_view name) {
+    for (size_t i = 0; i < count; ++i) {
+        if (std::string_view(values[i].name.data, values[i].name.size) == name) return &values[i].value;
+    }
+    return nullptr;
+}
+
+mln_plugin_status evaluateLayer(const mln_plugin_property_value_v1* values,
+                                size_t count,
+                                mln_plugin_layer_evaluation_v1* output) {
+    if (!output || output->struct_size < sizeof(*output) || (count && !values)) {
+        return MLN_PLUGIN_STATUS_INVALID_ARGUMENT;
+    }
+    const auto* occlusion = cameraValue(values, count, "model-occlusion");
+    const bool occluded = !occlusion || occlusion->type != MLN_PLUGIN_VALUE_FLOAT || occlusion->data.float_value != 0;
+    // A data-driven opacity is absent from the camera values, and may be below 1 for some features.
+    const auto* opacity = cameraValue(values, count, "model-opacity");
+    const bool dataDriven = !opacity || opacity->type != MLN_PLUGIN_VALUE_FLOAT;
+    const float alpha = dataDriven ? 1.0f : opacity->data.float_value;
+    if (!dataDriven && alpha <= 0) {
+        output->enabled_passes = 0;
+    } else if (!occluded) {
+        output->enabled_passes = 1u << OverlayPass;
+    } else if (!dataDriven && alpha >= 1) {
+        output->enabled_passes = 1u << OpaquePass;
+    } else {
+        output->enabled_passes = (1u << TranslucentDepthPass) | (1u << TranslucentColorPass);
+    }
+    return MLN_PLUGIN_STATUS_OK;
+}
+
 const mln_plugin_layer_type_v1 layerType = [] {
     mln_plugin_layer_type_v1 v{};
     v.struct_size = sizeof(v);
@@ -732,6 +770,11 @@ const mln_plugin_layer_type_v1 layerType = [] {
     v.finish_layout = finishLayout;
     v.destroy_layout = destroyLayout;
     v.update_uniform_block = updateUniform;
+    // 3D, so the models depth test against the extrusions in every pass and the color pass can deduplicate.
+    v.is_3d = 1;
+    v.draw_passes = passes;
+    v.draw_pass_count = std::size(passes);
+    v.evaluate_layer = evaluateLayer;
     v.enable_near_clipped_matrix = 1;
     v.create_resource = createResource;
     v.destroy_resource = destroyResource;

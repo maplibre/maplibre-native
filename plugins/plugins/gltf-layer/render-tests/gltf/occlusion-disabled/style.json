@@ -130,10 +130,10 @@
           "blue",
           "asset://plugins/plugins/gltf-layer/render-tests/assets/box-blue.glb",
           ""
-        ],
-        "model-occlusion": 0
+        ]
       },
       "paint": {
+        "model-occlusion": 0,
         "model-scale": 12
       }
     }
