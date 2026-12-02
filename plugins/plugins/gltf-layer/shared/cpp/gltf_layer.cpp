@@ -37,6 +37,10 @@ constexpr uint32_t vertexStream = 0;
 constexpr uint64_t modelDrawable = 1;
 // Bounds the recursion of an absurdly deep node graph in an untrusted asset.
 constexpr int maxNodeDepth = 64;
+// What one parsed model may hold. A mesh is copied once for every node that names it, so without a bound a few
+// hundred bytes of JSON could name one mesh from enough nodes to exhaust memory.
+constexpr size_t maxModelVertices = size_t{1} << 18;
+constexpr size_t maxModelIndices = size_t{1} << 21;
 
 constexpr mln_plugin_string str(const char* value, size_t size) {
     return {value, size};
@@ -232,24 +236,75 @@ int attributeAccessor(const tg3_model& source, const tg3_primitive& primitive, c
     return -1;
 }
 
+// Whether all `count` elements of `accessor`, of `type`, are in the data the file holds. tinygltf checks a buffer
+// view against the byteLength the JSON declares rather than the data, and never checks an accessor's count, so
+// without this a few hundred bytes could declare billions of vertices. An accessor without a buffer view, which glTF
+// fills with zeros, and a sparse one are not implemented, so they are refused rather than read as zeros.
+bool readable(const tg3_model& model, const tg3_accessor& accessor, int32_t type) {
+    if (accessor.type != type || accessor.sparse.is_sparse || accessor.count == 0 || accessor.buffer_view < 0 ||
+        static_cast<uint32_t>(accessor.buffer_view) >= model.buffer_views_count) {
+        return false;
+    }
+    const auto& view = model.buffer_views[accessor.buffer_view];
+    if (view.buffer < 0 || static_cast<uint32_t>(view.buffer) >= model.buffers_count) return false;
+    const uint64_t dataSize = model.buffers[view.buffer].data.count;
+    const int32_t componentBytes = tg3_component_size(accessor.component_type);
+    const int32_t components = tg3_num_components(type);
+    const int32_t byteStride = tg3_accessor_byte_stride(&accessor, &view);
+    if (componentBytes <= 0 || components <= 0 || byteStride < componentBytes * components) return false;
+    const auto stride = static_cast<uint64_t>(byteStride);
+    const auto elementBytes = static_cast<uint64_t>(componentBytes) * static_cast<uint64_t>(components);
+    if (accessor.count - 1 > (std::numeric_limits<uint64_t>::max() - elementBytes) / stride) return false;
+    const uint64_t span = (accessor.count - 1) * stride + elementBytes;
+    return view.byte_offset <= dataSize && view.byte_length <= dataSize - view.byte_offset &&
+           accessor.byte_offset <= view.byte_length && span <= view.byte_length - accessor.byte_offset;
+}
+
 struct Parser {
     const tg3_model& source;
     Model& output;
     // The nodes drawn so far, each at most once.
     std::vector<bool> visited;
+    std::string error;
 };
 
-void appendPrimitive(const tg3_model& source, const tg3_primitive& primitive, const Matrix& transform, Model& output) {
-    // A mode of -1 is the default, which is triangles. Without indices the vertices are the triangles, in order.
-    if ((primitive.mode != TG3_MODE_TRIANGLES && primitive.mode != -1) ||
-        (primitive.indices >= 0 && static_cast<uint32_t>(primitive.indices) >= source.accessors_count)) {
-        return;
-    }
+// Appends a triangle primitive to the model. A primitive the plugin cannot draw is skipped; false rejects the whole
+// model, with `parser.error` saying why.
+bool appendPrimitive(Parser& parser, const tg3_primitive& primitive, const Matrix& transform) {
+    const auto& source = parser.source;
+    auto& output = parser.output;
+    // A mode of -1 is the default, which is triangles.
+    if (primitive.mode != TG3_MODE_TRIANGLES && primitive.mode != -1) return true;
     const int positionIndex = attributeAccessor(source, primitive, "POSITION");
-    if (positionIndex < 0) return;
+    if (positionIndex < 0 || !readable(source, source.accessors[positionIndex], TG3_TYPE_VEC3)) return true;
     const auto& positions = source.accessors[positionIndex];
     const int normalIndex = attributeAccessor(source, primitive, "NORMAL");
-    const tg3_accessor* normals = normalIndex >= 0 ? &source.accessors[normalIndex] : nullptr;
+    const tg3_accessor* normals = normalIndex >= 0 && readable(source, source.accessors[normalIndex], TG3_TYPE_VEC3) &&
+                                          source.accessors[normalIndex].count >= positions.count
+                                      ? &source.accessors[normalIndex]
+                                      : nullptr;
+    // Without indices the vertices are the triangles, in order. Indices are unsigned integers; any other component
+    // type, such as a float, is not a valid index.
+    const tg3_accessor* indices = nullptr;
+    if (primitive.indices >= 0) {
+        if (static_cast<uint32_t>(primitive.indices) >= source.accessors_count) return true;
+        indices = &source.accessors[primitive.indices];
+        if (!readable(source, *indices, TG3_TYPE_SCALAR) ||
+            (indices->component_type != TG3_COMPONENT_TYPE_UNSIGNED_BYTE &&
+             indices->component_type != TG3_COMPONENT_TYPE_UNSIGNED_SHORT &&
+             indices->component_type != TG3_COMPONENT_TYPE_UNSIGNED_INT)) {
+            return true;
+        }
+    }
+    const uint64_t indexCount = indices ? indices->count - indices->count % 3 : positions.count - positions.count % 3;
+    if (positions.count > maxModelVertices - output.vertices.size()) {
+        parser.error = "GLB has more than " + std::to_string(maxModelVertices) + " vertices";
+        return false;
+    }
+    if (indexCount > maxModelIndices - output.indices.size()) {
+        parser.error = "GLB has more than " + std::to_string(maxModelIndices) + " indices";
+        return false;
+    }
     // Textures are not part of the plugin ABI, so only the material's base color factor is honored.
     double color[4]{0.72, 0.64, 0.48, 1.0};
     if (primitive.material >= 0 && static_cast<uint32_t>(primitive.material) < source.materials_count) {
@@ -270,39 +325,40 @@ void appendPrimitive(const tg3_model& source, const tg3_primitive& primitive, co
         for (size_t c = 0; c < 4; ++c) vertex.color[c] = static_cast<float>(color[c]);
         output.vertices.push_back(vertex);
     }
-    if (primitive.indices < 0) {
+    if (!indices) {
         for (size_t i = 0; i + 2 < positions.count; i += 3) {
             for (size_t corner = 0; corner < 3; ++corner) {
                 output.indices.push_back(vertexOffset + static_cast<uint32_t>(i + corner));
             }
         }
-        return;
+        return true;
     }
-    const auto& indices = source.accessors[primitive.indices];
-    for (size_t i = 0; i < indices.count; ++i) {
-        const auto index = static_cast<uint32_t>(component(source, indices, i, 0));
+    for (size_t i = 0; i < indexCount; ++i) {
+        const auto index = static_cast<uint32_t>(component(source, *indices, i, 0));
         if (index < positions.count) output.indices.push_back(vertexOffset + index);
     }
+    return true;
 }
 
-void appendNode(Parser& parser, int nodeIndex, const Matrix& parent, int depth) {
+bool appendNode(Parser& parser, int nodeIndex, const Matrix& parent, int depth) {
     const auto& source = parser.source;
-    if (depth > maxNodeDepth || nodeIndex < 0 || static_cast<uint32_t>(nodeIndex) >= source.nodes_count) return;
+    if (depth > maxNodeDepth || nodeIndex < 0 || static_cast<uint32_t>(nodeIndex) >= source.nodes_count) return true;
     // glTF gives a node one parent at most, which tinygltf does not check. A node reached again, through a cycle or a
     // second parent, is skipped, so every node is drawn once and a small file cannot double the work at every level.
-    if (parser.visited[nodeIndex]) return;
+    if (parser.visited[nodeIndex]) return true;
     parser.visited[nodeIndex] = true;
     const auto& node = source.nodes[nodeIndex];
     const auto transform = multiply(parent, nodeMatrix(node));
     if (node.mesh >= 0 && static_cast<uint32_t>(node.mesh) < source.meshes_count) {
         const auto& mesh = source.meshes[node.mesh];
         for (uint32_t i = 0; i < mesh.primitives_count; ++i) {
-            appendPrimitive(source, mesh.primitives[i], transform, parser.output);
+            if (!appendPrimitive(parser, mesh.primitives[i], transform)) return false;
         }
     }
     for (uint32_t i = 0; i < node.children_count; ++i) {
-        appendNode(parser, node.children[i], transform, depth + 1);
+        if (!appendNode(parser, node.children[i], transform, depth + 1)) return false;
     }
+    return true;
 }
 
 std::unique_ptr<Model> parseGLB(const uint8_t* bytes, size_t size, std::string& error) {
@@ -328,7 +384,7 @@ std::unique_ptr<Model> parseGLB(const uint8_t* bytes, size_t size, std::string& 
         }
     }
     auto result = std::make_unique<Model>();
-    Parser parser{*source.get(), *result, std::vector<bool>(source->nodes_count)};
+    Parser parser{*source.get(), *result, std::vector<bool>(source->nodes_count), {}};
     std::vector<int> roots;
     const int32_t defaultScene = source->default_scene;
     const int sceneIndex = defaultScene >= 0 ? defaultScene : (source->scenes_count == 0 ? -1 : 0);
@@ -348,7 +404,12 @@ std::unique_ptr<Model> parseGLB(const uint8_t* bytes, size_t size, std::string& 
             if (!child[node]) roots.push_back(static_cast<int>(node));
         }
     }
-    for (const int root : roots) appendNode(parser, root, identity(), 0);
+    for (const int root : roots) {
+        if (!appendNode(parser, root, identity(), 0)) {
+            error = parser.error;
+            return {};
+        }
+    }
     if (result->vertices.empty() || result->indices.size() < 3) {
         error = "GLB contains no triangle meshes";
         return {};

@@ -111,6 +111,14 @@ const float* modelPosition(const mln_plugin_bucket_v1& bucket, size_t index) {
     return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 4);
 }
 
+// Whether create_resource refuses `glb`, leaving no handle.
+bool rejected(const mln_plugin_layer_type_v1& layer, const std::vector<uint8_t>& glb) {
+    void* handle = &handle;
+    const auto status = layer.create_resource({"test://model.glb", 16}, glb.data(), glb.size(), &handle);
+    if (handle) layer.destroy_resource(handle);
+    return status == MLN_PLUGIN_STATUS_CALLBACK_ERROR && !handle;
+}
+
 mln_plugin_property_value_v1 modelURL(void* model) {
     mln_plugin_property_value_v1 property{};
     property.struct_size = sizeof(property);
@@ -374,4 +382,34 @@ TEST(GltfLayer, NodeGraph) {
     ASSERT_EQ(modelPosition(bucket, 1)[0], 3.0f);
     layer.destroy_layout(instance);
     layer.destroy_resource(model);
+}
+
+TEST(GltfLayer, HostileAssets) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+    const std::string scene = R"("scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)";
+
+    // An accessor count past the data the file holds, an accessor without a buffer view, which glTF would fill
+    // with zeros, and a buffer the file has no data for, all declaring a billion vertices.
+    const std::string indices = R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}])";
+    ASSERT_TRUE(rejected(
+        layer,
+        meshGLB(scene,
+                R"("accessors":[{"bufferView":0,"componentType":5126,"count":1000000000,"type":"VEC3"},)" + indices)));
+    ASSERT_TRUE(rejected(
+        layer, meshGLB(scene, R"("accessors":[{"componentType":5126,"count":1000000000,"type":"VEC3"},)" + indices)));
+    ASSERT_TRUE(rejected(layer, meshGLB(scene, triangleAccessors, triangleViews, {})));
+    // Positions of the wrong type, and float indices, are not read.
+    ASSERT_TRUE(rejected(
+        layer,
+        meshGLB(scene, R"("accessors":[{"bufferView":0,"componentType":5126,"count":4,"type":"VEC2"},)" + indices)));
+    ASSERT_TRUE(rejected(layer,
+                         meshGLB(scene,
+                                 R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
+                                 R"({"bufferView":1,"componentType":5126,"count":1,"type":"SCALAR"}])")));
+
+    // One mesh named by enough nodes to hold more vertices than a model may.
+    std::string nodes = R"("nodes":[)";
+    for (int i = 0; i < 90000; ++i) nodes += i ? R"(,{"mesh":0})" : R"({"mesh":0})";
+    ASSERT_TRUE(rejected(layer, meshGLB(nodes + "],")));
 }
