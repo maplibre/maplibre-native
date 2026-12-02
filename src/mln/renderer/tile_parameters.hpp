@@ -17,6 +17,7 @@ class FileSource;
 class AnnotationManager;
 class ImageManager;
 class GlyphManager;
+class LayoutResourceManager;
 
 namespace gfx {
 class DynamicTextureAtlas;
@@ -45,6 +46,8 @@ public:
     bool isUpdateSynchronous = false;
     bool captureRenderedFeatures = false;
     RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
+    // Shared by the tiles of a map. A tile without one makes its own.
+    std::shared_ptr<LayoutResourceManager> layoutResourceManager = nullptr;
 };
 
 } // namespace mln
