@@ -213,7 +213,7 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     // A 3D layer with an opaque pass, a translucent depth and color pass, and an overlay pass, chosen per frame.
     ASSERT_TRUE(layer.is_3d && layer.draw_pass_count == 4 && layer.evaluate_layer);
     ASSERT_TRUE(layer.draw_passes[2].stencil_dedup && !layer.draw_passes[1].color_write &&
-                !layer.draw_passes[3].depth_test);
+                !layer.draw_passes[3].depth_test && layer.draw_passes[3].cull == MLN_PLUGIN_CULL_BACK_CCW);
     // An opaque occluded layer: one pass that writes depth. A constant opacity below 1, or a data-driven one, which
     // is absent from the camera values: the depth then color passes. Without occlusion: the overlay pass only.
     // Transparent: nothing.

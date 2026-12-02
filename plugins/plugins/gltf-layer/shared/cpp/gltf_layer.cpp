@@ -808,8 +808,9 @@ const mln_plugin_shader_descriptor_v1 shaders[] = {
      0,
      0},
 };
-// Every drawable is drawn once for each enabled pass; evaluateLayer enables the ones the layer needs. Nothing is
-// culled, as glTF materials may be double sided and the plugin does not read that flag.
+// Every drawable is drawn once for each enabled pass; evaluateLayer enables the ones the layer needs. Only the
+// overlay pass culls, as the depth test orders the faces of the others, and glTF materials may be double sided, which
+// the plugin does not read.
 enum Pass : uint32_t {
     // An opaque model, depth tested and written so it orders against itself and the map's extrusions.
     OpaquePass,
@@ -818,15 +819,15 @@ enum Pass : uint32_t {
     // translucent model behind another is hidden by it.
     TranslucentDepthPass,
     TranslucentColorPass,
-    // A model with `model-occlusion` 0, drawn as is over everything beneath it. Without depth a translucent one
-    // shows its inner faces.
+    // A model with `model-occlusion` 0, drawn over everything beneath it. It cannot be depth tested, as the map's
+    // depth is what it ignores, so its back faces are culled instead of hidden by its front ones.
     OverlayPass,
 };
 constexpr mln_plugin_draw_pass_v1 passes[] = {
     {sizeof(mln_plugin_draw_pass_v1), 1, 1, 1, 1, 0, MLN_PLUGIN_CULL_NONE},
     {sizeof(mln_plugin_draw_pass_v1), 1, 1, 0, 0, 0, MLN_PLUGIN_CULL_NONE},
     {sizeof(mln_plugin_draw_pass_v1), 1, 1, 1, 1, 1, MLN_PLUGIN_CULL_NONE},
-    {sizeof(mln_plugin_draw_pass_v1), 0, 0, 1, 1, 0, MLN_PLUGIN_CULL_NONE},
+    {sizeof(mln_plugin_draw_pass_v1), 0, 0, 1, 1, 0, MLN_PLUGIN_CULL_BACK_CCW},
 };
 
 const mln_plugin_value* cameraValue(const mln_plugin_property_value_v1* values, size_t count, std::string_view name) {
