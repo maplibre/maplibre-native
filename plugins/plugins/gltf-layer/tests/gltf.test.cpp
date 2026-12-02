@@ -241,8 +241,8 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
         ASSERT_TRUE(binding.uniform_byte_offset + 4 <= uniform.byte_size);
         ASSERT_TRUE(binding.minimum_attribute_id < shader.attribute_count);
         ASSERT_TRUE(binding.interpolation_uniform_byte_offset + 4 <= uniform.byte_size);
-        // The shader reads the factor as u.interpolation[i / 4][i % 4].
-        ASSERT_TRUE((binding.interpolation_uniform_byte_offset - 128) / sizeof(float) == i);
+        // The shader reads the factor as u.interpolation[i].
+        ASSERT_TRUE((binding.interpolation_uniform_byte_offset - 112) / sizeof(float) == i);
     }
 
     // A malformed or empty asset is rejected and yields no handle.

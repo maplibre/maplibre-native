@@ -58,8 +58,7 @@
         "model-occlusion": 1,
         "model-heading": ["get", "heading"],
         "model-scale": ["get", "scale"],
-        "model-opacity": ["get", "opacity"],
-        "model-altitude": ["get", "altitude"]
+        "model-opacity": ["get", "opacity"]
       }
     },
     {
@@ -74,8 +73,7 @@
         "model-occlusion": 0,
         "model-heading": ["get", "heading"],
         "model-scale": ["get", "scale"],
-        "model-opacity": ["get", "opacity"],
-        "model-altitude": ["get", "altitude"]
+        "model-opacity": ["get", "opacity"]
       }
     }
   ]

@@ -593,12 +593,12 @@ mln_plugin_status finishLayout(void* instance, mln_plugin_bucket_v1* output) {
                              sizeof(Vertex)};
     }
 
-    // Attributes 1-5 are the paint properties, which the host binds itself.
+    // Attributes 1-4 are the paint properties, which the host binds itself.
     layout.attributes = {{
         {sizeof(mln_plugin_attribute_binding_v1), 0, vertexStream, offsetof(Vertex, position), 0},
-        {sizeof(mln_plugin_attribute_binding_v1), 6, vertexStream, offsetof(Vertex, model), 0},
-        {sizeof(mln_plugin_attribute_binding_v1), 7, vertexStream, offsetof(Vertex, normal), 0},
-        {sizeof(mln_plugin_attribute_binding_v1), 8, vertexStream, offsetof(Vertex, color), 0},
+        {sizeof(mln_plugin_attribute_binding_v1), 5, vertexStream, offsetof(Vertex, model), 0},
+        {sizeof(mln_plugin_attribute_binding_v1), 6, vertexStream, offsetof(Vertex, normal), 0},
+        {sizeof(mln_plugin_attribute_binding_v1), 7, vertexStream, offsetof(Vertex, color), 0},
     }};
 
     if (!layout.segments.empty()) {
@@ -637,13 +637,11 @@ struct alignas(16) DrawableUBO {
     float camera[4];
     float view[4];
     float heading, scale, screenScale, opacity;
-    float altitude[4];
-    float interpolation[16];
+    float interpolation[4];
 };
 static_assert(offsetof(DrawableUBO, heading) == 96);
-static_assert(offsetof(DrawableUBO, altitude) == 112);
-static_assert(offsetof(DrawableUBO, interpolation) == 128);
-static_assert(sizeof(DrawableUBO) == 192);
+static_assert(offsetof(DrawableUBO, interpolation) == 112);
+static_assert(sizeof(DrawableUBO) == 128);
 
 mln_plugin_status updateUniform(const mln_plugin_uniform_context_v1* context,
                                 uint32_t id,
@@ -746,8 +744,6 @@ const mln_plugin_property_descriptor_v1 properties[] = {
     // `model-scale` is ignored.
     property(str("model-screen-scale"), number(0), 0),
     property(str("model-opacity"), number(1), 0, 1),
-    // Meters above the ground.
-    property(str("model-altitude"), number(0)),
 };
 
 const mln_plugin_shader_attribute_v1 shaderAttributes[] = {
@@ -756,10 +752,9 @@ const mln_plugin_shader_attribute_v1 shaderAttributes[] = {
     {sizeof(mln_plugin_shader_attribute_v1), 2, 2, str("a_scale"), MLN_PLUGIN_VERTEX_FLOAT_X2},
     {sizeof(mln_plugin_shader_attribute_v1), 3, 3, str("a_screen_scale"), MLN_PLUGIN_VERTEX_FLOAT_X2},
     {sizeof(mln_plugin_shader_attribute_v1), 4, 4, str("a_opacity"), MLN_PLUGIN_VERTEX_FLOAT_X2},
-    {sizeof(mln_plugin_shader_attribute_v1), 5, 5, str("a_altitude"), MLN_PLUGIN_VERTEX_FLOAT_X2},
-    {sizeof(mln_plugin_shader_attribute_v1), 6, 6, str("a_model"), MLN_PLUGIN_VERTEX_FLOAT_X3},
-    {sizeof(mln_plugin_shader_attribute_v1), 7, 7, str("a_normal"), MLN_PLUGIN_VERTEX_FLOAT_X3},
-    {sizeof(mln_plugin_shader_attribute_v1), 8, 8, str("a_color"), MLN_PLUGIN_VERTEX_FLOAT_X4},
+    {sizeof(mln_plugin_shader_attribute_v1), 5, 5, str("a_model"), MLN_PLUGIN_VERTEX_FLOAT_X3},
+    {sizeof(mln_plugin_shader_attribute_v1), 6, 6, str("a_normal"), MLN_PLUGIN_VERTEX_FLOAT_X3},
+    {sizeof(mln_plugin_shader_attribute_v1), 7, 7, str("a_color"), MLN_PLUGIN_VERTEX_FLOAT_X4},
 };
 static_assert(std::size(shaderAttributes) <= MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES);
 
@@ -781,13 +776,12 @@ constexpr mln_plugin_shader_property_binding_v1 binding(mln_plugin_string name,
     return b;
 }
 
-// The interpolation index doubles as the float slot the shader reads as u.interpolation[i / 4][i % 4].
+// The interpolation index doubles as the float slot the shader reads as u.interpolation[i].
 const mln_plugin_shader_property_binding_v1 propertyBindings[] = {
     binding(str("model-heading"), offsetof(DrawableUBO, heading), 1, 0),
     binding(str("model-scale"), offsetof(DrawableUBO, scale), 2, 1),
     binding(str("model-screen-scale"), offsetof(DrawableUBO, screenScale), 3, 2),
     binding(str("model-opacity"), offsetof(DrawableUBO, opacity), 4, 3),
-    binding(str("model-altitude"), offsetof(DrawableUBO, altitude), 5, 4),
 };
 
 const mln_plugin_shader_source_v1 shaderSources[] = {

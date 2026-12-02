@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The `gltf` layer: a 3D model drawn at each point feature. Which model a feature is drawn as is its `model-url`
 /// layout property, here read from the feature, so the boxes around the building alternate between two models. The
-/// heading, size, opacity and altitude are paint properties. Whether the building hides the models behind it is the
+/// heading, size and opacity are paint properties. Whether the building hides the models behind it is the
 /// `model-occlusion` paint property, which is the same for a whole layer, so the style has a layer of each kind and a
 /// feature's `occluded` property filters it into one of them.
 struct GltfDemoView: View {
@@ -30,7 +30,6 @@ struct GltfModels: Equatable {
     var heading = 0.0 // degrees
     var scale = 8.0 // meters, the boxes being one unit on every side
     var opacity = 1.0
-    var altitude = 0.0 // meters
     var occlusion = true
 
     /// The models, in the order of `GltfMap.positions`.
@@ -39,7 +38,7 @@ struct GltfModels: Equatable {
     func properties(at index: Int) -> [String: Any] {
         [
             "model": Self.urls[index % Self.urls.count], "heading": heading, "scale": scale, "opacity": opacity,
-            "altitude": altitude, "occluded": occlusion,
+            "occluded": occlusion,
         ]
     }
 }
@@ -54,7 +53,6 @@ private struct GltfControls: View {
             Toggle("Hidden behind the building", isOn: $models.occlusion)
             slider("Heading", $models.heading, 0 ... 360)
             slider("Size", $models.scale, 2 ... 20)
-            slider("Altitude", $models.altitude, 0 ... 40)
             slider("Opacity", $models.opacity, 0.1 ... 1)
         }
         .font(.subheadline)

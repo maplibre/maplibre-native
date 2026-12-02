@@ -1,7 +1,7 @@
 // Metal source for the `gltf` plugin layer: a lit mesh drawn at every point of the layer's source.
 //
 // The mesh is stored once per point with its model-space offset kept apart from the point's tile
-// coordinate, so heading, size, altitude and opacity are evaluated per frame as paint properties rather
+// coordinate, so heading, size and opacity are evaluated per frame as paint properties rather
 // than baked into the tile at layout time. Size is either in meters (`model-scale`) or held constant on
 // screen (`model-screen-scale`, in points per mesh unit), the way the system maps keep their puck.
 #pragma once
@@ -18,8 +18,7 @@ struct alignas(16) GltfUBO {
     float scale;
     float screen_scale;
     float opacity;
-    float4 altitude; // x only
-    float4 interpolation[4];
+    float4 interpolation; // heading, scale, screen_scale, opacity
 };
 
 struct GltfVertex {
@@ -36,12 +35,9 @@ struct GltfVertex {
 #if !MLN_PLUGIN_PROPERTY_MODEL_OPACITY_IS_UNIFORM
     float2 a_opacity [[attribute(4)]];
 #endif
-#if !MLN_PLUGIN_PROPERTY_MODEL_ALTITUDE_IS_UNIFORM
-    float2 a_altitude [[attribute(5)]];
-#endif
-    float3 a_model [[attribute(6)]];      // mesh vertex, in mesh units
-    float3 a_normal [[attribute(7)]];
-    float4 a_color [[attribute(8)]];      // straight alpha
+    float3 a_model [[attribute(5)]];      // mesh vertex, in mesh units
+    float3 a_normal [[attribute(6)]];
+    float4 a_color [[attribute(7)]];      // straight alpha
 };
 
 struct GltfVaryings {
@@ -54,23 +50,19 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
                                constant GltfUBO& u [[buffer(MLN_PLUGIN_UNIFORM_0_BINDING)]]) {
     float heading = u.heading;
 #if !MLN_PLUGIN_PROPERTY_MODEL_HEADING_IS_UNIFORM
-    heading = mix(in.a_heading.x, in.a_heading.y, u.interpolation[0].x);
+    heading = mix(in.a_heading.x, in.a_heading.y, u.interpolation.x);
 #endif
     float scale = u.scale;
 #if !MLN_PLUGIN_PROPERTY_MODEL_SCALE_IS_UNIFORM
-    scale = mix(in.a_scale.x, in.a_scale.y, u.interpolation[0].y);
+    scale = mix(in.a_scale.x, in.a_scale.y, u.interpolation.y);
 #endif
     float screenScale = u.screen_scale;
 #if !MLN_PLUGIN_PROPERTY_MODEL_SCREEN_SCALE_IS_UNIFORM
-    screenScale = mix(in.a_screen_scale.x, in.a_screen_scale.y, u.interpolation[0].z);
+    screenScale = mix(in.a_screen_scale.x, in.a_screen_scale.y, u.interpolation.z);
 #endif
     float opacity = u.opacity;
 #if !MLN_PLUGIN_PROPERTY_MODEL_OPACITY_IS_UNIFORM
-    opacity = mix(in.a_opacity.x, in.a_opacity.y, u.interpolation[0].w);
-#endif
-    float altitude = u.altitude.x;
-#if !MLN_PLUGIN_PROPERTY_MODEL_ALTITUDE_IS_UNIFORM
-    altitude = mix(in.a_altitude.x, in.a_altitude.y, u.interpolation[1].x);
+    opacity = mix(in.a_opacity.x, in.a_opacity.y, u.interpolation.w);
 #endif
 
     float2 center = float2(in.a_position);
@@ -101,7 +93,7 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
 
     GltfVaryings out;
     out.position = u.matrix * float4(center + ground * tileUnitsPerMeshUnit,
-                                     altitude + in.a_model.y * metersPerMeshUnit,
+                                     in.a_model.y * metersPerMeshUnit,
                                      1.0);
     out.normal = float3(-c * in.a_normal.x + s * in.a_normal.z, -s * in.a_normal.x - c * in.a_normal.z, in.a_normal.y);
     out.color = float4(in.a_color.rgb, in.a_color.a * clamp(opacity, 0.0, 1.0));
