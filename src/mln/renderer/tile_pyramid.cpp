@@ -18,6 +18,7 @@
 
 #include <cmath>
 #include <algorithm>
+#include <unordered_set>
 
 namespace mln {
 
@@ -155,6 +156,22 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
                               "Provided camera options returned " + std::to_string(idealTiles.size()) +
                                   " tiles, only " + util::toString(idealTiles[0]) + " is taken in Tile mode.");
             idealTiles = {idealTiles[0]};
+        }
+
+        // Only the tiles the terrain mesh draws from, where the source is the terrain's DEM
+        if (parameters.meshTiles && !parameters.meshTiles->empty()) {
+            std::unordered_set<UnwrappedTileID> drawnFrom;
+            for (const auto& meshTile : *parameters.meshTiles) {
+                for (int32_t z = meshTile.canonical.z; z >= 0; --z) {
+                    // The tile itself and every ancestor, the zoom steps down to the root
+                    const UnwrappedTileID ancestor(meshTile.wrap, meshTile.canonical.scaledTo(static_cast<uint8_t>(z)));
+                    if (!drawnFrom.insert(ancestor).second) break;
+                }
+            }
+            for (auto* cover : {&idealTiles, &panTiles}) {
+                std::erase_if(*cover,
+                              [&](const OverscaledTileID& id) { return !drawnFrom.contains(id.toUnwrapped()); });
+            }
         }
 
         // The tile over each position the cover leaves out, at the cover's finest zoom.

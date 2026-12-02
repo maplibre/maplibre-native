@@ -168,13 +168,24 @@ public:
                                                       size_t maxTiles,
                                                       const std::array<double, 2>& origin);
 
+    /// How much shallower than the zoom it was given coarsenFarMeshTiles may make a tile while far
+    /// tiles that cannot merge are left to drop: two levels, a drape four times coarser than the
+    /// view asked for. A camera on the ground with a wide field of view (a photo preview at a
+    /// person's eye) has a cover of over a hundred tiles; merging without a limit took the ground
+    /// in front of the camera from zoom 20 to the DEM's zoom 13, one drape texel over meters of
+    /// the slope there, to keep tiles thousands of kilometers away.
+    static constexpr uint8_t maxCoarseningLevels = 2;
+
     /// While there are more than `maxTiles` tiles (0: no limit), the group of sibling tiles
     /// farthest from `origin` gives way to its parent, never shallower than `minZoom`. Only
     /// siblings with nothing deeper inside merge, so detail goes first in the distance, where a
     /// tile covers little of the screen, and the tiles still cover all the ground they did.
-    /// Whatever is still over `maxTiles` once no tile is deeper than `minZoom`, nearestMeshTiles
-    /// drops. The tile holding `origin` never gives way to a parent shallower than
-    /// `originMinZoom` (meshZoomForEveryDEMPixel).
+    /// Whatever is still over `maxTiles`, nearestMeshTiles drops. The tile holding `origin` never
+    /// gives way to a parent shallower than `originMinZoom` (meshZoomForEveryDEMPixel). When the
+    /// cover also holds tiles at or below `minZoom`, which cannot merge, no tile goes more than
+    /// `maxCoarseningLevels` shallower than the zoom it was given: those tiles lie beyond the
+    /// deeper ones, so merging on would only blur the ground nearest the camera to keep far ground
+    /// that covers little of the screen.
     static std::set<UnwrappedTileID> coarsenFarMeshTiles(std::set<UnwrappedTileID> tiles,
                                                          size_t maxTiles,
                                                          uint8_t minZoom,
@@ -321,9 +332,9 @@ public:
 
     /**
      * @brief Bring the map side's copy of the terrain heights (getElevationIndex) up to date.
-     * Cheap when nothing changed: it rebuilds only when the loaded DEM tiles or the exaggeration
-     * differ from the last call, copying just the tiles it has not copied before, and drops the
-     * copy while terrain is off. Render-thread only.
+     * Cheap when nothing changed: it rebuilds only when the loaded DEM tiles, the mesh tiles drawn
+     * or the exaggeration differ from the last call, copying just the DEM tiles it has not copied
+     * before, and drops the copy while terrain is off. Render-thread only.
      * @return true when getElevationIndex changed, so the map needs the new one
      */
     bool updateElevationIndex();
@@ -581,7 +592,7 @@ private:
 #endif
 
     // Mesh resolution (grid cells per side)
-    static constexpr size_t MESH_SIZE = 128;
+    static constexpr size_t MESH_SIZE = TerrainElevationIndex::meshCells;
 
     // Log the camera eye's clearance over the rendered terrain (throttled), so tests can report
     // when the sea-level-anchored camera dips below terrain (TERRAIN.md Phase 4). See the .cpp.
@@ -643,6 +654,8 @@ private:
         bool isCopyOf(const DEMData* dem) const;
     };
     std::unordered_map<UnwrappedTileID, ElevationGridCopy> elevationGrids;
+    /// The tiles of the last mesh cover update() drew, whose ground elevationIndex answers
+    std::vector<UnwrappedTileID> drawnMeshTiles;
     std::shared_ptr<const TerrainElevationIndex> elevationIndex;
 
 #if MLN_RENDER_BACKEND_OPENGL

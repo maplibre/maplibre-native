@@ -599,7 +599,8 @@ MLN_EXPORT
 
 /**
  The rendered 3D terrain's height under a coordinate, in meters with the style's
- exaggeration applied, as the renderer last loaded it.
+ exaggeration applied, as the renderer last loaded it: the height of the ground it
+ draws there, so a camera set above it is above the drawn ground.
 
  Returns `nil` when terrain is not enabled or the DEM under the coordinate has not
  loaded yet. The same query positions annotation views and the user location on
