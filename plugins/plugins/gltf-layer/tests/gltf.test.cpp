@@ -304,4 +304,13 @@ TEST(GltfLayer, AssetVariants) {
     }
     layer.destroy_layout(instance);
     layer.destroy_resource(quantized);
+
+    // A primitive without indices draws its vertices as triangles, in order.
+    void* nonIndexed = createModel(layer, triangleGLB("1,1,1,1", "", ""));
+    bucket = layOut(layer, {{0, 0}}, {nonIndexed}, instance);
+    CHECK(bucket.vertex_streams[0].vertex_count == 3 && bucket.index_count == 3);
+    for (size_t i = 0; i < 3; ++i) CHECK(bucket.indices[i] == i);
+    CHECK(modelPosition(bucket, 1)[0] == 1.0f && modelPosition(bucket, 2)[1] == 1.0f);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(nonIndexed);
 }

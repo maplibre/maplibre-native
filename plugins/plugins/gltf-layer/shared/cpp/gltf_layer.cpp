@@ -235,9 +235,9 @@ int attributeAccessor(const tg3_model& source, const tg3_primitive& primitive, c
 }
 
 void appendPrimitive(const tg3_model& source, const tg3_primitive& primitive, const Matrix& transform, Model& output) {
-    // A mode of -1 is the default, which is triangles.
-    if ((primitive.mode != TG3_MODE_TRIANGLES && primitive.mode != -1) || primitive.indices < 0 ||
-        static_cast<uint32_t>(primitive.indices) >= source.accessors_count) {
+    // A mode of -1 is the default, which is triangles. Without indices the vertices are the triangles, in order.
+    if ((primitive.mode != TG3_MODE_TRIANGLES && primitive.mode != -1) ||
+        (primitive.indices >= 0 && static_cast<uint32_t>(primitive.indices) >= source.accessors_count)) {
         return;
     }
     const int positionIndex = attributeAccessor(source, primitive, "POSITION");
@@ -264,6 +264,14 @@ void appendPrimitive(const tg3_model& source, const tg3_primitive& primitive, co
         transformNormal(transform, normal, vertex.normal);
         for (size_t c = 0; c < 4; ++c) vertex.color[c] = static_cast<float>(color[c]);
         output.vertices.push_back(vertex);
+    }
+    if (primitive.indices < 0) {
+        for (size_t i = 0; i + 2 < positions.count; i += 3) {
+            for (size_t corner = 0; corner < 3; ++corner) {
+                output.indices.push_back(vertexOffset + static_cast<uint32_t>(i + corner));
+            }
+        }
+        return;
     }
     const auto& indices = source.accessors[primitive.indices];
     for (size_t i = 0; i < indices.count; ++i) {
@@ -322,7 +330,7 @@ std::unique_ptr<Model> parseGLB(const uint8_t* bytes, size_t size, std::string& 
         }
     }
     if (result->vertices.empty() || result->indices.size() < 3) {
-        error = "GLB contains no indexed triangle meshes";
+        error = "GLB contains no triangle meshes";
         return {};
     }
     result->indices.resize(result->indices.size() - result->indices.size() % 3);
