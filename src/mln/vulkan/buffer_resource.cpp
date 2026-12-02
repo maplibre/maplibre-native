@@ -198,20 +198,21 @@ void BufferResource::update(const void* newData, std::size_t updateSize, std::si
 
     uint8_t* data = static_cast<uint8_t*>(bufferAllocation->mappedBuffer) + getVulkanBufferOffset() + offset;
 
-    if (memcmp(data, newData, updateSize) == 0) {
-        if (bufferWindowSize) {
-            bufferWindowVersions[context.getCurrentFrameResourceIndex()] = version;
+    const bool unchanged = memcmp(data, newData, updateSize) == 0;
+    if (unchanged) {
+        if (!bufferWindowSize || bufferWindowVersions[context.getCurrentFrameResourceIndex()] == version) {
+            return;
         }
-        return;
+    } else {
+        std::memcpy(data, newData, updateSize);
+
+        context.threadSafeAccessRenderingStats([&](gfx::RenderingStats& stats) {
+            stats.bufferUpdateBytes += updateSize;
+            stats.bufferUpdates++;
+            stats.bufferObjUpdates++;
+        });
     }
 
-    std::memcpy(data, newData, updateSize);
-
-    context.threadSafeAccessRenderingStats([&](gfx::RenderingStats& stats) {
-        stats.bufferUpdateBytes += updateSize;
-        stats.bufferUpdates++;
-        stats.bufferObjUpdates++;
-    });
     version++;
 
     if (version == std::numeric_limits<VersionType>::max()) {
