@@ -293,6 +293,10 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     std::vector<uint8_t> output(uniform.byte_size);
     ASSERT_TRUE(layer.update_uniform_block(&uniformContext, 0, output.data(), output.size()) == MLN_PLUGIN_STATUS_OK);
     ASSERT_TRUE(reinterpret_cast<const float*>(output.data())[20 + 2] == 4.5f);
+    // A host whose context predates pixels_per_meter passes a smaller struct, which is refused rather than read past.
+    uniformContext.struct_size = offsetof(mln_plugin_uniform_context_v1, pixels_per_meter);
+    ASSERT_EQ(layer.update_uniform_block(&uniformContext, 0, output.data(), output.size()),
+              MLN_PLUGIN_STATUS_INVALID_ARGUMENT);
 
     // One layer, one tile, many models: every feature draws the model at its `model-url`, and each
     // feature's vertices carry its own model's material.
