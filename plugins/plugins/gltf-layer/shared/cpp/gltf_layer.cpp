@@ -41,6 +41,10 @@ constexpr int maxNodeDepth = 64;
 // hundred bytes of JSON could name one mesh from enough nodes to exhaust memory.
 constexpr size_t maxModelVertices = size_t{1} << 18;
 constexpr size_t maxModelIndices = size_t{1} << 21;
+// What one tile may hold. The mesh is copied for every point, so a large model on many points stops at this bound:
+// the points past it are not drawn.
+constexpr size_t maxTileVertices = size_t{1} << 20;
+constexpr size_t maxTileIndices = size_t{1} << 22;
 
 constexpr mln_plugin_string str(const char* value, size_t size) {
     return {value, size};
@@ -515,6 +519,12 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
         if (anchor.x < 0 || anchor.y < 0 || anchor.x >= static_cast<int32_t>(layout.extent) ||
             anchor.y >= static_cast<int32_t>(layout.extent)) {
             continue;
+        }
+        // A tile holds a bounded number of copies. Splitting segments can re-emit a few vertices, so the bound is
+        // approximate.
+        if (layout.vertices.size() + model.vertices.size() > maxTileVertices ||
+            layout.indices.size() + model.indices.size() > maxTileIndices) {
+            break;
         }
         // Indices are 16-bit and relative to the segment, so a triangle that would overflow one starts a new
         // segment and the mesh vertices are re-emitted into it.

@@ -473,4 +473,14 @@ TEST(GltfLayer, HostileAssets) {
     ASSERT_EQ(modelPosition(bucket, 2)[1], 1.0f);
     layer.destroy_layout(instance);
     layer.destroy_resource(model);
+
+    // A tile holds a bounded number of copies of a model: the points past the bound are not drawn.
+    model = createModel(layer, triangleGLB());
+    std::vector<mln_plugin_tile_point_v1> many(400000);
+    for (size_t i = 0; i < many.size(); ++i) many[i] = {static_cast<int16_t>(i % 8000), static_cast<int16_t>(i / 8000)};
+    bucket = layOut(layer, many, {model}, instance);
+    ASSERT_GT(bucket.vertex_streams[0].vertex_count, 0u);
+    ASSERT_LE(bucket.vertex_streams[0].vertex_count, size_t{1} << 20);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
 }
