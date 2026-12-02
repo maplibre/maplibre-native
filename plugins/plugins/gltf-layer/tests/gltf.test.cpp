@@ -76,6 +76,30 @@ std::vector<uint8_t> triangleGLB(const std::string& baseColor = "1,0.5,0.25,1",
             R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}]})",
         triangleBuffer());
 }
+
+// The same triangle with KHR_mesh_quantization positions: normalized unsigned shorts, padded to a 4-byte stride.
+std::vector<uint8_t> quantizedTriangleGLB() {
+    std::vector<uint8_t> bin;
+    for (uint16_t value : {0, 0, 0, 0, 65535, 0, 0, 0, 0, 65535, 0, 0}) append16(bin, value);
+    for (uint16_t index : {0, 1, 2}) append16(bin, index);
+    return makeGLB(
+        R"({"asset":{"version":"2.0"},"extensionsUsed":["KHR_mesh_quantization"],)"
+        R"("extensionsRequired":["KHR_mesh_quantization"],"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1}]}],)"
+        R"("buffers":[{"byteLength":32}],)"
+        R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":24,"byteStride":8},)"
+        R"({"buffer":0,"byteOffset":24,"byteLength":6}],)"
+        R"("accessors":[{"bufferView":0,"componentType":5123,"normalized":true,"count":3,"type":"VEC3",)"
+        R"("min":[0,0,0],"max":[65535,65535,0]},)"
+        R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}]})",
+        bin);
+}
+
+// The mesh-space position (the `model` attribute) of vertex `index` of a laid-out bucket.
+const float* modelPosition(const mln_plugin_bucket_v1& bucket, size_t index) {
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 4);
+}
+
 mln_plugin_property_value_v1 modelURL(void* model) {
     mln_plugin_property_value_v1 property{};
     property.struct_size = sizeof(property);
@@ -254,6 +278,7 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
 TEST(GltfLayer, AssetVariants) {
     CHECK(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
     const auto& layer = registered->layer_types[0];
+    void* instance = nullptr;
 
     // A model that requires an extension the plugin does not implement, such as Draco compression, is rejected
     // rather than drawn from accessors that lack its vertices.
@@ -267,4 +292,16 @@ TEST(GltfLayer, AssetVariants) {
     // An extension that is only used, not required, leaves the model drawable.
     void* used = createModel(layer, triangleGLB("1,1,1,1", R"("extensionsUsed":["KHR_materials_unlit"],)"));
     layer.destroy_resource(used);
+
+    // Normalized integer positions map onto [0, 1], so a quantized triangle has the size of the float one.
+    void* quantized = createModel(layer, quantizedTriangleGLB());
+    auto bucket = layOut(layer, {{0, 0}}, {quantized}, instance);
+    CHECK(bucket.vertex_stream_count == 1 && bucket.vertex_streams[0].vertex_count == 3 && bucket.index_count == 3);
+    const float expected[3][3] = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+    for (size_t vertex = 0; vertex < 3; ++vertex) {
+        const float* position = modelPosition(bucket, vertex);
+        for (size_t axis = 0; axis < 3; ++axis) CHECK(position[axis] == expected[vertex][axis]);
+    }
+    layer.destroy_layout(instance);
+    layer.destroy_resource(quantized);
 }

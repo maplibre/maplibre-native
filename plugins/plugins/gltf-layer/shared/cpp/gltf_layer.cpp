@@ -182,6 +182,26 @@ double component(const tg3_model& model, const tg3_accessor& accessor, size_t el
     }
 }
 
+// A vertex attribute component. A normalized integer maps onto [0, 1], or [-1, 1] when signed, as the glTF spec
+// defines; KHR_mesh_quantization stores positions and normals that way. Indices are never normalized, so they
+// read through `component`.
+double attributeComponent(const tg3_model& model, const tg3_accessor& accessor, size_t element, size_t componentIndex) {
+    const double value = component(model, accessor, element, componentIndex);
+    if (!accessor.normalized) return value;
+    switch (accessor.component_type) {
+        case TG3_COMPONENT_TYPE_BYTE:
+            return std::max(value / 127.0, -1.0);
+        case TG3_COMPONENT_TYPE_UNSIGNED_BYTE:
+            return value / 255.0;
+        case TG3_COMPONENT_TYPE_SHORT:
+            return std::max(value / 32767.0, -1.0);
+        case TG3_COMPONENT_TYPE_UNSIGNED_SHORT:
+            return value / 65535.0;
+        default:
+            return value;
+    }
+}
+
 void transformPoint(const Matrix& matrix, const double input[3], float output[3]) {
     for (int row = 0; row < 3; ++row) {
         output[row] = static_cast<float>(matrix.value[row] * input[0] + matrix.value[4 + row] * input[1] +
@@ -233,11 +253,12 @@ void appendPrimitive(const tg3_model& source, const tg3_primitive& primitive, co
     }
     const auto vertexOffset = static_cast<uint32_t>(output.vertices.size());
     for (size_t i = 0; i < positions.count; ++i) {
-        const double position[3]{
-            component(source, positions, i, 0), component(source, positions, i, 1), component(source, positions, i, 2)};
-        const double normal[3]{normals ? component(source, *normals, i, 0) : 0.0,
-                               normals ? component(source, *normals, i, 1) : 1.0,
-                               normals ? component(source, *normals, i, 2) : 0.0};
+        const double position[3]{attributeComponent(source, positions, i, 0),
+                                 attributeComponent(source, positions, i, 1),
+                                 attributeComponent(source, positions, i, 2)};
+        const double normal[3]{normals ? attributeComponent(source, *normals, i, 0) : 0.0,
+                               normals ? attributeComponent(source, *normals, i, 1) : 1.0,
+                               normals ? attributeComponent(source, *normals, i, 2) : 0.0};
         ModelVertex vertex{};
         transformPoint(transform, position, vertex.position);
         transformNormal(transform, normal, vertex.normal);
