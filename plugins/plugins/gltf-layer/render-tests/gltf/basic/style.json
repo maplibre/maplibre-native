@@ -50,7 +50,7 @@
       "type": "gltf",
       "source": "boxes",
       "layout": {
-        "model-url": "asset://plugins/gltf-layer/render-tests/assets/box-blue.glb"
+        "model-url": "asset://plugins/plugins/gltf-layer/render-tests/assets/box-blue.glb"
       },
       "paint": {
         "model-heading": 30,

@@ -23,7 +23,7 @@
           {
             "type": "Feature",
             "properties": {
-              "model_url": "asset://plugins/gltf-layer/render-tests/assets/box-blue.glb"
+              "model_url": "asset://plugins/plugins/gltf-layer/render-tests/assets/box-blue.glb"
             },
             "geometry": {
               "type": "Point",

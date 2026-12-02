@@ -126,9 +126,9 @@
             "kind"
           ],
           "red",
-          "asset://plugins/gltf-layer/render-tests/assets/box-red.glb",
+          "asset://plugins/plugins/gltf-layer/render-tests/assets/box-red.glb",
           "blue",
-          "asset://plugins/gltf-layer/render-tests/assets/box-blue.glb",
+          "asset://plugins/plugins/gltf-layer/render-tests/assets/box-blue.glb",
           ""
         ]
       },
