@@ -35,7 +35,7 @@ namespace {
 
 constexpr uint32_t vertexStream = 0;
 constexpr uint64_t modelDrawable = 1;
-// Guards against a cyclic or absurdly deep node graph in an untrusted asset.
+// Bounds the recursion of an absurdly deep node graph in an untrusted asset.
 constexpr int maxNodeDepth = 64;
 
 constexpr mln_plugin_string str(const char* value, size_t size) {
@@ -232,6 +232,13 @@ int attributeAccessor(const tg3_model& source, const tg3_primitive& primitive, c
     return -1;
 }
 
+struct Parser {
+    const tg3_model& source;
+    Model& output;
+    // The nodes drawn so far, each at most once.
+    std::vector<bool> visited;
+};
+
 void appendPrimitive(const tg3_model& source, const tg3_primitive& primitive, const Matrix& transform, Model& output) {
     // A mode of -1 is the default, which is triangles. Without indices the vertices are the triangles, in order.
     if ((primitive.mode != TG3_MODE_TRIANGLES && primitive.mode != -1) ||
@@ -278,18 +285,23 @@ void appendPrimitive(const tg3_model& source, const tg3_primitive& primitive, co
     }
 }
 
-void appendNode(const tg3_model& source, int nodeIndex, const Matrix& parent, int depth, Model& output) {
+void appendNode(Parser& parser, int nodeIndex, const Matrix& parent, int depth) {
+    const auto& source = parser.source;
     if (depth > maxNodeDepth || nodeIndex < 0 || static_cast<uint32_t>(nodeIndex) >= source.nodes_count) return;
+    // glTF gives a node one parent at most, which tinygltf does not check. A node reached again, through a cycle or a
+    // second parent, is skipped, so every node is drawn once and a small file cannot double the work at every level.
+    if (parser.visited[nodeIndex]) return;
+    parser.visited[nodeIndex] = true;
     const auto& node = source.nodes[nodeIndex];
     const auto transform = multiply(parent, nodeMatrix(node));
     if (node.mesh >= 0 && static_cast<uint32_t>(node.mesh) < source.meshes_count) {
         const auto& mesh = source.meshes[node.mesh];
         for (uint32_t i = 0; i < mesh.primitives_count; ++i) {
-            appendPrimitive(source, mesh.primitives[i], transform, output);
+            appendPrimitive(source, mesh.primitives[i], transform, parser.output);
         }
     }
     for (uint32_t i = 0; i < node.children_count; ++i) {
-        appendNode(source, node.children[i], transform, depth + 1, output);
+        appendNode(parser, node.children[i], transform, depth + 1);
     }
 }
 
@@ -316,17 +328,27 @@ std::unique_ptr<Model> parseGLB(const uint8_t* bytes, size_t size, std::string& 
         }
     }
     auto result = std::make_unique<Model>();
+    Parser parser{*source.get(), *result, std::vector<bool>(source->nodes_count)};
+    std::vector<int> roots;
     const int32_t defaultScene = source->default_scene;
     const int sceneIndex = defaultScene >= 0 ? defaultScene : (source->scenes_count == 0 ? -1 : 0);
     if (sceneIndex >= 0 && static_cast<uint32_t>(sceneIndex) < source->scenes_count) {
         const auto& scene = source->scenes[sceneIndex];
-        for (uint32_t i = 0; i < scene.nodes_count; ++i)
-            appendNode(*source.get(), scene.nodes[i], identity(), 0, *result);
+        roots.assign(scene.nodes, scene.nodes + scene.nodes_count);
     } else {
+        // Without a scene, every node that is no other node's child: a child is drawn through its parent.
+        std::vector<bool> child(source->nodes_count);
         for (uint32_t node = 0; node < source->nodes_count; ++node) {
-            appendNode(*source.get(), static_cast<int>(node), identity(), 0, *result);
+            for (uint32_t i = 0; i < source->nodes[node].children_count; ++i) {
+                const int index = source->nodes[node].children[i];
+                if (index >= 0 && static_cast<uint32_t>(index) < source->nodes_count) child[index] = true;
+            }
+        }
+        for (uint32_t node = 0; node < source->nodes_count; ++node) {
+            if (!child[node]) roots.push_back(static_cast<int>(node));
         }
     }
+    for (const int root : roots) appendNode(parser, root, identity(), 0);
     if (result->vertices.empty() || result->indices.size() < 3) {
         error = "GLB contains no triangle meshes";
         return {};

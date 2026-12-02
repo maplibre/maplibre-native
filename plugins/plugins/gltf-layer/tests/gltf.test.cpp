@@ -6,6 +6,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -83,6 +84,26 @@ std::vector<uint8_t> quantizedTriangleGLB() {
         R"("min":[0,0,0],"max":[65535,65535,0]},)"
         R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}]})",
         bin);
+}
+
+constexpr const char* triangleViews =
+    R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6}])";
+constexpr const char* triangleAccessors =
+    R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
+    R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}])";
+
+// A binary glTF of one mesh, built from its parts. `graph` holds the top-level scene and node members, each with a
+// trailing comma, and the buffer is `bin`.
+std::vector<uint8_t> meshGLB(const std::string& graph,
+                             const std::string& accessors = triangleAccessors,
+                             const std::string& views = triangleViews,
+                             std::vector<uint8_t> bin = triangleBuffer(),
+                             const std::string& primitive = R"("attributes":{"POSITION":0},"indices":1)") {
+    const size_t byteLength = (bin.size() + 3) / 4 * 4;
+    return makeGLB(R"({"asset":{"version":"2.0"},)" + graph + R"("meshes":[{"primitives":[{)" + primitive + "}]}]," +
+                       R"("buffers":[{"byteLength":)" + std::to_string(byteLength) + "}]," + views + "," + accessors +
+                       "}",
+                   std::move(bin));
 }
 
 // The mesh-space position (the `model` attribute) of vertex `index` of a laid-out bucket.
@@ -322,4 +343,35 @@ TEST(GltfLayer, AssetVariants) {
     ASSERT_TRUE(modelPosition(bucket, 1)[0] == 1.0f && modelPosition(bucket, 2)[1] == 1.0f);
     layer.destroy_layout(instance);
     layer.destroy_resource(nonIndexed);
+}
+
+TEST(GltfLayer, NodeGraph) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+    void* instance = nullptr;
+    const auto drawnVertices = [&](const std::vector<uint8_t>& glb) {
+        void* model = createModel(layer, glb);
+        const auto bucket = layOut(layer, {{0, 0}}, {model}, instance);
+        const size_t count = bucket.vertex_stream_count ? bucket.vertex_streams[0].vertex_count : 0;
+        layer.destroy_layout(instance);
+        layer.destroy_resource(model);
+        return count;
+    };
+
+    // A node that is its own child, twice, would be drawn 2^64 times. Every node is drawn once.
+    ASSERT_EQ(drawnVertices(meshGLB(R"("scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0,"children":[0,0]}],)")),
+              3u);
+    // A node with two parents, which glTF forbids, is drawn once too.
+    ASSERT_EQ(drawnVertices(meshGLB(R"("scene":0,"scenes":[{"nodes":[0,1]}],)"
+                                    R"("nodes":[{"children":[2,2]},{"children":[2]},{"mesh":0}],)")),
+              3u);
+
+    // Without a scene the roots are the nodes that are nobody's child, so a child is drawn once, under its parent.
+    void* model = createModel(layer, meshGLB(R"("nodes":[{"children":[1],"translation":[2,0,0]},{"mesh":0}],)"));
+    auto bucket = layOut(layer, {{0, 0}}, {model}, instance);
+    ASSERT_EQ(bucket.vertex_streams[0].vertex_count, 3u);
+    ASSERT_EQ(modelPosition(bucket, 0)[0], 2.0f);
+    ASSERT_EQ(modelPosition(bucket, 1)[0], 3.0f);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
 }
