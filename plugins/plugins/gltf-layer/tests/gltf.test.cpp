@@ -412,4 +412,24 @@ TEST(GltfLayer, HostileAssets) {
     std::string nodes = R"("nodes":[)";
     for (int i = 0; i < 90000; ++i) nodes += i ? R"(,{"mesh":0})" : R"({"mesh":0})";
     ASSERT_TRUE(rejected(layer, meshGLB(nodes + "],")));
+
+    // An index past the vertices drops its own triangle only, not the triangles after it.
+    std::vector<uint8_t> bin = triangleBuffer();
+    bin.resize(36);
+    for (uint16_t index : {0, 1, 9, 0, 1, 2}) append16(bin, index);
+    void* model = createModel(
+        layer,
+        meshGLB(
+            scene,
+            R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
+            R"({"bufferView":1,"componentType":5123,"count":6,"type":"SCALAR"}])",
+            R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":12}])",
+            bin));
+    void* instance = nullptr;
+    auto bucket = layOut(layer, {{0, 0}}, {model}, instance);
+    ASSERT_EQ(bucket.index_count, 3u);
+    ASSERT_EQ(modelPosition(bucket, 1)[0], 1.0f);
+    ASSERT_EQ(modelPosition(bucket, 2)[1], 1.0f);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
 }

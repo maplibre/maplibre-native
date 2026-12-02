@@ -325,17 +325,15 @@ bool appendPrimitive(Parser& parser, const tg3_primitive& primitive, const Matri
         for (size_t c = 0; c < 4; ++c) vertex.color[c] = static_cast<float>(color[c]);
         output.vertices.push_back(vertex);
     }
-    if (!indices) {
-        for (size_t i = 0; i + 2 < positions.count; i += 3) {
-            for (size_t corner = 0; corner < 3; ++corner) {
-                output.indices.push_back(vertexOffset + static_cast<uint32_t>(i + corner));
-            }
+    for (size_t triangle = 0; triangle < indexCount; triangle += 3) {
+        uint64_t corners[3];
+        for (size_t corner = 0; corner < 3; ++corner) {
+            corners[corner] = indices ? static_cast<uint64_t>(component(source, *indices, triangle + corner, 0))
+                                      : triangle + corner;
         }
-        return true;
-    }
-    for (size_t i = 0; i < indexCount; ++i) {
-        const auto index = static_cast<uint32_t>(component(source, *indices, i, 0));
-        if (index < positions.count) output.indices.push_back(vertexOffset + index);
+        // An index past the vertices drops its own triangle only, so the triangles after it keep their corners.
+        if (corners[0] >= positions.count || corners[1] >= positions.count || corners[2] >= positions.count) continue;
+        for (const uint64_t corner : corners) output.indices.push_back(vertexOffset + static_cast<uint32_t>(corner));
     }
     return true;
 }
@@ -410,11 +408,10 @@ std::unique_ptr<Model> parseGLB(const uint8_t* bytes, size_t size, std::string& 
             return {};
         }
     }
-    if (result->vertices.empty() || result->indices.size() < 3) {
+    if (result->vertices.empty() || result->indices.empty()) {
         error = "GLB contains no triangle meshes";
         return {};
     }
-    result->indices.resize(result->indices.size() - result->indices.size() % 3);
     return result;
 }
 
