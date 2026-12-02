@@ -1,5 +1,6 @@
 #include "gltf_layer.hpp"
 #include <gtest/gtest.h>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -109,6 +110,11 @@ std::vector<uint8_t> meshGLB(const std::string& graph,
 // The mesh-space position (the `model` attribute) of vertex `index` of a laid-out bucket.
 const float* modelPosition(const mln_plugin_bucket_v1& bucket, size_t index) {
     return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 4);
+}
+
+// The mesh-space normal of vertex `index` of a laid-out bucket.
+const float* modelNormal(const mln_plugin_bucket_v1& bucket, size_t index) {
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 16);
 }
 
 // Whether create_resource refuses `glb`, leaving no handle.
@@ -380,6 +386,41 @@ TEST(GltfLayer, NodeGraph) {
     ASSERT_EQ(bucket.vertex_streams[0].vertex_count, 3u);
     ASSERT_EQ(modelPosition(bucket, 0)[0], 2.0f);
     ASSERT_EQ(modelPosition(bucket, 1)[0], 3.0f);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
+
+    // Normals transform by the inverse transpose: a non-uniform scale keeps them perpendicular to the surface, and
+    // a mirroring one flips them with it.
+    std::vector<uint8_t> bin = triangleBuffer();
+    bin.resize(44);
+    const float normal = static_cast<float>(1 / std::sqrt(2.0));
+    for (int i = 0; i < 3; ++i) {
+        for (const float value : {normal, normal, 0.0f}) {
+            const auto offset = bin.size();
+            bin.resize(offset + sizeof(value));
+            std::memcpy(bin.data() + offset, &value, sizeof(value));
+        }
+    }
+    const std::string views =
+        R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},{"buffer":0,"byteOffset":36,"byteLength":6},)"
+        R"({"buffer":0,"byteOffset":44,"byteLength":36}])";
+    const std::string accessors = R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
+                                  R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},)"
+                                  R"({"bufferView":2,"componentType":5126,"count":3,"type":"VEC3"}])";
+    const std::string primitive = R"("attributes":{"POSITION":0,"NORMAL":2},"indices":1)";
+    model = createModel(
+        layer,
+        meshGLB(
+            R"("nodes":[{"mesh":0,"scale":[2,1,1]},{"mesh":0,"scale":[-1,1,1]}],)", accessors, views, bin, primitive));
+    bucket = layOut(layer, {{0, 0}}, {model}, instance);
+    ASSERT_EQ(bucket.vertex_streams[0].vertex_count, 6u);
+    // (1, 1, 0) under a scale of (2, 1, 1) is (0.5, 1, 0) normalized, where the model matrix would give (2, 1, 0).
+    EXPECT_NEAR(modelNormal(bucket, 0)[0], 1 / std::sqrt(5.0), 1e-6);
+    EXPECT_NEAR(modelNormal(bucket, 0)[1], 2 / std::sqrt(5.0), 1e-6);
+    EXPECT_NEAR(modelNormal(bucket, 0)[2], 0, 1e-6);
+    // Mirrored in x, (1, 1, 0) becomes (-1, 1, 0).
+    EXPECT_NEAR(modelNormal(bucket, 3)[0], -normal, 1e-6);
+    EXPECT_NEAR(modelNormal(bucket, 3)[1], normal, 1e-6);
     layer.destroy_layout(instance);
     layer.destroy_resource(model);
 }

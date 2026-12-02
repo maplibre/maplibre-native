@@ -211,6 +211,27 @@ void transformPoint(const Matrix& matrix, const double input[3], float output[3]
     }
 }
 
+// The matrix normals transform by: the inverse transpose of the upper 3x3 of `matrix`, up to a positive factor,
+// which transformNormal normalizes away. That is the cofactor matrix, negated when the determinant is negative, so
+// a non-uniform scale keeps the normals perpendicular to their surface.
+Matrix normalMatrix(const Matrix& matrix) {
+    const auto at = [&](int row, int column) {
+        return matrix.value[column * 4 + row];
+    };
+    Matrix result{};
+    for (int row = 0; row < 3; ++row) {
+        for (int column = 0; column < 3; ++column) {
+            const int r1 = (row + 1) % 3, r2 = (row + 2) % 3, c1 = (column + 1) % 3, c2 = (column + 2) % 3;
+            result.value[column * 4 + row] = at(r1, c1) * at(r2, c2) - at(r1, c2) * at(r2, c1);
+        }
+    }
+    const double determinant = at(0, 0) * result.value[0] + at(0, 1) * result.value[4] + at(0, 2) * result.value[8];
+    if (determinant < 0) {
+        for (double& value : result.value) value = -value;
+    }
+    return result;
+}
+
 void transformNormal(const Matrix& matrix, const double input[3], float output[3]) {
     double length = 0.0;
     for (int row = 0; row < 3; ++row) {
@@ -270,7 +291,10 @@ struct Parser {
 
 // Appends a triangle primitive to the model. A primitive the plugin cannot draw is skipped; false rejects the whole
 // model, with `parser.error` saying why.
-bool appendPrimitive(Parser& parser, const tg3_primitive& primitive, const Matrix& transform) {
+bool appendPrimitive(Parser& parser,
+                     const tg3_primitive& primitive,
+                     const Matrix& transform,
+                     const Matrix& normalTransform) {
     const auto& source = parser.source;
     auto& output = parser.output;
     // A mode of -1 is the default, which is triangles.
@@ -321,7 +345,7 @@ bool appendPrimitive(Parser& parser, const tg3_primitive& primitive, const Matri
                                normals ? attributeComponent(source, *normals, i, 2) : 0.0};
         ModelVertex vertex{};
         transformPoint(transform, position, vertex.position);
-        transformNormal(transform, normal, vertex.normal);
+        transformNormal(normalTransform, normal, vertex.normal);
         for (size_t c = 0; c < 4; ++c) vertex.color[c] = static_cast<float>(color[c]);
         output.vertices.push_back(vertex);
     }
@@ -348,9 +372,10 @@ bool appendNode(Parser& parser, int nodeIndex, const Matrix& parent, int depth) 
     const auto& node = source.nodes[nodeIndex];
     const auto transform = multiply(parent, nodeMatrix(node));
     if (node.mesh >= 0 && static_cast<uint32_t>(node.mesh) < source.meshes_count) {
+        const auto normalTransform = normalMatrix(transform);
         const auto& mesh = source.meshes[node.mesh];
         for (uint32_t i = 0; i < mesh.primitives_count; ++i) {
-            if (!appendPrimitive(parser, mesh.primitives[i], transform)) return false;
+            if (!appendPrimitive(parser, mesh.primitives[i], transform, normalTransform)) return false;
         }
     }
     for (uint32_t i = 0; i < node.children_count; ++i) {
