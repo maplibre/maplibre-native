@@ -39,7 +39,8 @@ void PluginLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
     frameContext.camera_to_center_distance = parameters.state.getCameraToCenterDistance();
     frameContext.pixel_ratio = parameters.pixelRatio;
     frameContext.zoom = parameters.state.getZoom();
-    // The scale Camera::getWorldToCamera applies to z, which the projection reads as meters.
+    // About the scale Camera::getWorldToCamera applies to z, which the projection reads as meters. That one is taken
+    // at the camera's latitude rather than the center's, so they differ slightly when the camera is pitched.
     const auto metersPerPixel = Projection::getMetersPerPixelAtLatitude(parameters.state.getLatLng().latitude(),
                                                                         parameters.state.getZoom());
     frameContext.pixels_per_meter = metersPerPixel > 0 ? static_cast<float>(1.0 / metersPerPixel) : 0.0f;
