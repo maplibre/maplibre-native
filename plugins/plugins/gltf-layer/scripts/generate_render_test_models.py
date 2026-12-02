@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Generates the models the gltf render tests draw: unit boxes in a single flat color.
+"""Generates the models the gltf render tests draw: unit boxes in a single flat color, and a marker.
 
 A box is one mesh unit on every side and stands on the ground (Y from 0 to 1), so `model-scale` is its size in meters.
+The marker is a red box with a small blue box on top of its front left corner, at +X and +Z: glTF's front faces +Z
+and +X is its left, so a top-down view at heading 0 shows the blue box north-west, and a mirrored model north-east.
 
 Usage: generate_render_test_models.py [output-directory]   (default: ../render-tests/assets, next to this script)
 """
@@ -21,26 +23,34 @@ FACES = [
     ((-1, 0, 0), [(-0.5, 0, -0.5), (-0.5, 0, 0.5), (-0.5, 1, 0.5), (-0.5, 1, -0.5)]),
 ]
 
+RED = (0.85, 0.12, 0.1, 1.0)
+BLUE = (0.1, 0.3, 0.9, 1.0)
+
+# Each model is a list of parts: (color, size, offset of the bottom center) in mesh units, one primitive per part.
 MODELS = {
-    "box-red.glb": (0.85, 0.12, 0.1, 1.0),
-    "box-blue.glb": (0.1, 0.3, 0.9, 1.0),
+    "box-red.glb": [(RED, 1, (0, 0, 0))],
+    "box-blue.glb": [(BLUE, 1, (0, 0, 0))],
+    "marker.glb": [(RED, 1, (0, 0, 0)), (BLUE, 0.5, (0.25, 1, 0.25))],
 }
 
 
-def box(color):
-    positions, normals, indices = [], [], []
-    for normal, corners in FACES:
-        base = len(positions)
-        positions += corners
-        normals += [normal] * 4
-        indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+def model(parts):
+    positions, normals, part_indices = [], [], []
+    for _, size, offset in parts:
+        indices = []
+        for normal, corners in FACES:
+            base = len(positions)
+            positions += [tuple(c * size + o for c, o in zip(corner, offset)) for corner in corners]
+            normals += [normal] * 4
+            indices += [base, base + 1, base + 2, base, base + 2, base + 3]
+        part_indices.append(indices)
 
     binary = bytearray()
     views, accessors = [], []
     for data, fmt, component_type, kind, target in (
         (positions, "<fff", 5126, "VEC3", 34962),
         (normals, "<fff", 5126, "VEC3", 34962),
-        (indices, "<H", 5123, "SCALAR", 34963),
+        *((indices, "<H", 5123, "SCALAR", 34963) for indices in part_indices),
     ):
         offset = len(binary)
         for item in data:
@@ -58,8 +68,18 @@ def box(color):
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": [{"mesh": 0}],
-        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1}, "indices": 2, "material": 0, "mode": 4}]}],
-        "materials": [{"pbrMetallicRoughness": {"baseColorFactor": list(color), "metallicFactor": 0, "roughnessFactor": 1}}],
+        "meshes": [
+            {
+                "primitives": [
+                    {"attributes": {"POSITION": 0, "NORMAL": 1}, "indices": 2 + i, "material": i, "mode": 4}
+                    for i in range(len(parts))
+                ]
+            }
+        ],
+        "materials": [
+            {"pbrMetallicRoughness": {"baseColorFactor": list(color), "metallicFactor": 0, "roughnessFactor": 1}}
+            for color, _, _ in parts
+        ],
         "accessors": accessors,
         "bufferViews": views,
         "buffers": [{"byteLength": len(binary)}],
@@ -77,8 +97,8 @@ def box(color):
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "render-tests" / "assets"
     out.mkdir(parents=True, exist_ok=True)
-    for name, color in MODELS.items():
-        (out / name).write_bytes(box(color))
+    for name, parts in MODELS.items():
+        (out / name).write_bytes(model(parts))
         print(out / name)
 
 

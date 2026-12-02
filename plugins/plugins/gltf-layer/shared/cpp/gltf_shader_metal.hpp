@@ -91,16 +91,19 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
         metersPerMeshUnit = scale;
     }
 
+    // glTF is right-handed with +Y up and its front facing +Z, which leaves +X on the model's left. At heading 0
+    // the front faces north, so +Z is north, +Y up and +X west: a rotation, where +X east would mirror the model.
+    // Tile y grows southwards, and the heading turns clockwise.
     float b = heading * 0.017453292519943295;
     float c = cos(b);
     float s = sin(b);
-    float2 ground = float2(c * in.a_model.x + s * in.a_model.z, s * in.a_model.x - c * in.a_model.z);
+    float2 ground = float2(-c * in.a_model.x + s * in.a_model.z, -s * in.a_model.x - c * in.a_model.z);
 
     GltfVaryings out;
     out.position = u.matrix * float4(center + ground * tileUnitsPerMeshUnit,
                                      altitude + in.a_model.y * metersPerMeshUnit,
                                      1.0);
-    out.normal = float3(c * in.a_normal.x + s * in.a_normal.z, s * in.a_normal.x - c * in.a_normal.z, in.a_normal.y);
+    out.normal = float3(-c * in.a_normal.x + s * in.a_normal.z, -s * in.a_normal.x - c * in.a_normal.z, in.a_normal.y);
     out.color = float4(in.a_color.rgb, in.a_color.a * clamp(opacity, 0.0, 1.0));
     return out;
 }
