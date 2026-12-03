@@ -38,13 +38,13 @@ struct VertexOutput {
 struct LineDrawableUBO {
     matrix: mat4x4<f32>,
     ratio: f32,
+    intersection_rounded_corner_distance: f32,
     color_t: f32,
     blur_t: f32,
     opacity_t: f32,
     gapwidth_t: f32,
     offset_t: f32,
     width_t: f32,
-    pad1: f32,
 };
 
 struct LineEvaluatedPropsUBO {
@@ -56,7 +56,7 @@ struct LineEvaluatedPropsUBO {
     width: f32,
     floorwidth: f32,
     expressionMask: u32,
-    intersection_rounded_corner_distance: f32,
+    pad1: f32,
 };
 
 struct GlobalPaintParamsUBO {
@@ -275,7 +275,7 @@ struct LineEvaluatedPropsUBO {
     width: f32,
     floorwidth: f32,
     expressionMask: u32,
-    intersection_rounded_corner_distance: f32,
+    pad1: f32,
 };
 
 struct GlobalPaintParamsUBO {
@@ -498,7 +498,7 @@ struct LineEvaluatedPropsUBO {
     width: f32,
     floorwidth: f32,
     expressionMask: u32,
-    intersection_rounded_corner_distance: f32,
+    pad1: f32,
 };
 
 struct GlobalPaintParamsUBO {
@@ -817,7 +817,7 @@ struct LineEvaluatedPropsUBO {
     width: f32,
     floorwidth: f32,
     expressionMask: u32,
-    intersection_rounded_corner_distance: f32,
+    pad1: f32,
 };
 
 struct GlobalPaintParamsUBO {
@@ -1103,7 +1103,7 @@ struct LineEvaluatedPropsUBO {
     width: f32,
     floorwidth: f32,
     expressionMask: u32,
-    intersection_rounded_corner_distance: f32,
+    pad1: f32,
 };
 
 struct GlobalPaintParamsUBO {

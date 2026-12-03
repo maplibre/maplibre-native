@@ -52,6 +52,11 @@ public:
                worldSize(constrainedScale);
     }
 
+    static double getTileUnitsPerMeterAtLatitude(double latitude, double zoom) noexcept {
+        const double metersPerPixel = getMetersPerPixelAtLatitude(latitude, zoom);
+        return (util::EXTENT / util::tileSize_D) / metersPerPixel;
+    }
+
     static ProjectedMeters projectedMetersForLatLng(const LatLng& latLng) noexcept {
         const double constrainedLatitude = util::clamp(latLng.latitude(), -util::LATITUDE_MAX, util::LATITUDE_MAX);
         const double constrainedLongitude = util::clamp(latLng.longitude(), -util::LONGITUDE_MAX, util::LONGITUDE_MAX);

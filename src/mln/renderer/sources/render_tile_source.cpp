@@ -124,13 +124,13 @@ public:
 #endif
                 .matrix = util::cast<float>(matrix),
                 .ratio = 1.0f / tileID.pixelsToTileUnits(1.0f, zoom),
+                .intersection_rounded_corner_distance = 0,
                 .color_t = 0.f,
                 .blur_t = 0.f,
                 .opacity_t = 0.f,
                 .gapwidth_t = 0.f,
                 .offset_t = 0.f,
-                .width_t = 0.f,
-                .pad1 = 0
+                .width_t = 0.f
             };
 
 #if MLN_UBO_CONSOLIDATION
@@ -309,7 +309,7 @@ void TileSourceRenderItem::updateDebugDrawables(DebugLayerGroupMap& debugLayerGr
                                                               .width = 4.f,
                                                               .floorwidth = 0,
                                                               .expressionMask = LineExpressionMask::None,
-                                                              .intersection_rounded_corner_distance = 0};
+                                                              .pad1 = 0};
 
     // function to add polylines drawable
     const auto addPolylineDrawable = [&](TileLayerGroup* tileLayerGroup, const RenderTile& tile) {

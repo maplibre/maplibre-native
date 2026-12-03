@@ -57,7 +57,7 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     mediump float u_width;
     lowp float u_floorwidth;
     highp uint u_expression_mask;
-    lowp float u_intersection_rounded_corner_distance;
+    lowp float props_pad1;
 };
 
 out vec2 v_normal;
@@ -169,7 +169,7 @@ mediump float width = u_width;
     mediump float u_width;
     lowp float u_floorwidth;
     highp uint u_expression_mask;
-    lowp float u_intersection_rounded_corner_distance;
+    lowp float props_pad1;
 };
 
 uniform sampler2D u_image;

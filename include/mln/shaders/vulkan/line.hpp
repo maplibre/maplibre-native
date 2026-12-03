@@ -175,6 +175,7 @@ layout(push_constant) uniform Constants {
 struct LineDrawableUBO {
     mat4 matrix;
     mediump float ratio;
+    float intersection_rounded_corner_distance;
     // Interpolations
     float color_t;
     float blur_t;
@@ -182,9 +183,8 @@ struct LineDrawableUBO {
     float gapwidth_t;
     float offset_t;
     float width_t;
-    float pad1;
+    vec4 pad1;
     vec4 pad2;
-    vec4 pad3;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LineDrawableUBOVector {
@@ -200,7 +200,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 layout(location = 0) out lowp vec2 frag_normal;
@@ -327,7 +327,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 void main() {
@@ -390,6 +390,7 @@ layout(push_constant) uniform Constants {
 struct LineDrawableUBO {
     mat4 matrix;
     mediump float ratio;
+    float intersection_rounded_corner_distance;
     // Interpolations
     float color_t;
     float blur_t;
@@ -397,9 +398,8 @@ struct LineDrawableUBO {
     float gapwidth_t;
     float offset_t;
     float width_t;
-    float pad1;
+    vec4 pad1;
     vec4 pad2;
-    vec4 pad3;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idLineDrawableUBO) readonly buffer LineDrawableUBOVector {
@@ -443,7 +443,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 struct FragmentData {
@@ -485,7 +485,7 @@ void main() {
 #endif
     gl_Position = vec4(0.0);
 
-    if (props.intersection_rounded_corner_distance <= 0.0) {
+    if (drawable.intersection_rounded_corner_distance <= 0.0) {
         return;
     }
 
@@ -568,7 +568,7 @@ void main() {
     triangle_corner_radius = computeRadius(triangle_vertex_pos[0],
                                            triangle_vertex_pos[1],
                                            triangle_vertex_pos[2],
-                                           props.intersection_rounded_corner_distance);
+                                           drawable.intersection_rounded_corner_distance);
 
     vec2 position = triangle_vertex_pos[gl_VertexIndex];
     uint dataIndex1 = in_data_indices[0] / 2;
@@ -626,7 +626,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 void main() {
@@ -747,7 +747,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 layout(location = 0) out lowp vec2 frag_normal;
@@ -867,7 +867,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 void main() {
@@ -984,7 +984,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 layout(location = 0) out lowp vec2 frag_normal;
@@ -1151,7 +1151,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D image0_sampler;
@@ -1314,7 +1314,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 layout(location = 0) out lowp vec2 frag_normal;
@@ -1483,7 +1483,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D image0_sampler;
@@ -1613,7 +1613,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 layout(location = 0) out lowp vec2 frag_normal;
@@ -1773,7 +1773,7 @@ layout(set = LAYER_SET_INDEX, binding = idLineEvaluatedPropsUBO) uniform LineEva
     float width;
     float floorwidth;
     uint expressionMask;
-    float intersection_rounded_corner_distance;
+    float pad1;
 } props;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D image0_sampler;
