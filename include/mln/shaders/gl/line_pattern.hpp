@@ -68,8 +68,8 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     lowp float u_offset;
     mediump float u_width;
     lowp float u_floorwidth;
+    highp uint u_expression_mask;
     lowp float props_pad1;
-    lowp float props_pad2;
 };
 
 out vec2 v_normal;
@@ -214,8 +214,8 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     lowp float u_offset;
     mediump float u_width;
     lowp float u_floorwidth;
+    highp uint u_expression_mask;
     lowp float props_pad1;
-    lowp float props_pad2;
 };
 
 uniform sampler2D u_image;

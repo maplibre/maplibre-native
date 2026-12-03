@@ -34,6 +34,7 @@ layout (std140) uniform GlobalPaintParamsUBO {
 layout (std140) uniform LineDrawableUBO {
     highp mat4 u_matrix;
     mediump float u_ratio;
+    mediump float u_intersection_rounded_corner_distance;
     // Interpolations
     lowp float u_color_t;
     lowp float u_blur_t;
@@ -41,7 +42,6 @@ layout (std140) uniform LineDrawableUBO {
     lowp float u_gapwidth_t;
     lowp float u_offset_t;
     lowp float u_width_t;
-    lowp float drawable_pad1;
 };
 
 layout (std140) uniform LineEvaluatedPropsUBO {
@@ -52,8 +52,8 @@ layout (std140) uniform LineEvaluatedPropsUBO {
     lowp float u_offset;
     mediump float u_width;
     lowp float u_floorwidth;
+    highp uint u_expression_mask;
     lowp float props_pad1;
-    lowp float props_pad2;
 };
 
 out vec2 v_normal;
@@ -173,8 +173,8 @@ mediump float width = u_width;
     lowp float u_offset;
     mediump float u_width;
     lowp float u_floorwidth;
+    highp uint u_expression_mask;
     lowp float props_pad1;
-    lowp float props_pad2;
 };
 
 in vec2 v_width2;
