@@ -11,6 +11,7 @@ constexpr auto fillShaderPrelude = R"(
 
 enum {
     idFillDrawableUBO = idDrawableReservedVertexOnlyUBO,
+    idFillFeatureUBO = idDrawableReservedFragmentOnlyUBO,
     idFillTilePropsUBO = drawableReservedUBOCount,
     idFillEvaluatedPropsUBO,
     fillUBOCount
@@ -25,7 +26,7 @@ struct alignas(16) FillDrawableUBO {
     // Interpolations
     /* 64 */ float color_t;
     /* 68 */ float opacity_t;
-    /* 72 */ float pad1;
+    /* 72 */ uint feature_base;
     /* 76 */ float pad2;
     /* 80 */
 };
@@ -40,7 +41,7 @@ struct alignas(16) FillOutlineDrawableUBO {
     // Interpolations
     /* 64 */ float outline_color_t;
     /* 68 */ float opacity_t;
-    /* 72 */ float pad1;
+    /* 72 */ uint feature_base;
     /* 76 */ float pad2;
     /* 80 */
 };
@@ -60,7 +61,7 @@ struct alignas(16) FillPatternDrawableUBO {
     /* 88 */ float pattern_to_t;
     /* 92 */ float opacity_t;
     /* 96 */ float color_t;
-    /*100 */ float pad1;
+    /*100 */ uint feature_base;
     /*104 */ float pad2;
     /*108 */ float pad3;
     /*112 */
@@ -91,7 +92,7 @@ struct alignas(16) FillOutlinePatternDrawableUBO {
     /* 88 */ float pattern_to_t;
     /* 92 */ float opacity_t;
     /* 96 */ float color_t;
-    /*100 */ float pad1;
+    /*100 */ uint feature_base;
     /*104 */ float pad2;
     /*108 */ float pad3;
     /*112 */
@@ -280,7 +281,7 @@ struct ShaderSource<BuiltIn::FillShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 4> attributes;
+    static const std::array<AttributeInfo, 3> attributes;
     static const std::array<AttributeInfo, 1> instanceAttributes;
     static const std::array<TextureInfo, 0> textures;
 
@@ -289,7 +290,7 @@ struct ShaderSource<BuiltIn::FillShader, gfx::Backend::Type::Metal> {
 
 struct VertexStage {
 #if defined(ROUNDED_CORNER_ENABLED)
-    uint3 triangle_indices [[attribute(4)]];
+    uint3 triangle_indices [[attribute(3)]];
 #endif
 };
 
@@ -304,24 +305,6 @@ struct NeighborVertex {
 #endif
 };
 
-// Same order as in FillPaintProperties
-struct DataVertex {
-#if !defined(HAS_UNIFORM_u_color)
-    float color[4];
-#endif
-#if !defined(HAS_UNIFORM_u_opacity)
-    float opacity[2];
-#endif
-#if !defined(HAS_UNIFORM_u_outline_color)
-    float outline_color[4];
-#endif
-#if !defined(HAS_UNIFORM_u_pattern_to)
-    ushort pattern_to[4];
-#endif
-#if !defined(HAS_UNIFORM_u_pattern_from)
-    ushort pattern_from[4];
-#endif
-};
 
 struct FragmentStage {
     float4 position [[position, invariant]];
@@ -362,7 +345,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const FillEvaluatedPropsUBO& props [[buffer(idFillEvaluatedPropsUBO)]],
                                 device const PolygonVertex* polygon [[buffer(fillUBOCount + 0)]],
                                 device const NeighborVertex* neighbor [[buffer(fillUBOCount + 1)]],
-                                device const DataVertex* data [[buffer(fillUBOCount + 2)]],
+#ifdef MLN_FEATURE_INDEX
+                                device const float* features [[buffer(idFillFeatureUBO)]],
+                                device const uint* featureIndices [[buffer(fillUBOCount + 2)]],
+#endif
                                 uint vertexID [[vertex_id]]) {
 
     device const FillDrawableUBO& drawable = drawableVector[uboIndex].fillDrawableUBO;
@@ -432,10 +418,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
 
 #if !defined(HAS_UNIFORM_u_color)
-        .color    = half4(unpack_mix_color(data[vertex_index].color, drawable.color_t)),
+        .color    = half4(unpack_mix_color(featureFloat4(features, drawable.feature_base, featureIndices[vertex_index], MLN_FEATURE_color), drawable.color_t)),
 #endif
 #if !defined(HAS_UNIFORM_u_opacity)
-        .opacity  = half(unpack_mix_float(data[vertex_index].opacity, drawable.opacity_t)),
+        .opacity  = half(unpack_mix_float(featureFloat2(features, drawable.feature_base, featureIndices[vertex_index], MLN_FEATURE_opacity), drawable.opacity_t)),
 #endif
     };
 }
@@ -492,7 +478,7 @@ struct ShaderSource<BuiltIn::FillOutlineShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 3> attributes;
+    static const std::array<AttributeInfo, 2> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 0> textures;
 
@@ -501,8 +487,9 @@ struct ShaderSource<BuiltIn::FillOutlineShader, gfx::Backend::Type::Metal> {
 
 struct VertexStage {
     short2 position [[attribute(0)]];
-    float4 outline_color [[attribute(1)]];
-    float2 opacity [[attribute(2)]];
+#ifdef MLN_FEATURE_INDEX
+    uint feature_index [[attribute(1)]];
+#endif
 };
 
 struct FragmentStage {
@@ -519,6 +506,9 @@ struct FragmentStage {
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
+#ifdef MLN_FEATURE_INDEX
+                                device const float* features [[buffer(idFillFeatureUBO)]],
+#endif
                                 device const FillDrawableUnionUBO* drawableVector [[buffer(idFillDrawableUBO)]]) {
 
     device const FillOutlineDrawableUBO& drawable = drawableVector[uboIndex].fillOutlineDrawableUBO;
@@ -528,10 +518,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .position       = position,
         .pos            = (position.xy / position.w + 1.0) / 2.0 * paintParams.world_size,
 #if !defined(HAS_UNIFORM_u_outline_color)
-        .outline_color  = half4(unpack_mix_color(vertx.outline_color, drawable.outline_color_t)),
+        .outline_color  = half4(unpack_mix_color(featureFloat4(features, drawable.feature_base, vertx.feature_index, MLN_FEATURE_outline_color), drawable.outline_color_t)),
 #endif
 #if !defined(HAS_UNIFORM_u_opacity)
-        .opacity        = half(unpack_mix_float(vertx.opacity, drawable.opacity_t)),
+        .opacity        = half(unpack_mix_float(featureFloat2(features, drawable.feature_base, vertx.feature_index, MLN_FEATURE_opacity), drawable.opacity_t)),
 #endif
     };
 }
@@ -571,7 +561,7 @@ struct ShaderSource<BuiltIn::FillPatternShader, gfx::Backend::Type::Metal> {
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 6> attributes;
+    static const std::array<AttributeInfo, 3> attributes;
     static const std::array<AttributeInfo, 1> instanceAttributes;
     static const std::array<TextureInfo, 1> textures;
 
@@ -580,7 +570,7 @@ struct ShaderSource<BuiltIn::FillPatternShader, gfx::Backend::Type::Metal> {
 
 struct VertexStage {
 #if defined(ROUNDED_CORNER_ENABLED)
-    uint3 triangle_indices [[attribute(6)]];
+    uint3 triangle_indices [[attribute(3)]];
 #endif
 };
 
@@ -595,24 +585,6 @@ struct NeighborVertex {
 #endif
 };
 
-// Same order as in FillPaintProperties
-struct DataVertex {
-#if !defined(HAS_UNIFORM_u_color)
-    float color[4];
-#endif
-#if !defined(HAS_UNIFORM_u_opacity)
-    float opacity[2];
-#endif
-#if !defined(HAS_UNIFORM_u_outline_color)
-    float outline_color[4];
-#endif
-#if !defined(HAS_UNIFORM_u_pattern_to)
-    ushort pattern_to[4];
-#endif
-#if !defined(HAS_UNIFORM_u_pattern_from)
-    ushort pattern_from[4];
-#endif
-};
 
 struct FragmentStage {
     float4 position [[position, invariant]];
@@ -663,7 +635,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const FillEvaluatedPropsUBO& props [[buffer(idFillEvaluatedPropsUBO)]],
                                 device const PolygonVertex* polygon [[buffer(fillUBOCount + 0)]],
                                 device const NeighborVertex* neighbor [[buffer(fillUBOCount + 1)]],
-                                device const DataVertex* data [[buffer(fillUBOCount + 2)]],
+#ifdef MLN_FEATURE_INDEX
+                                device const float* features [[buffer(idFillFeatureUBO)]],
+                                device const uint* featureIndices [[buffer(fillUBOCount + 2)]],
+#endif
                                 uint vertexID [[vertex_id]]) {
 
     device const FillPatternDrawableUBO& drawable = drawableVector[uboIndex].fillPatternDrawableUBO;
@@ -711,19 +686,13 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #if defined(HAS_UNIFORM_u_pattern_from)
     const auto pattern_from = float4(tileProps.pattern_from);
 #else
-    const auto pattern_from = float4(data[vertex_index].pattern_from[0],
-                                     data[vertex_index].pattern_from[1],
-                                     data[vertex_index].pattern_from[2],
-                                     data[vertex_index].pattern_from[3]);
+    const auto pattern_from = featureFloat4(features, drawable.feature_base, featureIndices[vertex_index], MLN_FEATURE_pattern_from);
 #endif
 
 #if defined(HAS_UNIFORM_u_pattern_to)
     const auto pattern_to   = float4(tileProps.pattern_to);
 #else
-    const auto pattern_to   = float4(data[vertex_index].pattern_to[0],
-                                     data[vertex_index].pattern_to[1],
-                                     data[vertex_index].pattern_to[2],
-                                     data[vertex_index].pattern_to[3]);
+    const auto pattern_to   = featureFloat4(features, drawable.feature_base, featureIndices[vertex_index], MLN_FEATURE_pattern_to);
 #endif
 
     const float2 pattern_tl_a = pattern_from.xy;
@@ -768,10 +737,10 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
 #endif
 
 #if !defined(HAS_UNIFORM_u_color)
-        .color          = half4(unpack_mix_color(data[vertex_index].color, drawable.color_t)),
+        .color          = half4(unpack_mix_color(featureFloat4(features, drawable.feature_base, featureIndices[vertex_index], MLN_FEATURE_color), drawable.color_t)),
 #endif
 #if !defined(HAS_UNIFORM_u_opacity)
-        .opacity        = half(unpack_mix_float(data[vertex_index].opacity, drawable.opacity_t)),
+        .opacity        = half(unpack_mix_float(featureFloat2(features, drawable.feature_base, featureIndices[vertex_index], MLN_FEATURE_opacity), drawable.opacity_t)),
 #endif
 #if !defined(HAS_UNIFORM_u_pattern_from)
         .pattern_from   = half4(pattern_from),
@@ -873,7 +842,7 @@ struct ShaderSource<BuiltIn::FillOutlinePatternShader, gfx::Backend::Type::Metal
     static constexpr auto vertexMainFunction = "vertexMain";
     static constexpr auto fragmentMainFunction = "fragmentMain";
 
-    static const std::array<AttributeInfo, 5> attributes;
+    static const std::array<AttributeInfo, 2> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 1> textures;
 
@@ -882,18 +851,8 @@ struct ShaderSource<BuiltIn::FillOutlinePatternShader, gfx::Backend::Type::Metal
 
 struct VertexStage {
     short2 position [[attribute(0)]];
-
-#if !defined(HAS_UNIFORM_u_color)
-    float4 color [[attribute(1)]];
-#endif
-#if !defined(HAS_UNIFORM_u_opacity)
-    float2 opacity [[attribute(2)]];
-#endif
-#if !defined(HAS_UNIFORM_u_pattern_from)
-    ushort4 pattern_from [[attribute(3)]];
-#endif
-#if !defined(HAS_UNIFORM_u_pattern_to)
-    ushort4 pattern_to [[attribute(4)]];
+#ifdef MLN_FEATURE_INDEX
+    uint feature_index [[attribute(1)]];
 #endif
 };
 
@@ -906,20 +865,23 @@ struct FragmentStage {
 #if !defined(HAS_UNIFORM_u_color)
     half4 color;
 #endif
-#if !defined(HAS_UNIFORM_u_opacity)
-    half opacity;
-#endif
 #if !defined(HAS_UNIFORM_u_pattern_from)
     half4 pattern_from;
 #endif
 #if !defined(HAS_UNIFORM_u_pattern_to)
     half4 pattern_to;
 #endif
+#if !defined(HAS_UNIFORM_u_opacity)
+    half opacity;
+#endif
 };
 
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
                                 device const GlobalPaintParamsUBO& paintParams [[buffer(idGlobalPaintParamsUBO)]],
                                 device const uint32_t& uboIndex [[buffer(idGlobalUBOIndex)]],
+#ifdef MLN_FEATURE_INDEX
+                                device const float* features [[buffer(idFillFeatureUBO)]],
+#endif
                                 device const FillDrawableUnionUBO* drawableVector [[buffer(idFillDrawableUBO)]],
                                 device const FillTilePropsUnionUBO* tilePropsVector [[buffer(idFillTilePropsUBO)]],
                                 device const FillEvaluatedPropsUBO& props [[buffer(idFillEvaluatedPropsUBO)]]) {
@@ -927,20 +889,20 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     device const FillOutlinePatternDrawableUBO& drawable = drawableVector[uboIndex].fillOutlinePatternDrawableUBO;
     device const FillOutlinePatternTilePropsUBO& tileProps = tilePropsVector[uboIndex].fillOutlinePatternTilePropsUBO;
 
-#if !defined(HAS_UNIFORM_u_opacity)
-    const auto opacity      = unpack_mix_float(vertx.opacity, drawable.opacity_t);
-#endif
-
 #if defined(HAS_UNIFORM_u_pattern_from)
     const auto pattern_from = tileProps.pattern_from;
 #else
-    const auto pattern_from = float4(vertx.pattern_from);
+    const auto pattern_from = featureFloat4(features, drawable.feature_base, vertx.feature_index, MLN_FEATURE_pattern_from);
 #endif
 
 #if defined(HAS_UNIFORM_u_pattern_to)
     const auto pattern_to   = tileProps.pattern_to;
 #else
-    const auto pattern_to   = float4(vertx.pattern_to);
+    const auto pattern_to   = featureFloat4(features, drawable.feature_base, vertx.feature_index, MLN_FEATURE_pattern_to);
+#endif
+
+#if !defined(HAS_UNIFORM_u_opacity)
+    const auto opacity      = unpack_mix_float(featureFloat2(features, drawable.feature_base, vertx.feature_index, MLN_FEATURE_opacity), drawable.opacity_t);
 #endif
 
     const float2 pattern_tl_a = pattern_from.xy;
@@ -966,16 +928,16 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         .v_pos          = (position.xy / position.w * float2(1.0, -1.0) + 1.0) / 2.0 * paintParams.world_size,
 
 #if !defined(HAS_UNIFORM_u_color)
-        .color          = half4(unpack_mix_color(vertx.color, drawable.color_t)),
-#endif
-#if !defined(HAS_UNIFORM_u_opacity)
-        .opacity        = half(opacity),
+        .color          = half4(unpack_mix_color(featureFloat4(features, drawable.feature_base, vertx.feature_index, MLN_FEATURE_color), drawable.color_t)),
 #endif
 #if !defined(HAS_UNIFORM_u_pattern_from)
         .pattern_from   = half4(pattern_from),
 #endif
 #if !defined(HAS_UNIFORM_u_pattern_to)
         .pattern_to     = half4(pattern_to),
+#endif
+#if !defined(HAS_UNIFORM_u_opacity)
+        .opacity        = half(opacity),
 #endif
     };
 }
@@ -992,18 +954,6 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
 
     device const FillOutlinePatternTilePropsUBO& tileProps = tilePropsVector[uboIndex].fillOutlinePatternTilePropsUBO;
 
-#if defined(HAS_UNIFORM_u_color)
-    const auto color          = half4(props.color);
-#else
-    const auto color          = in.color;
-#endif
-
-#if defined(HAS_UNIFORM_u_opacity)
-    const auto opacity        = props.opacity;
-#else
-    const auto opacity        = in.opacity;
-#endif
-
 #if defined(HAS_UNIFORM_u_pattern_from)
     const auto pattern_from   = float4(tileProps.pattern_from);
 #else
@@ -1014,6 +964,18 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
     const auto pattern_to     = float4(tileProps.pattern_to);
 #else
     const auto pattern_to     = float4(in.pattern_to);
+#endif
+
+#if defined(HAS_UNIFORM_u_opacity)
+    const auto opacity        = props.opacity;
+#else
+    const auto opacity        = in.opacity;
+#endif
+
+#if defined(HAS_UNIFORM_u_color)
+    const auto color          = half4(props.color);
+#else
+    const auto color          = in.color;
 #endif
 
     const float2 pattern_tl_a = pattern_from.xy;
