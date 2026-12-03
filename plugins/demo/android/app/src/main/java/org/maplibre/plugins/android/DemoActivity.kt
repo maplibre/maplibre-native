@@ -88,15 +88,32 @@ class DemoActivity : Activity(), DemoScreen {
             },
             FrameLayout.LayoutParams(dp(56), dp(48), Gravity.START or Gravity.CENTER_VERTICAL),
         )
-        bar.addView(
-            TextView(this).apply {
-                text = title
-                setTextColor(Color.BLACK)
-                setTypeface(typeface, Typeface.BOLD)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-            },
-            FrameLayout.LayoutParams(-2, -2, Gravity.CENTER),
-        )
+        // The title, and under it the rendering engine MapLibre was initialized with.
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(
+                TextView(context).apply {
+                    text = title
+                    setTextColor(Color.BLACK)
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+                },
+            )
+            addView(
+                TextView(context).apply {
+                    text = when (RenderingEngine.getCurrentType()) {
+                        RenderingEngine.Type.OPENGL -> "OpenGL"
+                        RenderingEngine.Type.VULKAN -> "Vulkan"
+                    }
+                    setTextColor(Color.GRAY)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    // A vertical LinearLayout stretches its children to its width, as wide as the title.
+                    gravity = Gravity.CENTER_HORIZONTAL
+                },
+            )
+        }
+        bar.addView(heading, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         action = TextView(this).apply {
             val attributes = obtainStyledAttributes(intArrayOf(android.R.attr.colorAccent))
             setTextColor(attributes.getColor(0, Color.BLUE))
