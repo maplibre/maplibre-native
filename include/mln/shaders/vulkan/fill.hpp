@@ -159,13 +159,13 @@ layout(push_constant) uniform Constants {
 
 struct FillDrawableUBO {
     mat4 matrix;
+    float rounded_corner_distance;
     // Interpolations
     float color_t;
     float opacity_t;
     float pad1;
-    float pad2;
+    vec4 pad2;
     vec4 pad3;
-    vec4 pad4;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idFillDrawableUBO) readonly buffer FillDrawableUBOVector {
@@ -219,13 +219,9 @@ layout(set = LAYER_SET_INDEX, binding = idFillEvaluatedPropsUBO) uniform FillEva
     vec4 color;
     vec4 outline_color;
     float opacity;
-    float rounded_corner_distance;
     float fade;
     float from_scale;
     float to_scale;
-    float pad1;
-    float pad2;
-    float pad3;
 } props;
 
 #if !defined(HAS_UNIFORM_u_color)
@@ -277,7 +273,7 @@ void main() {
     bool invert_rounding = false;
     for (int i = 0; i < 3; i++) {
         bool enable_rounding = (in_triangle_indices[i] % 4 >> 1) > 0;
-        if (!enable_rounding || props.rounded_corner_distance <= 0.0) {
+        if (!enable_rounding || drawable.rounded_corner_distance <= 0.0) {
             triangle_vertex_pos[i] = vec2(0.0);
             polygon_prev_vertex[i] = vec2(0.0);
             polygon_next_vertex[i] = vec2(0.0);
@@ -295,7 +291,7 @@ void main() {
         triangle_vertex_radius[i] = computeRadius(polygon_prev_vertex[i],
                                                   triangle_vertex_pos[i],
                                                   polygon_next_vertex[i],
-                                                  props.rounded_corner_distance);
+                                                  drawable.rounded_corner_distance);
 
         invert_rounding = invert_rounding || (in_triangle_indices[i] % 2 > 0);
     }
@@ -374,13 +370,9 @@ layout(set = LAYER_SET_INDEX, binding = idFillEvaluatedPropsUBO) uniform FillEva
     vec4 color;
     vec4 outline_color;
     float opacity;
-    float rounded_corner_distance;
     float fade;
     float from_scale;
     float to_scale;
-    float pad1;
-    float pad2;
-    float pad3;
 } props;
 
 void main() {
@@ -529,13 +521,9 @@ layout(set = LAYER_SET_INDEX, binding = idFillEvaluatedPropsUBO) uniform FillEva
     vec4 color;
     vec4 outline_color;
     float opacity;
-    float rounded_corner_distance;
     float fade;
     float from_scale;
     float to_scale;
-    float pad1;
-    float pad2;
-    float pad3;
 } props;
 
 void main() {
@@ -588,6 +576,7 @@ struct FillPatternDrawableUBO {
     vec2 pixel_coord_upper;
     vec2 pixel_coord_lower;
     float tile_ratio;
+    float rounded_corner_distance;
     // Interpolations
     float pattern_from_t;
     float pattern_to_t;
@@ -595,7 +584,6 @@ struct FillPatternDrawableUBO {
     float color_t;
     float pad1;
     float pad2;
-    float pad3;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idFillDrawableUBO) readonly buffer FillPatternDrawableUBOVector {
@@ -650,7 +638,7 @@ struct FillPatternTilePropsUBO {
     vec4 pattern_to;
     vec2 texsize;
     float sdf;
-    float pad2;
+    float pad1;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idFillTilePropsUBO) readonly buffer FillPatternTilePropsUBOVector {
@@ -661,13 +649,9 @@ layout(set = LAYER_SET_INDEX, binding = idFillEvaluatedPropsUBO) uniform FillEva
     vec4 color;
     vec4 outline_color;
     float opacity;
-    float rounded_corner_distance;
     float fade;
     float from_scale;
     float to_scale;
-    float pad1;
-    float pad2;
-    float pad3;
 } props;
 
 layout(location = 0) out vec2 frag_pos_a;
@@ -731,7 +715,7 @@ void main() {
     bool invert_rounding = false;
     for (int i = 0; i < 3; i++) {
         bool enable_rounding = (in_triangle_indices[i] % 4 >> 1) > 0;
-        if (!enable_rounding || props.rounded_corner_distance <= 0.0) {
+        if (!enable_rounding || drawable.rounded_corner_distance <= 0.0) {
             triangle_vertex_pos[i] = vec2(0.0);
             polygon_prev_vertex[i] = vec2(0.0);
             polygon_next_vertex[i] = vec2(0.0);
@@ -749,7 +733,7 @@ void main() {
         triangle_vertex_radius[i] = computeRadius(polygon_prev_vertex[i],
                                                   triangle_vertex_pos[i],
                                                   polygon_next_vertex[i],
-                                                  props.rounded_corner_distance);
+                                                  drawable.rounded_corner_distance);
 
         invert_rounding = invert_rounding || (in_triangle_indices[i] % 2 > 0);
     }
@@ -874,7 +858,7 @@ struct FillPatternTilePropsUBO {
     vec4 pattern_to;
     vec2 texsize;
     float sdf;
-    float pad2;
+    float pad1;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idFillTilePropsUBO) readonly buffer FillPatternTilePropsUBOVector {
@@ -885,13 +869,9 @@ layout(set = LAYER_SET_INDEX, binding = idFillEvaluatedPropsUBO) uniform FillEva
     vec4 color;
     vec4 outline_color;
     float opacity;
-    float rounded_corner_distance;
     float fade;
     float from_scale;
     float to_scale;
-    float pad1;
-    float pad2;
-    float pad3;
 } props;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D image0_sampler;
@@ -1060,13 +1040,9 @@ layout(set = LAYER_SET_INDEX, binding = idFillEvaluatedPropsUBO) uniform FillEva
     vec4 color;
     vec4 outline_color;
     float opacity;
-    float rounded_corner_distance;
     float fade;
     float from_scale;
     float to_scale;
-    float pad1;
-    float pad2;
-    float pad3;
 } props;
 
 layout(location = 0) out vec2 frag_pos_a;
@@ -1180,13 +1156,9 @@ layout(set = LAYER_SET_INDEX, binding = idFillEvaluatedPropsUBO) uniform FillEva
     vec4 color;
     vec4 outline_color;
     float opacity;
-    float rounded_corner_distance;
     float fade;
     float from_scale;
     float to_scale;
-    float pad1;
-    float pad2;
-    float pad3;
 } props;
 
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D image0_sampler;
@@ -1342,13 +1314,9 @@ layout(set = LAYER_SET_INDEX, binding = idFillEvaluatedPropsUBO) uniform FillEva
     vec4 color;
     vec4 outline_color;
     float opacity;
-    float rounded_corner_distance;
     float fade;
     float from_scale;
     float to_scale;
-    float pad1;
-    float pad2;
-    float pad3;
 } props;
 
 void main() {
