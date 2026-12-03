@@ -27,6 +27,7 @@
 
 #include <rapidjson/document.h>
 
+#include "gltf_shader_glsl.hpp"
 #include "gltf_shader_metal.hpp"
 
 #ifndef MLN_GLTF_PLUGIN_VERSION
@@ -849,8 +850,8 @@ void destroyLayout(void* instance) {
     delete static_cast<Layout*>(instance);
 }
 
-// Must stay layout-compatible with GltfUBO in gltf_shader_metal.hpp. Everything from `heading` onwards is
-// written by the host through the property bindings below, never by this plugin.
+// Must stay layout-compatible with GltfUBO in gltf_shader_metal.hpp and gltf_shader_glsl.hpp. Everything from
+// `heading` onwards is written by the host through the property bindings below, never by this plugin.
 struct alignas(16) DrawableUBO {
     float matrix[16];
     float camera[4];
@@ -1023,6 +1024,12 @@ const mln_plugin_shader_property_binding_v1 propertyBindings[] = {
 
 const mln_plugin_shader_source_v1 shaderSources[] = {
     {sizeof(mln_plugin_shader_source_v1),
+     MLN_PLUGIN_BACKEND_OPENGL,
+     str(gltfOpenGLVertex),
+     str(gltfOpenGLFragment),
+     {},
+     {}},
+    {sizeof(mln_plugin_shader_source_v1),
      MLN_PLUGIN_BACKEND_METAL,
      str(gltfMetalSource),
      {},
@@ -1106,7 +1113,7 @@ const mln_plugin_layer_type_v1 layerType = [] {
     mln_plugin_layer_type_v1 v{};
     v.struct_size = sizeof(v);
     v.layer_type = str("gltf");
-    v.backend_mask = MLN_PLUGIN_BACKEND_METAL;
+    v.backend_mask = MLN_PLUGIN_BACKEND_OPENGL | MLN_PLUGIN_BACKEND_METAL;
     v.properties = properties;
     v.property_count = std::size(properties);
     v.geometry_type_mask = MLN_PLUGIN_GEOMETRY_POINT;
