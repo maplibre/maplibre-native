@@ -312,9 +312,24 @@ public:
         // Phase two: Consolidate fragmentation
         MBGL_CHECK_ERROR(glBindBuffer(type, buffers[recycleIndex].id));
 
-        for (auto it = inFlightBuffers.begin(); it != inFlightBuffers.end();) {
+        // Visit only the buffers that are in inFlightBuffers when this call to defragment() begins.
+        // A buffer that this call fills with relocated refs is appended to inFlightBuffers, and this
+        // call has no reason to visit it since the buffer is full.
+        auto remaining = inFlightBuffers.size();
+        for (auto it = inFlightBuffers.begin(); it != inFlightBuffers.end() && remaining > 0;) {
+            --remaining;
             auto& fragBuffer = buffers[*it];
-            if (fragBuffer.occupancyBytes > FragmentedOccupancyLevel) {
+            // Skip the buffer if the space that its owned refs take up, each ref's size rounded up to
+            // sharedBufferAlignment, exceeds FragmentedOccupancyLevel. Counted without rounding up, a
+            // buffer full of small refs is under FragmentedOccupancyLevel, and every call to defragment()
+            // would relocate the refs in it again.
+            size_t alignedOccupancy = 0;
+            for (const auto& ref : fragBuffer.refs) {
+                if (ref.getOwner()) {
+                    alignedOccupancy += Buffer::align(ref.getSize(), sharedBufferAlignment);
+                }
+            }
+            if (alignedOccupancy > FragmentedOccupancyLevel) {
                 ++it;
                 continue;
             }
