@@ -105,7 +105,7 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
         if (const auto& tex = drawable.getTexture(idFillImageTexture)) {
             textureSize = tex->getSize();
         }
-        
+
         float roundedCornerDistance = 0;
         if (roundedCornerDistanceInMeters > 0) {
             const double latitude = LatLngBounds(tileID.canonical).center().latitude();
