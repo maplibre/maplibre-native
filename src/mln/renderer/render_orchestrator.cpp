@@ -207,9 +207,11 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
 
     const bool globalStateChanged = globalState != updateParameters->globalState;
     std::shared_ptr<const std::set<std::string>> changedGlobalStateKeys;
+    std::optional<GlobalStateChange> globalStateChange;
     if (globalStateChanged && globalState && updateParameters->globalState) {
         changedGlobalStateKeys = std::make_shared<const std::set<std::string>>(
             diffGlobalStateKeys(*globalState, *updateParameters->globalState));
+        globalStateChange = GlobalStateChange{.priorState = globalState, .changedKeys = changedGlobalStateKeys};
     }
     globalState = updateParameters->globalState;
 
@@ -244,6 +246,11 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
 
     // Update light.
     const bool lightChanged = renderLight.impl != updateParameters->light;
+
+    // A global-state change transitions from what the old impl showed, before a changed impl transitions on top.
+    if (globalStateChange) {
+        renderLight.transitionGlobalState(transitionParameters, *globalStateChange);
+    }
 
     if (lightChanged) {
         renderLight.impl = updateParameters->light;
@@ -313,6 +320,12 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         if (const auto& renderLayer = renderLayers.at(entry.first)) {
             const auto& newLayer = entry.second.after;
 
+            // A layer hidden before or after the change has nothing on screen to transition from or to.
+            if (globalStateChange && entry.second.before->visibility == style::VisibilityType::Visible &&
+                newLayer->visibility == style::VisibilityType::Visible) {
+                renderLayer->transitionGlobalState(transitionParameters, *globalStateChange);
+            }
+
             renderLayer->layerChanged(transitionParameters, newLayer, changes);
             renderLayer->transition(transitionParameters, newLayer);
         }
@@ -355,6 +368,13 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         // references the global state.
         const bool globalStateChangedAndMatters = globalStateChanged && !layerAddedOrChanged &&
                                                   (layer.getStyleDependencies() & Dependency::GlobalState);
+
+        // Changed layers started their global-state transitions above. A running transition can
+        // read the changed state too, from a value the layer no longer has.
+        if (globalStateChange && !layerAddedOrChanged && layer.baseImpl->visibility == style::VisibilityType::Visible &&
+            (globalStateChangedAndMatters || layer.hasTransition())) {
+            layer.transitionGlobalState(transitionParameters, *globalStateChange);
+        }
 
         if (layerAddedOrChanged || zoomChangedAndMatters || globalStateChangedAndMatters ||
             evaluationParameters.hasCrossfade || layer.hasTransition()) {

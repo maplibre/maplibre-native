@@ -19,6 +19,13 @@ public:
         : parameters(parameters_),
           defaultValue(std::move(defaultValue_)) {}
 
+    const PropertyEvaluationParameters& getParameters() const noexcept { return parameters; }
+
+    /// The same evaluator over other parameters, such as those of an earlier global state.
+    DataDrivenPropertyEvaluator rebind(const PropertyEvaluationParameters& other) const {
+        return DataDrivenPropertyEvaluator(other, defaultValue);
+    }
+
     ResultType operator()(const style::Undefined&) const { return ResultType(defaultValue); }
 
     ResultType operator()(const T& constant) const { return ResultType(constant); }
@@ -66,6 +73,13 @@ public:
     DataDrivenPropertyEvaluator(const PropertyEvaluationParameters& parameters_, T defaultValue_)
         : parameters(parameters_),
           defaultValue(std::move(defaultValue_)) {}
+
+    const PropertyEvaluationParameters& getParameters() const noexcept { return parameters; }
+
+    /// The same evaluator over other parameters, such as those of an earlier global state.
+    DataDrivenPropertyEvaluator rebind(const PropertyEvaluationParameters& other) const {
+        return DataDrivenPropertyEvaluator(other, defaultValue);
+    }
 
     ResultType operator()(const T& constant) const { return ResultType(calculate(constant, constant, constant)); }
 
