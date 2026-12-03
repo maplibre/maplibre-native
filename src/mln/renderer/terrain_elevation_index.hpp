@@ -26,13 +26,13 @@ class TransformState;
 /// DEMData lives in a bucket that is destroyed when its tile is evicted.
 class TerrainElevationIndex {
 public:
-    /// One DEM tile's heights in metres (DEMData::getElevation), `dim + 2` square including the
-    /// border texel on every side, which bilinear sampling between pixel centres reads within half
-    /// a pixel of the tile's edge. `get` takes DEM pixel coordinates, -1 to `dim`.
     /// No ground lies deeper than the ocean floor (the Challenger Deep is about 10,935 m); a
     /// height below this is a bad or no-data value, and does not stretch the pick's march.
     static constexpr float lowestGroundMeters = -11000.0f;
 
+    /// One DEM tile's heights in metres (DEMData::getElevation), `dim + 2` square including the
+    /// border texel on every side, which bilinear sampling between pixel centres reads within half
+    /// a pixel of the tile's edge. `get` takes DEM pixel coordinates, -1 to `dim`.
     struct Grid {
         explicit Grid(const DEMData&);
 

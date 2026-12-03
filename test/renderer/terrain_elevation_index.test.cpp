@@ -410,12 +410,13 @@ TEST(TerrainElevationIndex, PickFindsADepressionBehindARidge) {
         return latLng.latitude() >= ridgeNear && latLng.latitude() <= ridgeFar ? ridge : shore;
     };
 
-    const auto picked = pickTerrainSurface(state, pixel, elevationAt, ridge, shore);
+    // A higher peak elsewhere in the loaded tiles, so the march starts above the ray over the ridge
+    const auto picked = pickTerrainSurface(state, pixel, elevationAt, 800.0, shore);
     ASSERT_TRUE(picked);
     EXPECT_NEAR(picked->latitude(), latitudeAt(state, pixel, shore), 1e-4);
 
     // The march above sea level alone never meets the ground
-    EXPECT_FALSE(pickTerrainSurface(state, pixel, elevationAt, ridge, 0.0));
+    EXPECT_FALSE(pickTerrainSurface(state, pixel, elevationAt, 800.0, 0.0));
 }
 
 // A camera below sea level, above a depression deeper still (low over the Dead Sea): the march
@@ -432,11 +433,13 @@ TEST(TerrainElevationIndex, PickFromACameraBelowSeaLevel) {
     ASSERT_LT(camera->altitude, 0.0);
     ASSERT_GT(camera->altitude, -430.0);
     const ScreenCoordinate pixel{128.0, 160.0};
-    const auto elevationAt = [&](const LatLng&) -> std::optional<double> {
-        return -430.0;
+    // Ground just behind the camera stands above it, which a march started over the camera samples.
+    // The index's highest point is never under sea level, so the march starts under the camera.
+    const auto elevationAt = [&](const LatLng& latLng) -> std::optional<double> {
+        return latLng.latitude() < camera->location.latitude() ? -300.0 : -430.0;
     };
 
-    const auto picked = pickTerrainSurface(state, pixel, elevationAt, -430.0, -430.0);
+    const auto picked = pickTerrainSurface(state, pixel, elevationAt, 0.0, -430.0);
     ASSERT_TRUE(picked);
     EXPECT_NEAR(picked->latitude(), latitudeAt(state, pixel, -430.0), 1e-5);
 }
