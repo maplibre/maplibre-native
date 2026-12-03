@@ -10,12 +10,12 @@ namespace shaders {
 
 struct alignas(16) FillDrawableUBO {
     /*  0 */ std::array<float, 4 * 4> matrix;
+    /* 64 */ float rounded_corner_distance;
 
     // Interpolations
-    /* 64 */ float color_t;
-    /* 68 */ float opacity_t;
-    /* 72 */ float pad1;
-    /* 76 */ float pad2;
+    /* 68 */ float color_t;
+    /* 72 */ float opacity_t;
+    /* 76 */ float pad1;
     /* 80 */
 };
 static_assert(sizeof(FillDrawableUBO) == 5 * 16);
@@ -43,15 +43,15 @@ struct alignas(16) FillPatternDrawableUBO {
     /* 64 */ std::array<float, 2> pixel_coord_upper;
     /* 72 */ std::array<float, 2> pixel_coord_lower;
     /* 80 */ float tile_ratio;
+    /* 84 */ float rounded_corner_distance;
 
     // Interpolations
-    /* 84 */ float pattern_from_t;
-    /* 88 */ float pattern_to_t;
-    /* 92 */ float opacity_t;
-    /* 96 */ float color_t;
-    /*100 */ float pad1;
-    /*104 */ float pad2;
-    /*108 */ float pad3;
+    /* 88 */ float pattern_from_t;
+    /* 92 */ float pattern_to_t;
+    /* 96 */ float opacity_t;
+    /*100 */ float color_t;
+    /*104 */ float pad1;
+    /*108 */ float pad2;
     /*112 */
 };
 static_assert(sizeof(FillPatternDrawableUBO) == 7 * 16);
@@ -61,7 +61,7 @@ struct alignas(16) FillPatternTilePropsUBO {
     /* 16 */ std::array<float, 4> pattern_to;
     /* 32 */ std::array<float, 2> texsize;
     /* 40 */ float sdf;
-    /* 44 */ float pad2;
+    /* 44 */ float pad1;
     /* 48 */
 };
 static_assert(sizeof(FillPatternTilePropsUBO) == 3 * 16);
@@ -92,7 +92,7 @@ struct alignas(16) FillOutlinePatternTilePropsUBO {
     /* 16 */ std::array<float, 4> pattern_to;
     /* 32 */ std::array<float, 2> texsize;
     /* 40 */ float sdf;
-    /* 44 */ float pad2;
+    /* 44 */ float pad1;
     /* 48 */
 };
 static_assert(sizeof(FillOutlinePatternTilePropsUBO) == 3 * 16);
@@ -115,16 +115,12 @@ struct alignas(16) FillEvaluatedPropsUBO {
     /*  0 */ Color color;
     /* 16 */ Color outline_color;
     /* 32 */ float opacity;
-    /* 36 */ float rounded_corner_distance;
-    /* 40 */ float fade;
-    /* 44 */ float from_scale;
-    /* 48 */ float to_scale;
-    /* 52 */ float pad1;
-    /* 56 */ float pad2;
-    /* 60 */ float pad3;
-    /* 64 */
+    /* 36 */ float fade;
+    /* 40 */ float from_scale;
+    /* 44 */ float to_scale;
+    /* 48 */
 };
-static_assert(sizeof(FillEvaluatedPropsUBO) == 4 * 16);
+static_assert(sizeof(FillEvaluatedPropsUBO) == 3 * 16);
 
 #if MLN_UBO_CONSOLIDATION
 
