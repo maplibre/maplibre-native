@@ -1,5 +1,11 @@
 # Changelog MapLibre Native for Android
 
+## 13.5.5
+
+### 🐞 Bug fixes
+
+- core: Fix stale buffer resource data for vulkan ([#5190](https://github.com/maplibre/maplibre-native/pull/5190)).
+
 ## 13.5.4
 
 ### 🐞 Bug fixes
