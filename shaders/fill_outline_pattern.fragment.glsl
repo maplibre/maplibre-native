@@ -3,20 +3,16 @@ layout (std140) uniform FillOutlinePatternTilePropsUBO {
     highp vec4 u_pattern_to;
     highp vec2 u_texsize;
     lowp float u_sdf;
-    lowp float tileprops_pad2;
+    lowp float tileprops_pad1;
 };
 
 layout (std140) uniform FillEvaluatedPropsUBO {
     highp vec4 u_color;
     highp vec4 u_outline_color;
     highp float u_opacity;
-    highp float u_rounded_corner_distance;
     highp float u_fade;
     highp float u_from_scale;
     highp float u_to_scale;
-    lowp float props_pad1;
-    lowp float props_pad2;
-    lowp float props_pad3;
 };
 
 uniform sampler2D u_image;
