@@ -4,6 +4,7 @@
 
 ### 🐞 Bug fixes
 
+- Labels fade out when the map zooms out, as they fade in, instead of vanishing at once: a tile replaced by tiles of another zoom level is kept until its labels have faded out, as in MapLibre GL JS ([#5126](https://github.com/maplibre/maplibre-native/pull/5126)).
 - Redraw `TextureView` maps when their window becomes visible, fixing an idle map in a dialog staying blank after returning from the background.
 
 ## 13.8.0
