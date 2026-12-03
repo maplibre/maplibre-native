@@ -27,8 +27,10 @@ android {
     }
 
     sourceSets.getByName("main") {
-        // The style of the n-gon demo, as an asset.
-        assets.srcDir("../../../plugins/ngon-layer/examples")
+        // The styles of the demos, which the iOS app bundles too, and the models of the glTF demo, which its style
+        // names as asset://<file>.
+        assets.srcDir("../../assets/styles")
+        assets.srcDir("../../assets/models")
     }
 
     buildFeatures {
