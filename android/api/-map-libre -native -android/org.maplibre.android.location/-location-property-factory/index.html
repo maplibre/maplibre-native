@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html class="no-js" lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>LocationPropertyFactory</title>
+    <link href="../../../images/logo-icon.svg" rel="icon" type="image/svg">
+        <script>var pathToRoot = "../../../";</script>
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+      if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      } else {
+        const savedDarkMode = JSON.parse(storage)
+        if (savedDarkMode === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      }
+    </script>
+<script type="text/javascript" src="../../../scripts/sourceset_dependencies.js" async="async"></script>
+<link href="../../../styles/style.css" rel="Stylesheet">
+<link href="../../../styles/main.css" rel="Stylesheet">
+<link href="../../../styles/prism.css" rel="Stylesheet">
+<link href="../../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../../ui-kit/ui-kit.min.css" rel="Stylesheet">
+<script type="text/javascript" src="../../../scripts/safe-local-storage_blocking.js"></script>
+<script type="text/javascript" src="../../../scripts/navigation-loader.js" async="async"></script>
+<script type="text/javascript" src="../../../scripts/platform-content-handler.js" async="async"></script>
+<script type="text/javascript" src="../../../scripts/main.js" defer="defer"></script>
+<script type="text/javascript" src="../../../scripts/prism.js" async="async"></script>
+<script type="text/javascript" src="../../../ui-kit/ui-kit.min.js" defer="defer"></script>
+</head>
+<body>
+<div class="root">
+    <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
+            <a class="library-name--link" href="../../../index.html" tabindex="1">
+                    MapLibre Native Android
+            </a>
+        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle"
+                type="button">Toggle table of contents
+        </button>
+        <div class="navigation-controls--break ui-kit_mobile-only"></div>
+        <div class="library-version" id="library-version">
+13.8.0        </div>
+        <div class="navigation-controls">
+        <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
+                <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true"
+                        data-filter=":MapLibreAndroid/openglRelease">openglRelease</button>
+            <div class="dropdown filter-section--dropdown" data-role="dropdown" id="filter-section-dropdown">
+                <button class="button button_dropdown filter-section--dropdown-toggle" role="combobox"
+                        data-role="dropdown-toggle"
+                        aria-controls="platform-tags-listbox"
+                        aria-haspopup="listbox"
+                        aria-expanded="false"
+                        aria-label="Toggle source sets"
+                ></button>
+                <ul role="listbox" id="platform-tags-listbox" class="dropdown--list" data-role="dropdown-listbox" aria-label="Target filter">
+                    <div class="dropdown--header"><span>Target filter</span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close target filter">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                        <li role="option" class="dropdown--option platform-selector-option jvm-like" tabindex="0">
+                            <label class="checkbox">
+                                <input type="checkbox" class="checkbox--input" id=":MapLibreAndroid/openglRelease"
+                                       data-filter=":MapLibreAndroid/openglRelease"/>
+                                <span class="checkbox--icon"></span>
+                                openglRelease
+                            </label>
+                        </li>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </ul>
+            <button class="navigation-controls--btn navigation-controls--btn_theme" id="theme-toggle-button"
+                    type="button">Switch theme
+            </button>
+            <div class="navigation-controls--btn navigation-controls--btn_search" id="searchBar" role="button">Search in
+                API
+            </div>
+        </div>
+    </header>
+    <div id="container">
+        <nav id="leftColumn" class="sidebar" data-item-type="SECTION" data-item-config='{"defaultSize": 280, "minSize": 200, "maxSize": 400}'>
+            <a class="toc--skip-link" href="#main">Skip to content</a>
+            <div class="dropdown theme-dark_mobile" data-role="dropdown" id="toc-dropdown">
+                <ul role="listbox" id="toc-listbox" class="dropdown--list dropdown--list_toc-list"
+                    data-role="dropdown-listbox" aria-label="Table of contents">
+                    <div class="dropdown--header">
+                            <span>
+                                    MapLibre Native Android
+                            </span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close table of contents">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar--inner" id="sideMenu"></div>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </nav>
+        <div id="resizer" class="resizer" data-item-type="BAR"></div>
+        <div id="main" data-item-type="SECTION" role="main">
+<div class="main-content" data-page-type="classlike" id="content" pageIds="MapLibre Native Android::org.maplibre.android.location/LocationPropertyFactory///PointingToDeclaration//-2079570027">
+  <div class="breadcrumbs"><a href="../../../index.html">MapLibre Native Android</a><span class="delimiter">/</span><a href="../index.html">org.maplibre.android.location</a><span class="delimiter">/</span><span class="current">LocationPropertyFactory</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>Location</span><wbr></wbr><span>Property</span><wbr></wbr><span><span>Factory</span></span></h1>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">class </span><a href="index.html">LocationPropertyFactory</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/maplibre/maplibre-native/tree/main/platform/android//MapLibreAndroid/src/main/java/org/maplibre/android/location/LocationPropertyFactory.java#L24">source</a>)</span></span></div><p class="paragraph">Constructs paint/layout properties for Layers </p><p class="paragraph"> The properties built here are for <a href="../-location-indicator-layer/index.html">LocationIndicatorLayer</a>.</p><h4 class="tableheader">See also</h4><div class="table"><div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease"><div class="main-subrow keyValue "><div class=""><span class="inline-flex"><div></div></span></div><div><div class="title"><p class="paragraph"><a href="https://maplibre.org/maplibre-style-spec/#layers">Layer style documentation</a></p></div></div></div></div></div></div></div>
+  </div>
+  <div class="tabbedcontent">
+    <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
+    <div class="tabs-section-body">
+      <div data-togglable="CONSTRUCTOR">
+        <h2 class="tableheader">Constructors</h2>
+        <div class="table"><a data-name="-899205377%2FConstructors%2F-2079570027" anchor-label="LocationPropertyFactory" id="-899205377%2FConstructors%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-togglable="CONSTRUCTOR" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-location-property-factory.html"><span>Location</span><wbr></wbr><span>Property</span><wbr></wbr><span><span>Factory</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-899205377%2FConstructors%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">constructor</span><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div data-togglable="FUNCTION">
+        <h2 class="tableheader">Functions</h2>
+        <div class="table"><a data-name="-480885119%2FFunctions%2F-2079570027" anchor-label="accuracyRadius" id="-480885119%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="accuracy-radius.html"><span>accuracy</span><wbr></wbr><span><span>Radius</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-480885119%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="accuracy-radius.html"><span class="token function">accuracyRadius</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="accuracy-radius.html"><span class="token function">accuracyRadius</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">expression<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">The accuracy, in meters, of the position source used to retrieve the position of the location indicator.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1514374250%2FFunctions%2F-2079570027" anchor-label="accuracyRadiusBorderColor" id="1514374250%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="accuracy-radius-border-color.html"><span>accuracy</span><wbr></wbr><span>Radius</span><wbr></wbr><span>Border</span><wbr></wbr><span><span>Color</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1514374250%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="accuracy-radius-border-color.html"><span class="token function">accuracyRadiusBorderColor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter "><span><span class="token annotation builtin">@</span><a href="https://developer.android.com/reference/kotlin/androidx/annotation/ColorInt.html"><span class="token annotation builtin">ColorInt</span></a> </span>value<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="accuracy-radius-border-color.html"><span class="token function">accuracyRadiusBorderColor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="accuracy-radius-border-color.html"><span class="token function">accuracyRadiusBorderColor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">expression<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">The color for drawing the accuracy radius border.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="2069302134%2FFunctions%2F-2079570027" anchor-label="accuracyRadiusColor" id="2069302134%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="accuracy-radius-color.html"><span>accuracy</span><wbr></wbr><span>Radius</span><wbr></wbr><span><span>Color</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="2069302134%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="accuracy-radius-color.html"><span class="token function">accuracyRadiusColor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter "><span><span class="token annotation builtin">@</span><a href="https://developer.android.com/reference/kotlin/androidx/annotation/ColorInt.html"><span class="token annotation builtin">ColorInt</span></a> </span>value<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="accuracy-radius-color.html"><span class="token function">accuracyRadiusColor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="accuracy-radius-color.html"><span class="token function">accuracyRadiusColor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">expression<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">The color for drawing the accuracy radius, as a circle.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1712552322%2FFunctions%2F-2079570027" anchor-label="bearing" id="1712552322%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="bearing.html"><span><span>bearing</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1712552322%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="bearing.html"><span class="token function">bearing</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/Double.html">Double</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/Double.html">Double</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="bearing.html"><span class="token function">bearing</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">expression<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">The bearing of the location indicator.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-355333278%2FFunctions%2F-2079570027" anchor-label="bearingImage" id="-355333278%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="bearing-image.html"><span>bearing</span><wbr></wbr><span><span>Image</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-355333278%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="bearing-image.html"><span class="token function">bearingImage</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="bearing-image.html"><span class="token function">bearingImage</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">Name of image in sprite to use as the middle of the location indicator.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1359298937%2FFunctions%2F-2079570027" anchor-label="bearingImageSize" id="-1359298937%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="bearing-image-size.html"><span>bearing</span><wbr></wbr><span>Image</span><wbr></wbr><span><span>Size</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1359298937%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="bearing-image-size.html"><span class="token function">bearingImageSize</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="bearing-image-size.html"><span class="token function">bearingImageSize</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">expression<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">The size of the bearing image, as a scale factor applied to the size of the specified image.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-9652731%2FFunctions%2F-2079570027" anchor-label="imageTiltDisplacement" id="-9652731%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="image-tilt-displacement.html"><span>image</span><wbr></wbr><span>Tilt</span><wbr></wbr><span><span>Displacement</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-9652731%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="image-tilt-displacement.html"><span class="token function">imageTiltDisplacement</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="image-tilt-displacement.html"><span class="token function">imageTiltDisplacement</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">expression<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">The displacement off the center of the top image and the shadow image when the pitch of the map is greater than 0.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1584168960%2FFunctions%2F-2079570027" anchor-label="location" id="1584168960%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="location.html"><span><span>location</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1584168960%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="location.html"><span class="token function">location</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-array/index.html">Array</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/Double.html">Double</a><span class="token operator">&gt;</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-array/index.html">Array</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/Double.html">Double</a><span class="token operator">&gt;</span><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="location.html"><span class="token function">location</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">expression<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">An array of [latitude, longitude, altitude] position of the location indicator.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="2087039397%2FFunctions%2F-2079570027" anchor-label="perspectiveCompensation" id="2087039397%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="perspective-compensation.html"><span>perspective</span><wbr></wbr><span><span>Compensation</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="2087039397%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="perspective-compensation.html"><span class="token function">perspectiveCompensation</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="perspective-compensation.html"><span class="token function">perspectiveCompensation</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">expression<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">The amount of the perspective compensation, between 0 and 1.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1640380572%2FFunctions%2F-2079570027" anchor-label="shadowImage" id="1640380572%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="shadow-image.html"><span>shadow</span><wbr></wbr><span><span>Image</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1640380572%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="shadow-image.html"><span class="token function">shadowImage</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="shadow-image.html"><span class="token function">shadowImage</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">Name of image in sprite to use as the background of the location indicator.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1836468197%2FFunctions%2F-2079570027" anchor-label="shadowImageSize" id="1836468197%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="shadow-image-size.html"><span>shadow</span><wbr></wbr><span>Image</span><wbr></wbr><span><span>Size</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1836468197%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="shadow-image-size.html"><span class="token function">shadowImageSize</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="shadow-image-size.html"><span class="token function">shadowImageSize</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">expression<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">The size of the shadow image, as a scale factor applied to the size of the specified image.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1145693698%2FFunctions%2F-2079570027" anchor-label="topImage" id="1145693698%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="top-image.html"><span>top</span><wbr></wbr><span><span>Image</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1145693698%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="top-image.html"><span class="token function">topImage</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="top-image.html"><span class="token function">topImage</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">Name of image in sprite to use as the top of the location indicator.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="984886649%2FFunctions%2F-2079570027" anchor-label="topImageSize" id="984886649%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="top-image-size.html"><span>top</span><wbr></wbr><span>Image</span><wbr></wbr><span><span>Size</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="984886649%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="top-image-size.html"><span class="token function">topImageSize</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/Float.html">Float</a><span class="token operator">&gt;</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="top-image-size.html"><span class="token function">topImageSize</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">expression<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">The size of the top image, as a scale factor applied to the size of the specified image.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="173110658%2FFunctions%2F-2079570027" anchor-label="visibility" id="173110658%2FFunctions%2F-2079570027" data-filterable-set=":MapLibreAndroid/openglRelease"></a>
+          <div class="table-row table-row_content" data-filterable-current=":MapLibreAndroid/openglRelease" data-filterable-set=":MapLibreAndroid/openglRelease">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="visibility.html"><span><span>visibility</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="173110658%2FFunctions%2F-2079570027"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":MapLibreAndroid/openglRelease"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="visibility.html"><span class="token function">visibility</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">value<span class="token operator">: </span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="https://developer.android.com/reference/kotlin/java/lang/String.html">String</a><span class="token operator">&gt;</span></div><div class="brief ">Set the property visibility.</div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">fun </span><a href="visibility.html"><span class="token function">visibility</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter "><span><span class="token annotation builtin">@</span><a href="https://developer.android.com/reference/kotlin/androidx/annotation/NonNull.html"><span class="token annotation builtin">NonNull</span></a> </span>expression<span class="token operator">: </span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../org.maplibre.android.style.layers/-property-value/index.html">PropertyValue</a><span class="token operator">&lt;</span><a href="../../org.maplibre.android.style.expressions/-expression/index.html">Expression</a><span class="token operator">&gt;</span></div><div class="brief ">Set the property visibility as an expression.</div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <div class="footer">
+        <div class="footer--container">
+            <a href="#content" id="go-to-top-link" class="footer--button footer--button_go-to-top"></a>
+            <div class="footer--content">
+                <div>
+                    <span>Generated by </span>
+                    <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
+                        Dokka
+                    </a>
+                    <div>© 2026 Copyright</div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>
