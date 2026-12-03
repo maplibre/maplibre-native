@@ -4,7 +4,7 @@
     "test": {
       "width": 256,
       "height": 256,
-      "description": "With model-occlusion 0 a model is solid: its back faces do not show through its front ones"
+      "description": "With model-occlusion false a model is solid: its back faces do not show through its front ones"
     }
   },
   "center": [
@@ -59,7 +59,7 @@
         ]
       },
       "paint": {
-        "model-occlusion": 0,
+        "model-occlusion": false,
         "model-scale": 40
       }
     }

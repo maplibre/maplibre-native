@@ -14,8 +14,8 @@ On macOS the link may need ICU, which Homebrew keeps out of the default library 
 | `basic` | A model drawn with a heading and a size in meters. |
 | `occlusion-behind-extrusion` | A fill extrusion hides a model behind it, and leaves the models in front of and beside it alone. |
 | `orientation` | Seen from above at heading 0, an asymmetric model's front left corner (glTF +X and +Z) points north-west, so the model is not mirrored. |
-| `occlusion-disabled` | With `model-occlusion: 0` the same model is drawn over the extrusion. |
-| `occlusion-disabled-solid` | With `model-occlusion: 0` a model is solid: its back faces, drawn without a depth test, are culled instead of showing through the front ones. |
+| `occlusion-disabled` | With `model-occlusion: false` the same model is drawn over the extrusion. |
+| `occlusion-disabled-solid` | With `model-occlusion: false` a model is solid: its back faces, drawn without a depth test, are culled instead of showing through the front ones. |
 | `translucent` | With `model-opacity` below 1 a model shows only its nearest surface, blended once, and hides the model behind it. |
 | `unknown-model` | A model URL from each feature's data; a feature without one is not drawn. |
 

@@ -672,6 +672,14 @@ constexpr mln_plugin_value number(float n) {
     return v;
 }
 
+constexpr mln_plugin_value boolean(bool b) {
+    mln_plugin_value v{};
+    v.struct_size = sizeof(v);
+    v.type = MLN_PLUGIN_VALUE_BOOLEAN;
+    v.data.boolean_value = b;
+    return v;
+}
+
 // The URL of a .glb file, evaluated when a tile is laid out, for each feature; it takes camera and feature
 // expressions, but no feature state or transitions. The host loads it; the plugin only sees it parsed, through
 // create_resource.
@@ -688,22 +696,15 @@ constexpr mln_plugin_property_descriptor_v1 resourceProperty(mln_plugin_string n
     return p;
 }
 
-// A paint number for the whole layer, which picks the draw passes in evaluate_layer, so it takes camera expressions
+// A paint boolean for the whole layer, which picks the draw passes in evaluate_layer, so it takes camera expressions
 // only and no transitions.
-constexpr mln_plugin_property_descriptor_v1 layerProperty(mln_plugin_string name,
-                                                          mln_plugin_value value,
-                                                          float minimum,
-                                                          float maximum) {
+constexpr mln_plugin_property_descriptor_v1 layerProperty(mln_plugin_string name, mln_plugin_value value) {
     mln_plugin_property_descriptor_v1 p{};
     p.struct_size = sizeof(p);
     p.name = name;
     p.type = value.type;
     p.default_value = value;
     p.expression_capabilities = MLN_PLUGIN_EXPRESSION_CAMERA;
-    p.has_minimum = true;
-    p.minimum = minimum;
-    p.has_maximum = true;
-    p.maximum = maximum;
     return p;
 }
 
@@ -732,9 +733,9 @@ const mln_plugin_property_descriptor_v1 properties[] = {
     // per feature or a match on ["get", "kind"] for shared ones, so one layer draws several models. A feature
     // whose URL is empty or fails to load is not drawn.
     resourceProperty(str("model-url")),
-    // 1 draws the mesh depth tested against the map, so extrusions can hide it. 0 draws it above everything
+    // true draws the mesh depth tested against the map, so extrusions can hide it. false draws it above everything
     // beneath it in the layer order.
-    layerProperty(str("model-occlusion"), number(1), 0, 1),
+    layerProperty(str("model-occlusion"), boolean(true)),
     // Degrees clockwise from north, applied on top of the mesh's own forward direction.
     property(str("model-heading"), number(0)),
     // Meters per mesh unit.
@@ -819,7 +820,7 @@ enum Pass : uint32_t {
     // translucent model behind another is hidden by it.
     TranslucentDepthPass,
     TranslucentColorPass,
-    // A model with `model-occlusion` 0, drawn over everything beneath it. It cannot be depth tested, as the map's
+    // A model with `model-occlusion` false, drawn over everything beneath it. It cannot be depth tested, as the map's
     // depth is what it ignores, so its back faces are culled instead of hidden by its front ones.
     OverlayPass,
 };
@@ -844,7 +845,7 @@ mln_plugin_status evaluateLayer(const mln_plugin_property_value_v1* values,
         return MLN_PLUGIN_STATUS_INVALID_ARGUMENT;
     }
     const auto* occlusion = cameraValue(values, count, "model-occlusion");
-    const bool occluded = !occlusion || occlusion->type != MLN_PLUGIN_VALUE_FLOAT || occlusion->data.float_value != 0;
+    const bool occluded = !occlusion || occlusion->type != MLN_PLUGIN_VALUE_BOOLEAN || occlusion->data.boolean_value;
     // A data-driven opacity is absent from the camera values, and may be below 1 for some features.
     const auto* opacity = cameraValue(values, count, "model-opacity");
     const bool dataDriven = !opacity || opacity->type != MLN_PLUGIN_VALUE_FLOAT;

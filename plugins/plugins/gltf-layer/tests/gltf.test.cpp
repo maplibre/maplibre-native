@@ -174,6 +174,16 @@ mln_plugin_property_value_v1 cameraNumber(std::string_view name, float value) {
     return property;
 }
 
+mln_plugin_property_value_v1 cameraBoolean(std::string_view name, bool value) {
+    mln_plugin_property_value_v1 property{};
+    property.struct_size = sizeof(property);
+    property.name = {name.data(), name.size()};
+    property.value.struct_size = sizeof(property.value);
+    property.value.type = MLN_PLUGIN_VALUE_BOOLEAN;
+    property.value.data.boolean_value = value;
+    return property;
+}
+
 // The passes evaluate_layer enables for the camera values `values`.
 uint32_t enabledPasses(const mln_plugin_layer_type_v1& layer, const std::vector<mln_plugin_property_value_v1>& values) {
     mln_plugin_layer_evaluation_v1 output{};
@@ -206,7 +216,7 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
                 layer.properties[0].type == MLN_PLUGIN_VALUE_RESOURCE && layer.properties[0].is_layout &&
                 (layer.properties[0].expression_capabilities & MLN_PLUGIN_EXPRESSION_FEATURE));
     ASSERT_TRUE(std::string_view(layer.properties[1].name.data, layer.properties[1].name.size) == "model-occlusion" &&
-                layer.properties[1].type == MLN_PLUGIN_VALUE_FLOAT && !layer.properties[1].is_layout &&
+                layer.properties[1].type == MLN_PLUGIN_VALUE_BOOLEAN && !layer.properties[1].is_layout &&
                 layer.properties[1].expression_capabilities == MLN_PLUGIN_EXPRESSION_CAMERA &&
                 !layer.properties[1].supports_transitions);
 
@@ -217,13 +227,14 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     // An opaque occluded layer: one pass that writes depth. A constant opacity below 1, or a data-driven one, which
     // is absent from the camera values: the depth then color passes. Without occlusion: the overlay pass only.
     // Transparent: nothing.
-    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 1), cameraNumber("model-occlusion", 1)}) == 0b0001);
-    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraNumber("model-occlusion", 1)}) ==
+    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 1), cameraBoolean("model-occlusion", true)}) ==
+                0b0001);
+    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraBoolean("model-occlusion", true)}) ==
                 0b0110);
-    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-occlusion", 1)}) == 0b0110);
-    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraNumber("model-occlusion", 0)}) ==
+    ASSERT_TRUE(enabledPasses(layer, {cameraBoolean("model-occlusion", true)}) == 0b0110);
+    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraBoolean("model-occlusion", false)}) ==
                 0b1000);
-    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0), cameraNumber("model-occlusion", 1)}) == 0);
+    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0), cameraBoolean("model-occlusion", true)}) == 0);
 
     // Every paint property is bound to the shader, and the binding offsets stay inside the uniform block.
     const auto& shader = layer.shaders[0];

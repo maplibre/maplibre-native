@@ -4,7 +4,7 @@
     "test": {
       "width": 256,
       "height": 256,
-      "description": "With model-occlusion 0 the model behind the extrusion is drawn over it"
+      "description": "With model-occlusion false the model behind the extrusion is drawn over it"
     }
   },
   "center": [
@@ -133,7 +133,7 @@
         ]
       },
       "paint": {
-        "model-occlusion": 0,
+        "model-occlusion": false,
         "model-scale": 12
       }
     }

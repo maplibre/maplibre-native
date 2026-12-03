@@ -55,7 +55,7 @@
         "model-url": ["get", "model"]
       },
       "paint": {
-        "model-occlusion": 1,
+        "model-occlusion": true,
         "model-heading": ["get", "heading"],
         "model-scale": ["get", "scale"],
         "model-opacity": ["get", "opacity"]
@@ -70,7 +70,7 @@
         "model-url": ["get", "model"]
       },
       "paint": {
-        "model-occlusion": 0,
+        "model-occlusion": false,
         "model-heading": ["get", "heading"],
         "model-scale": ["get", "scale"],
         "model-opacity": ["get", "opacity"]
