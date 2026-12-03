@@ -155,6 +155,7 @@ if(MLN_WITH_OPENGL)
             ${PROJECT_SOURCE_DIR}/test/gl/bucket.test.cpp
             ${PROJECT_SOURCE_DIR}/test/gl/enum.test.cpp
             ${PROJECT_SOURCE_DIR}/test/gl/context.test.cpp
+            ${PROJECT_SOURCE_DIR}/test/gl/drawable.test.cpp
             ${PROJECT_SOURCE_DIR}/test/gl/gl_functions.test.cpp
             ${PROJECT_SOURCE_DIR}/test/gl/object.test.cpp
             ${PROJECT_SOURCE_DIR}/test/gl/resource_pool.test.cpp
@@ -235,6 +236,8 @@ if(MLN_WITH_PLUGINS)
     target_sources(mbgl-test PRIVATE
         plugin/api.test.cpp
         plugin/layout.test.cpp
+        plugin/layout_properties.test.cpp
+        tile/layout_resource_manager.test.cpp
         plugin/property_binding.test.cpp
         plugin/registry.test.cpp
         plugin/rendering.test.cpp
