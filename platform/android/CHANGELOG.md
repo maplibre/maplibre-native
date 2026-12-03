@@ -2,6 +2,10 @@
 
 ## main
 
+### ✨ Features and improvements
+
+- New paint properties `line-fade-zoom` and `fill-fade-zoom` fade lines and polygons in and out when the zoom crosses a value read from each feature, over the same duration as symbol fades, so a style no longer needs one layer per first zoom ([#5128](https://github.com/maplibre/maplibre-native/pull/5128)).
+
 ### 🐞 Bug fixes
 
 - Redraw `TextureView` maps when their window becomes visible, fixing an idle map in a dialog staying blank after returning from the background.
