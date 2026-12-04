@@ -20,6 +20,7 @@ open class EspressoTest : BaseTest() {
 
     @UiThread
     override fun initMap(maplibreMap: MapLibreMap) {
+        maplibreMap.setCaptureRenderedFeatureInfo(true)
         maplibreMap.setStyle(Style.Builder().fromUri(TestStyles.OPENFREEMAP_LIBERTY))
         super.initMap(maplibreMap)
     }

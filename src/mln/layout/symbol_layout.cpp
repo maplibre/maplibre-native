@@ -13,7 +13,6 @@
 #include <mln/tile/tile.hpp>
 #include <mln/util/constants.hpp>
 #include <mln/util/containers.hpp>
-#include <mln/util/feature.hpp>
 #include <mln/util/i18n.hpp>
 #include <mln/util/platform.hpp>
 #include <mln/util/string.hpp>
@@ -136,7 +135,8 @@ SymbolLayout::SymbolLayout(const BucketParameters& parameters,
       tileSize(static_cast<uint32_t>(util::tileSize_D * overscaling)),
       tilePixelRatio(static_cast<float>(util::EXTENT) / tileSize),
       layout(createLayout(toSymbolLayerProperties(layers.at(0)).layerImpl().layout, zoom, parameters.globalState)),
-      retainFeaturesById(parameters.retainFeaturesById) {
+      retainFeaturesById(parameters.retainFeaturesById),
+      renderedFeatureProperties(parameters.renderedFeatureProperties) {
     const SymbolLayer::Impl& leader = toSymbolLayerProperties(layers.at(0)).layerImpl();
 
     textSize = leader.layout.get<TextSize>();
@@ -1070,6 +1070,9 @@ void SymbolLayout::createBucket(const ImagePositions&,
         const auto& feature = features.at(symbolInstance.getLayoutFeatureIndex());
         const auto retainFeatureId = (retainFeaturesById && feature.feature) ? Bucket::getRetainFeatureID(feature)
                                                                              : std::optional<std::string>{};
+        if (retainFeatureId && !bucket->hasRetainedFeatureProperties(*retainFeatureId)) {
+            bucket->retainFeatureProperties(*retainFeatureId, renderedFeatureProperties.capture(feature));
+        }
 
         // Insert final placement into collision tree and add glyphs/icons to buffers
 
@@ -1128,6 +1131,7 @@ void SymbolLayout::createBucket(const ImagePositions&,
                                                        placedTextIndex,
                                                        symbolInstance.rightJustifiedGlyphQuads(),
                                                        canonical,
+                                                       retainFeatureId,
                                                        lastAddedSection);
                 symbolInstance.setPlacedRightTextIndex(placedTextIndex);
                 symbolInstance.setPlacedCenterTextIndex(placedTextIndex);
@@ -1141,6 +1145,7 @@ void SymbolLayout::createBucket(const ImagePositions&,
                                                            symbolInstance.refPlacedRightTextIndex(),
                                                            symbolInstance.rightJustifiedGlyphQuads(),
                                                            canonical,
+                                                           retainFeatureId,
                                                            lastAddedSection);
                 }
                 if (symbolInstance.getCenterJustifiedGlyphQuadsSize()) {
@@ -1151,6 +1156,7 @@ void SymbolLayout::createBucket(const ImagePositions&,
                                                            symbolInstance.refPlacedCenterTextIndex(),
                                                            symbolInstance.centerJustifiedGlyphQuads(),
                                                            canonical,
+                                                           retainFeatureId,
                                                            lastAddedSection);
                 }
                 if (symbolInstance.getLeftJustifiedGlyphQuadsSize()) {
@@ -1161,6 +1167,7 @@ void SymbolLayout::createBucket(const ImagePositions&,
                                                            symbolInstance.refPlacedLeftTextIndex(),
                                                            symbolInstance.leftJustifiedGlyphQuads(),
                                                            canonical,
+                                                           retainFeatureId,
                                                            lastAddedSection);
                 }
             }
@@ -1173,6 +1180,7 @@ void SymbolLayout::createBucket(const ImagePositions&,
                                                        symbolInstance.refPlacedVerticalTextIndex(),
                                                        symbolInstance.verticalGlyphQuads(),
                                                        canonical,
+                                                       retainFeatureId,
                                                        lastAddedSection);
             }
             symbolInstance.check(SYM_GUARD_LOC);
@@ -1214,13 +1222,12 @@ std::size_t SymbolLayout::addSymbolGlyphQuads(SymbolBucket& bucket,
                                               std::optional<size_t>& placedIndex,
                                               const SymbolQuads& glyphQuads,
                                               const CanonicalTileID& canonical,
+                                              const std::optional<std::string>& featureId,
                                               std::optional<std::size_t> lastAddedSection) {
     const Range<float> sizeData = bucket.textSizeBinder->getVertexSizeData(feature);
     const bool hasFormatSectionOverrides = bucket.hasFormatSectionOverrides();
     const auto& placedIconIndex = writingMode == WritingModeType::Vertical ? symbolInstance.getPlacedVerticalIconIndex()
                                                                            : symbolInstance.getPlacedIconIndex();
-
-    const auto featureId = (retainFeaturesById && feature.feature) ? featureIDtoString(feature.getID()) : std::nullopt;
 
     bucket.text.placedSymbols.emplace_back(symbolInstance.getAnchor().point,
                                            symbolInstance.getAnchor().segment.value_or(0u),
