@@ -1135,6 +1135,39 @@ final class NativeMapView implements NativeMap {
     return nativeGetRenderedFeatureCount(featureId, layerId, sourceId);
   }
 
+  @Override
+  public void setCaptureRenderedFeatureInfo(boolean capture) {
+    if (checkState("setCaptureRenderedFeatureInfo")) {
+      return;
+    }
+    nativeSetCaptureRenderedFeatureInfo(capture);
+  }
+
+  @Override
+  public boolean getCaptureRenderedFeatureInfo() {
+    if (checkState("getCaptureRenderedFeatureInfo")) {
+      return false;
+    }
+    return nativeGetCaptureRenderedFeatureInfo();
+  }
+
+  @Override
+  public void setCaptureRenderedFeatureProperties(@Nullable String[] propertyNames) {
+    if (checkState("setCaptureRenderedFeatureProperties")) {
+      return;
+    }
+    nativeSetCaptureRenderedFeatureProperties(propertyNames);
+  }
+
+  @Override
+  @Nullable
+  public String[] getCaptureRenderedFeatureProperties() {
+    if (checkState("getCaptureRenderedFeatureProperties")) {
+      return null;
+    }
+    return nativeGetCaptureRenderedFeatureProperties();
+  }
+
   // Feature State
 
   @Override
@@ -1784,6 +1817,19 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native int nativeGetRenderedFeatureCount(String feature, String layer, String source);
+
+  @Keep
+  private native void nativeSetCaptureRenderedFeatureInfo(boolean capture);
+
+  @Keep
+  private native boolean nativeGetCaptureRenderedFeatureInfo();
+
+  @Keep
+  private native void nativeSetCaptureRenderedFeatureProperties(@Nullable String[] propertyNames);
+
+  @Nullable
+  @Keep
+  private native String[] nativeGetCaptureRenderedFeatureProperties();
 
   @Keep
   private native void nativeSetFeatureState(String sourceId,

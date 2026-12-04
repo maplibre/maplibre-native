@@ -201,6 +201,15 @@ interface NativeMap {
                               @Nullable String layerId,
                               @Nullable String sourceId);
 
+  void setCaptureRenderedFeatureInfo(boolean capture);
+
+  boolean getCaptureRenderedFeatureInfo();
+
+  void setCaptureRenderedFeatureProperties(@Nullable String[] propertyNames);
+
+  @Nullable
+  String[] getCaptureRenderedFeatureProperties();
+
   // Feature State
   @Nullable
   JsonObject getFeatureState(@NonNull String sourceId,

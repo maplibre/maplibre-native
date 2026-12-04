@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace mln {
 
@@ -44,6 +45,9 @@ public:
     bool capturesAll() const { return mode == Mode::All; }
     bool capturesNone() const { return mode == Mode::None; }
     bool captures(std::string_view name) const;
+
+    /// Names retained when a subset is selected. Empty when every property or no properties are retained.
+    std::vector<std::string> selectedNames() const;
 
     /// Properties to retain for one feature. Empty when capture is disabled or nothing matched.
     std::shared_ptr<const PropertyMap> capture(const GeometryTileFeature&) const;

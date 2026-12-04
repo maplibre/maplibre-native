@@ -3,6 +3,7 @@
 #include <mln/tile/geometry_tile_data.hpp>
 
 #include <utility>
+#include <vector>
 
 namespace mln {
 
@@ -12,6 +13,13 @@ RenderedFeatureProperties RenderedFeatureProperties::all() {
 
 RenderedFeatureProperties RenderedFeatureProperties::none() {
     return {Mode::None, nullptr};
+}
+
+std::vector<std::string> RenderedFeatureProperties::selectedNames() const {
+    if (!names) {
+        return {};
+    }
+    return {names->begin(), names->end()};
 }
 
 bool RenderedFeatureProperties::captures(std::string_view name) const {

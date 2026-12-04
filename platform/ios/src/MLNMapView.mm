@@ -514,7 +514,6 @@ public:
 
   BOOL _createdFromIB;
   BOOL _fastPFOREnabled;
-  BOOL _featureInfoEnabled;
 }
 
 // MARK: - Setup & Teardown -
@@ -522,7 +521,6 @@ public:
 - (void)initDefaults {
   _createdFromIB = NO;
   _fastPFOREnabled = NO;
-  _featureInfoEnabled = NO;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -608,7 +606,6 @@ public:
   [super awakeFromNib];
   MLNMapOptions *options = [[MLNMapOptions alloc] init];
   options.fastPFOREnabled = _fastPFOREnabled;
-  options.featureInfoEnabled = _featureInfoEnabled;
   [self commonInitWithOptions:options];
   self.styleURL = nil;
 
@@ -762,9 +759,6 @@ public:
   NSAssert(!_mbglMap, @"_mbglMap should be NULL");
   _mbglMap = std::make_unique<mln::Map>(*_rendererFrontend, *_mbglView, mapOptions, resourceOptions,
                                         clientOptions, actionJournalOptions);
-  if (mlnMapoptions.featureInfoEnabled) {
-    _mbglMap->setCaptureRenderedFeatureInfo(true);
-  }
 
   // start paused if launch into the background
   if (background) {
@@ -3187,6 +3181,43 @@ static void *windowScreenContext = &windowScreenContext;
 
 - (BOOL)prefetchesTiles {
   return self.mbglMap.getPrefetchZoomDelta() > 0 ? YES : NO;
+}
+
+- (void)setCaptureRenderedFeatureInfo:(BOOL)capture {
+  self.mbglMap.setCaptureRenderedFeatureInfo(capture);
+}
+
+- (BOOL)isCapturingRenderedFeatureInfo {
+  return self.mbglMap.captureRenderedFeatureInfo() ? YES : NO;
+}
+
+- (void)setCaptureRenderedFeatureProperties:(nullable NSArray<NSString *> *)propertyNames {
+  if (!propertyNames) {
+    self.mbglMap.setCaptureRenderedFeatureProperties(mln::RenderedFeatureProperties::all());
+    return;
+  }
+  std::vector<std::string> names;
+  names.reserve(propertyNames.count);
+  for (NSString *name in propertyNames) {
+    if (name.length > 0) {
+      names.emplace_back(name.UTF8String);
+    }
+  }
+  self.mbglMap.setCaptureRenderedFeatureProperties(
+      names.empty() ? mln::RenderedFeatureProperties::none()
+                    : mln::RenderedFeatureProperties::named(std::move(names)));
+}
+
+- (nullable NSArray<NSString *> *)captureRenderedFeatureProperties {
+  const auto properties = self.mbglMap.getCaptureRenderedFeatureProperties();
+  if (properties.capturesAll()) {
+    return nil;
+  }
+  NSMutableArray<NSString *> *names = [NSMutableArray array];
+  for (const auto &name : properties.selectedNames()) {
+    [names addObject:@(name.c_str())];
+  }
+  return names;
 }
 
 - (void)setTileCacheEnabled:(BOOL)enabled {
@@ -7909,13 +7940,6 @@ static void *windowScreenContext = &windowScreenContext;
 }
 - (void)setFastPFOREnabled:(BOOL)fastPFOREnabled {
   _fastPFOREnabled = fastPFOREnabled;
-}
-
-- (BOOL)featureInfoEnabled {
-  return _featureInfoEnabled;
-}
-- (void)setFeatureInfoEnabled:(BOOL)featureInfoEnabled {
-  _featureInfoEnabled = featureInfoEnabled;
 }
 
 @end

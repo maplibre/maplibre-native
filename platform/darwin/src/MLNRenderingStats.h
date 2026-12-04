@@ -105,7 +105,7 @@ MLN_EXPORT
 /// Number of stencil buffer updates
 @property (readonly, nonatomic) int stencilUpdates;
 
-/* Collected feature information by layer, if enabled via MLNMapOptions.featureInfoEnabled
+/* Collected feature information by layer, if enabled via MLNMapView.captureRenderedFeatureInfo
     (MLNSourceLayerID -> [MLNFeatureInfo])
  */
 @property (readonly, nonatomic) NSDictionary *frameRenderedFeatures;

@@ -378,6 +378,11 @@ public:
                                 const jni::String& layerId,
                                 const jni::String& sourceId);
 
+    void setCaptureRenderedFeatureInfo(JNIEnv&, jni::jboolean);
+    jni::jboolean getCaptureRenderedFeatureInfo(JNIEnv&);
+    void setCaptureRenderedFeatureProperties(JNIEnv&, const jni::Array<jni::String>&);
+    jni::Local<jni::Array<jni::String>> getCaptureRenderedFeatureProperties(JNIEnv&);
+
 private:
     std::shared_ptr<AndroidRendererFrontend> rendererFrontend;
 
