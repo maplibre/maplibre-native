@@ -1367,7 +1367,8 @@ jni::Local<jni::Object<java::util::Map>> NativeMapView::getRenderedFeatures(JNIE
                                                                             const jni::String& featureId_,
                                                                             const jni::String& layerId_,
                                                                             const jni::String& sourceId_) {
-    const auto featureId = featureId_ ? std::optional<std::string>(jni::Make<std::string>(env, featureId_)) : std::nullopt;
+    const auto featureId = featureId_ ? std::optional<std::string>(jni::Make<std::string>(env, featureId_))
+                                      : std::nullopt;
     const auto layerId = layerId_ ? std::optional<std::string>(jni::Make<std::string>(env, layerId_)) : std::nullopt;
     const auto sourceId = sourceId_ ? std::optional<std::string>(jni::Make<std::string>(env, sourceId_)) : std::nullopt;
 

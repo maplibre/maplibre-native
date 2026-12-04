@@ -93,8 +93,8 @@
   _stencilUpdates = stats.stencilUpdates;
 }
 
-+ (NSDictionary<MLNSourceLayerID*, NSArray<MLNFeatureInfo*>*>*)
-    renderedFeaturesFromMap:(const mln::gfx::RenderingStats::FrameRenderedFeaturesMap&)features {
++ (NSDictionary<MLNSourceLayerID*, NSArray<MLNFeatureInfo*>*>*)renderedFeaturesFromMap:
+    (const mln::gfx::RenderingStats::FrameRenderedFeaturesMap&)features {
   NSMutableDictionary<MLNSourceLayerID*, NSArray<MLNFeatureInfo*>*>* renderedFeatures =
       [NSMutableDictionary dictionaryWithCapacity:features.size()];
   for (const auto& [sourceLayerID, layerFeatures] : features) {
