@@ -290,7 +290,8 @@ public:
                                 transformState,
                                 screenCoordinate,
                                 [&](const LatLng& latLng) { return elevation->getElevation(latLng); },
-                                elevation->getMaxElevation())) {
+                                elevation->getMaxElevation(),
+                                elevation->getMinElevation())) {
                             return *surface;
                         }
                     }

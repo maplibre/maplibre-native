@@ -330,6 +330,17 @@ TEST(TerrainElevationIndex, KnowsItsHighestPoint) {
     EXPECT_NEAR(index.getMaxElevation(), 900.0 * 1.5, 0.01);
 }
 
+// The lowest point of the copied tiles, exaggerated, is where the pick ends its march; sea level
+// when no tile goes below it.
+TEST(TerrainElevationIndex, KnowsItsLowestPoint) {
+    const auto world = Projection::project(innsbruck, 4);
+    const UnwrappedTileID child(4, static_cast<uint32_t>(world.x), static_cast<uint32_t>(world.y));
+    TerrainElevationIndex below({{UnwrappedTileID(2, 2, 1), makeGrid(500.0)}, {child, makeGrid(-430.0)}}, 1.5f);
+    EXPECT_NEAR(below.getMinElevation(), -430.0 * 1.5, 0.01);
+    TerrainElevationIndex above({{UnwrappedTileID(2, 2, 1), makeGrid(500.0)}}, 1.5f);
+    EXPECT_EQ(above.getMinElevation(), 0.0);
+}
+
 namespace {
 
 // North-up and steeply pitched, so a point farther up the screen ray is farther north.
@@ -358,9 +369,120 @@ TEST(TerrainElevationIndex, PickFindsTheGroundWhenSeaLevelIsPastTheHeights) {
     const auto elevationAt = [&](const LatLng& latLng) -> std::optional<double> {
         return latLng.latitude() <= edge ? std::optional<double>(plateau) : std::nullopt;
     };
-    const auto picked = pickTerrainSurface(state, pixel, elevationAt, plateau);
+    const auto picked = pickTerrainSurface(state, pixel, elevationAt, plateau, 0.0);
     ASSERT_TRUE(picked);
     EXPECT_NEAR(picked->latitude(), latitudeAt(state, pixel, plateau), 1e-4);
+}
+
+// Ground below sea level (the Dead Sea shore is about 430 m under it) is picked where it is, not at
+// the sea-level point of the ray, which at a 65 degree pitch lies depth * tan(pitch), some 900 m,
+// nearer the camera.
+TEST(TerrainElevationIndex, PickFindsGroundBelowSeaLevel) {
+    const TransformState state = pitchedNorthUp(14.0, 65.0);
+    const ScreenCoordinate pixel{128.0, 128.0};
+    const double shore = -430.0;
+    const auto elevationAt = [&](const LatLng&) -> std::optional<double> {
+        return shore;
+    };
+    ASSERT_GT(latitudeAt(state, pixel, shore) - latitudeAt(state, pixel, 0.0), 0.005);
+
+    const auto picked = pickTerrainSurface(state, pixel, elevationAt, 0.0, shore);
+    ASSERT_TRUE(picked);
+    EXPECT_NEAR(picked->latitude(), latitudeAt(state, pixel, shore), 1e-5);
+
+    // Told of no ground below sea level, the march ends there, as before
+    EXPECT_FALSE(pickTerrainSurface(state, pixel, elevationAt, 0.0, 0.0));
+}
+
+// A ray that passes over a ridge and lands in the depression behind it: the march above sea level
+// finds nothing (the ray clears the ridge), and only the march below sea level finds the ground.
+// Without it the pick fails.
+TEST(TerrainElevationIndex, PickFindsADepressionBehindARidge) {
+    const TransformState state = pitchedNorthUp(12.0, 65.0);
+    const ScreenCoordinate pixel{128.0, 100.0};
+    const double ridge = 300.0;
+    const double shore = -430.0;
+    // The ridge stands where the ray is between 700 m and 500 m up: under the ray, so it is passed
+    const double ridgeNear = latitudeAt(state, pixel, 700.0);
+    const double ridgeFar = latitudeAt(state, pixel, 500.0);
+    ASSERT_LT(ridgeNear, ridgeFar);
+    const auto elevationAt = [&](const LatLng& latLng) -> std::optional<double> {
+        return latLng.latitude() >= ridgeNear && latLng.latitude() <= ridgeFar ? ridge : shore;
+    };
+
+    // A higher peak elsewhere in the loaded tiles, so the march starts above the ray over the ridge
+    const auto picked = pickTerrainSurface(state, pixel, elevationAt, 800.0, shore);
+    ASSERT_TRUE(picked);
+    EXPECT_NEAR(picked->latitude(), latitudeAt(state, pixel, shore), 1e-4);
+
+    // The march above sea level alone never meets the ground
+    EXPECT_FALSE(pickTerrainSurface(state, pixel, elevationAt, 800.0, 0.0));
+}
+
+// A camera below sea level, above a depression deeper still (low over the Dead Sea): the march
+// starts just under the camera, not at sea level above it, and finds the floor.
+TEST(TerrainElevationIndex, PickFromACameraBelowSeaLevel) {
+    Transform transform;
+    transform.resize({256, 256});
+    transform.jumpTo(
+        CameraOptions().withCenter(innsbruck).withZoom(17.0).withBearing(0.0).withPitch(60.0).withCenterAltitude(
+            -430.0));
+    const TransformState state = transform.getState();
+    const auto camera = state.getFreeCameraOptions().getLocation();
+    ASSERT_TRUE(camera);
+    ASSERT_LT(camera->altitude, 0.0);
+    ASSERT_GT(camera->altitude, -430.0);
+    const ScreenCoordinate pixel{128.0, 160.0};
+    // Ground just behind the camera stands above it, which a march started over the camera samples.
+    // The index's highest point is never under sea level, so the march starts under the camera.
+    const auto elevationAt = [&](const LatLng& latLng) -> std::optional<double> {
+        return latLng.latitude() < camera->location.latitude() ? -300.0 : -430.0;
+    };
+
+    const auto picked = pickTerrainSurface(state, pixel, elevationAt, 0.0, -430.0);
+    ASSERT_TRUE(picked);
+    EXPECT_NEAR(picked->latitude(), latitudeAt(state, pixel, -430.0), 1e-5);
+}
+
+// A height deeper than any ocean floor is a bad or no-data value: it does not lower the index's
+// lowest point, which would spread the march below sea level over kilometres and step over ground.
+TEST(TerrainElevationIndex, LowestPointIgnoresHeightsBelowTheOceanFloor) {
+    const auto world = Projection::project(innsbruck, 4);
+    const UnwrappedTileID child(4, static_cast<uint32_t>(world.x), static_cast<uint32_t>(world.y));
+    // Terrarium: R * 256 + G + B / 256 - 32768. Every pixel -430 m (32338 = 126 * 256 + 82), one
+    // at -32767.99 m: next to Terrarium's no-data value, which DEMData itself already reads as 0
+    PremultipliedImage image({demTileSize, demTileSize});
+    for (uint32_t i = 0; i < demTileSize * demTileSize; ++i) {
+        uint8_t* px = image.data.get() + i * 4;
+        px[0] = 126;
+        px[1] = 82;
+        px[2] = 0;
+        px[3] = 255;
+    }
+    image.data[0] = 0;
+    image.data[1] = 0;
+    image.data[2] = 1;
+    const DEMData dem(image, Tileset::RasterEncoding::Terrarium);
+    ASSERT_LT(dem.getElevation(0, 0), TerrainElevationIndex::lowestGroundMeters);
+    TerrainElevationIndex index({{child, std::make_shared<const TerrainElevationIndex::Grid>(dem)}}, 1.0f);
+    EXPECT_NEAR(index.getMinElevation(), -430.0, 0.01);
+}
+
+// A cliff that rises above sea level in front of a depression still wins: the march above sea level
+// is the one a terrain without a depression gets.
+TEST(TerrainElevationIndex, PickFindsARidgeInFrontOfGroundBelowSeaLevel) {
+    const TransformState state = pitchedNorthUp(12.0, 65.0);
+    const ScreenCoordinate pixel{128.0, 100.0};
+    const double cliff = 300.0;
+    const double shore = -430.0;
+    // The cliff ends halfway between where the ray reaches its top and where it reaches sea level
+    const double edge = 0.5 * (latitudeAt(state, pixel, cliff) + latitudeAt(state, pixel, 0.0));
+    const auto elevationAt = [&](const LatLng& latLng) -> std::optional<double> {
+        return latLng.latitude() <= edge ? cliff : shore;
+    };
+    const auto picked = pickTerrainSurface(state, pixel, elevationAt, cliff, shore);
+    ASSERT_TRUE(picked);
+    EXPECT_NEAR(picked->latitude(), latitudeAt(state, pixel, cliff), 1e-4);
 }
 
 // A ridge the ray passes through only within one of the march's steps is found when the march
@@ -385,11 +507,12 @@ TEST(TerrainElevationIndex, PickDoesNotStepOverAThinRidge) {
         return latLng.latitude() >= nearEdge && latLng.latitude() <= farEdge ? ridge : 0.0;
     };
 
-    const auto picked = pickTerrainSurface(state, pixel, elevationAt, ridge);
+    const auto picked = pickTerrainSurface(state, pixel, elevationAt, ridge, 0.0);
     ASSERT_TRUE(picked);
     EXPECT_NEAR(picked->latitude(), nearEdge, 0.25 * (farEdge - nearEdge));
 
-    const auto fromTheCamera = pickTerrainSurface(state, pixel, elevationAt, std::numeric_limits<double>::infinity());
+    const auto fromTheCamera = pickTerrainSurface(
+        state, pixel, elevationAt, std::numeric_limits<double>::infinity(), 0.0);
     ASSERT_TRUE(fromTheCamera);
     EXPECT_GT(fromTheCamera->latitude(), farEdge);
 }
