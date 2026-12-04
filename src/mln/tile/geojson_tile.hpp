@@ -31,6 +31,7 @@ public:
 
 private:
     std::shared_ptr<style::GeoJSONData> data;
+    bool workerNeedsData = true;
     bool awaitingTileData = false;
     std::uint64_t tileDataRequest = 0;
     mapbox::base::WeakPtrFactory<GeoJSONTile> weakFactory{this};

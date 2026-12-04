@@ -26,10 +26,20 @@ void GeoJSONTile::updateData(std::shared_ptr<style::GeoJSONData> data_, bool nee
     data = std::move(data_);
     if (!data) {
         awaitingTileData = false;
+        if (workerNeedsData) {
+            // Complete the layout with the last rendered features, or an empty tile
+            // if the first request was cancelled before it rendered.
+            const auto* renderedData = getData();
+            workerNeedsData = false;
+            setData(renderedData ? renderedData->clone() : nullptr);
+        }
         return;
     }
 
-    if (needsRelayout) reset();
+    if (needsRelayout) {
+        reset();
+        workerNeedsData = true;
+    }
     // An older layout can finish while the new tile data is still being fetched.
     awaitingTileData = true;
     data->getTile(
@@ -37,6 +47,7 @@ void GeoJSONTile::updateData(std::shared_ptr<style::GeoJSONData> data_, bool nee
         [this, self = weakFactory.makeWeakPtr(), request](TileFeatures features) {
             if (auto guard = self.lock(); self && tileDataRequest == request) {
                 awaitingTileData = false;
+                workerNeedsData = false;
                 setData(std::make_unique<GeoJSONTileData>(std::move(features)));
             }
         },

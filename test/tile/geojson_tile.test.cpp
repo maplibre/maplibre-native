@@ -155,6 +155,26 @@ TEST(GeoJSONTile, IncompleteWhileUpdatedDataIsDeferred) {
     EXPECT_EQ(actual.size(), 2u);
 }
 
+TEST(GeoJSONTile, CancelBeforeFirstDataCompletesEmptyLayout) {
+    GeoJSONTileTest test;
+    test.tileParameters.isUpdateSynchronous = true;
+    GeoJSONData::TileFeatures features;
+    features.emplace_back(mapbox::geometry::point<int16_t>(0, 0));
+    auto deferred = std::make_shared<FakeGeoJSONData>(std::move(features), true);
+    GeoJSONTile tile(OverscaledTileID(0, 0, 0), "source", test.tileParameters, deferred);
+    CircleLayer layer("circle", "source");
+    tile.setLayers({makeMutable<CircleLayerProperties>(staticImmutableCast<CircleLayer::Impl>(layer.baseImpl))},
+                   test.tileParameters.globalState);
+    EXPECT_FALSE(tile.isComplete());
+
+    tile.updateData(nullptr, false, true);
+    EXPECT_TRUE(tile.isComplete());
+    deferred->deliverTile();
+    std::vector<Feature> actual;
+    tile.querySourceFeatures(actual, SourceQueryOptions{}, nullptr);
+    EXPECT_TRUE(actual.empty());
+}
+
 TEST(GeoJSONTile, Issue7648) {
     GeoJSONTileTest test;
 

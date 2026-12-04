@@ -28,6 +28,7 @@
 #include <mln/style/image.hpp>
 #include <mln/style/layers/background_layer.hpp>
 #include <mln/style/layers/background_layer.hpp>
+#include <mln/style/layers/circle_layer.hpp>
 #include <mln/style/layers/fill_layer.hpp>
 #include <mln/style/layers/line_layer.hpp>
 #include <mln/style/layers/location_indicator_layer.hpp>
@@ -1522,22 +1523,30 @@ TEST(Map, IdleWaitsForUpdatedGeoJSONTile) {
     })");
     test.map.jumpTo(CameraOptions().withCenter(LatLng{0, 0}).withZoom(0));
 
+    bool reachedEvent = false;
+    auto stopAtEvent = [&] {
+        reachedEvent = true;
+        test.runLoop.stop();
+    };
     auto runUntilStopped = [&] {
+        reachedEvent = false;
         bool timedOut = false;
         util::Timer watchdog;
         watchdog.start(Seconds(5), Duration::zero(), [&] {
             timedOut = true;
             test.runLoop.stop();
         });
-        test.runLoop.run();
-        return !timedOut;
+        while (!reachedEvent && !timedOut) {
+            test.runLoop.run();
+        }
+        return reachedEvent;
     };
     auto query = [&](const LatLng& point) {
         return test.frontend.getRenderer()->queryRenderedFeatures(test.frontend.pixelForLatLng(point));
     };
 
     test.observer.didBecomeIdleCallback = [&] {
-        test.runLoop.stop();
+        stopAtEvent();
     };
     ASSERT_TRUE(runUntilStopped());
     ASSERT_EQ(query(LatLng{0, 0}).size(), 1u);
@@ -1554,7 +1563,7 @@ TEST(Map, IdleWaitsForUpdatedGeoJSONTile) {
             wentIdle = true;
         };
         test.observer.didFinishRenderingFrameCallback = [&](const auto&) {
-            if (deferred->hasRequests()) test.runLoop.stop();
+            if (deferred->hasRequests()) stopAtEvent();
         };
         source->setGeoJSONData(deferred);
         const bool reachedFrame = runUntilStopped();
@@ -1571,17 +1580,19 @@ TEST(Map, IdleWaitsForUpdatedGeoJSONTile) {
     test.observer.didBecomeIdleCallback = [&] {
         EXPECT_TRUE(query(LatLng{0, 0}).empty());
         EXPECT_EQ(query(LatLng{0, 30}).size(), 1u);
-        test.runLoop.stop();
+        stopAtEvent();
     };
     updated->deliver();
     ASSERT_TRUE(runUntilStopped()) << "The map did not become idle after the update finished";
 
     auto abandoned = defer(R"({"type": "Point", "coordinates": [-30, 0]})");
+    // Queue a layout change in the same frame as the data request.
+    static_cast<CircleLayer*>(test.map.getStyle().getLayer("points"))->setCircleSortKey(1.0f);
     ASSERT_TRUE(waitForDeferredFrame(abandoned));
     test.observer.didBecomeIdleCallback = [&] {
         EXPECT_EQ(query(LatLng{0, 30}).size(), 1u);
         EXPECT_TRUE(query(LatLng{0, -30}).empty());
-        test.runLoop.stop();
+        stopAtEvent();
     };
     source->setGeoJSONData(nullptr);
     ASSERT_TRUE(runUntilStopped()) << "The map did not become idle after abandoning an update";
@@ -1597,7 +1608,7 @@ TEST(Map, IdleWaitsForUpdatedGeoJSONTile) {
     ASSERT_TRUE(waitForDeferredFrame(removed));
     test.observer.didBecomeIdleCallback = [&] {
         EXPECT_TRUE(query(LatLng{0, 30}).empty());
-        test.runLoop.stop();
+        stopAtEvent();
     };
     test.map.getStyle().removeLayer("points");
     test.map.getStyle().removeSource("points");
