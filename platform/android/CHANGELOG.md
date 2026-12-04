@@ -9,6 +9,7 @@
 
 ### 🐞 Bug fixes
 
+- With 3D terrain enabled, `LocationIndicatorLayer` draws the puck and its accuracy disk at the ground elevation and hides them behind foreground terrain.
 - With 3D terrain on, an `ImageSource` given a new image or new coordinates shows the change on the terrain at once, instead of keeping its first image.
 - Text a tile was drawn without because its glyph range failed to load is drawn as soon as the range loads, instead of when the tile is next reloaded ([#5086](https://github.com/maplibre/maplibre-native/pull/5086)).
 - With 3D terrain, a map pitched at or just under the level-of-detail pitch threshold (60 degrees) no longer shows the sky through the far corners of the view. Such a view needs more mesh tiles than the load mode's cap when the mesh is no deeper than the DEM, and the farthest were dropped.

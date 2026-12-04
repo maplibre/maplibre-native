@@ -3,6 +3,8 @@
 #include <mln/test/map_adapter.hpp>
 
 #include <mln/gfx/headless_frontend.hpp>
+#include <mln/layermanager/layer_manager.hpp>
+#include <mln/map/bound_options.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/style/image.hpp>
@@ -11,6 +13,7 @@
 #include <mln/util/projection.hpp>
 #include <mln/util/run_loop.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <utility>
@@ -43,19 +46,26 @@ void encodeHeight(uint8_t* px, double metres) {
     px[3] = 255;
 }
 
-std::string makeRidgeTile(const CanonicalTileID& id) {
+template <class Elevation>
+std::string makeDEMTile(const CanonicalTileID& id, Elevation elevation) {
     PremultipliedImage image({demTileSize, demTileSize});
     const double tiles = std::pow(2.0, id.z);
     for (uint32_t y = 0; y < demTileSize; ++y) {
         // Latitude of the texel row's centre
         const double worldY = (id.y + (y + 0.5) / demTileSize) / tiles;
         const double lat = util::rad2deg(std::atan(std::sinh(M_PI * (1.0 - 2.0 * worldY))));
-        const double metres = lat >= ridgeSouthLat && lat <= ridgeNorthLat ? ridgeMetres : 0.0;
+        const double metres = elevation(lat);
         for (uint32_t x = 0; x < demTileSize; ++x) {
             encodeHeight(image.data.get() + (y * demTileSize + x) * 4, metres);
         }
     }
     return encodePNG(image);
+}
+
+std::string makeRidgeTile(const CanonicalTileID& id, double groundMetres = 0.0) {
+    return makeDEMTile(id, [groundMetres](double lat) {
+        return groundMetres + (lat >= ridgeSouthLat && lat <= ridgeNorthLat ? ridgeMetres : 0.0);
+    });
 }
 
 const std::string occlusionStyle = R"STYLE({
@@ -168,14 +178,15 @@ const std::string heatmapLayer = R"JSON({"id": "icons", "type": "heatmap", "sour
 
 // Renders the scene above with `layer` in place of the symbol layer and checks the near point is drawn and the far
 // one hidden
-void expectOnlyTheNearPointIsDrawn(const std::string& layer) {
+void expectOnlyTheNearPointIsDrawn(const std::string& layer, double groundMetres = 0.0) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
-    fileSource->tileResponse = [](const Resource& resource) {
+    fileSource->tileResponse = [groundMetres](const Resource& resource) {
         Response res;
         res.data = std::make_shared<std::string>(makeRidgeTile({static_cast<uint8_t>(resource.tileData->z),
                                                                 static_cast<uint32_t>(resource.tileData->x),
-                                                                static_cast<uint32_t>(resource.tileData->y)}));
+                                                                static_cast<uint32_t>(resource.tileData->y)},
+                                                               groundMetres));
         return res;
     };
     HeadlessFrontend frontend{{512, 512}, 1};
@@ -201,8 +212,8 @@ void expectOnlyTheNearPointIsDrawn(const std::string& layer) {
         image = frontend.render(map).image;
     }
 
-    const ScreenCoordinate front = map.pixelForLatLng(LatLng{centreLat, centreLon});
-    const ScreenCoordinate behind = map.pixelForLatLng(LatLng{behindLat, centreLon});
+    const ScreenCoordinate front = map.pixelForLatLng(LatLng{centreLat, centreLon}, groundMetres);
+    const ScreenCoordinate behind = map.pixelForLatLng(LatLng{behindLat, centreLon}, groundMetres);
     ASSERT_GT(front.y - behind.y, 20.0);
     ASSERT_GT(behind.y, 10.0);
 
@@ -218,4 +229,136 @@ TEST(TerrainOcclusion, ACircleBehindARidgeIsHidden) {
 
 TEST(TerrainOcclusion, AHeatmapBehindARidgeIsHidden) {
     expectOnlyTheNearPointIsDrawn(heatmapLayer);
+}
+
+// A horizontal bearing sprite on a slope above the eye still has a well-defined perspective size.
+TEST(TerrainOcclusion, UphillLocationIndicatorSpriteKeepsItsWidth) {
+    if (!LayerManager::get()->hasLayerType("location-indicator")) {
+        GTEST_SKIP() << "no location-indicator layer on this platform";
+    }
+
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    fileSource->tileResponse = [](const Resource& resource) {
+        const auto& id = *resource.tileData;
+        const auto tile = makeDEMTile(
+            {static_cast<uint8_t>(id.z), static_cast<uint32_t>(id.x), static_cast<uint32_t>(id.y)}, [](double lat) {
+                return std::clamp(1543.16 + (lat - centreLat) * metresPerDegreeLat * 0.4, 700.0, 1800.0);
+            });
+        Response response;
+        response.data = std::make_shared<std::string>(tile);
+        return response;
+    };
+    HeadlessFrontend frontend{{512, 512}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(R"({
+        "version":8,"sources":{"dem":{"type":"raster-dem","tiles":["http://example.com/{z}-{x}-{y}.png"],
+            "tileSize":256,"minzoom":12,"maxzoom":12}},"terrain":{"source":"dem"},
+        "layers":[{"id":"background","type":"background","paint":{"background-color":"white"}},
+                  {"id":"puck","type":"location-indicator","layout":{"bearing-image":"red-square"},
+                   "paint":{"location":[46,10,0],"accuracy-radius":0}}]})");
+    constexpr unsigned spriteSize = 32;
+    PremultipliedImage square({spriteSize, spriteSize});
+    for (std::size_t i = 0; i < square.bytes(); i += 4) {
+        square.data[i] = 255;
+        square.data[i + 1] = 0;
+        square.data[i + 2] = 0;
+        square.data[i + 3] = 255;
+    }
+    map.getStyle().addImage(std::make_unique<style::Image>("red-square", std::move(square), 1.0f));
+    map.setBounds(BoundOptions().withMaxPitch(85));
+    map.setCenterClampedToGround(false);
+    const LatLng anchor{centreLat, centreLon};
+    map.jumpTo(CameraOptions().withCenter(anchor).withCenterAltitude(1000).withZoom(14).withPitch(80));
+
+    PremultipliedImage image;
+    for (int i = 0; i < 4; ++i) {
+        loop.runOnce();
+        image = frontend.render(map).image;
+    }
+    const auto elevation = map.getTerrainElevation(anchor);
+    ASSERT_TRUE(elevation);
+    const auto eye = map.getFreeCameraOptions().getLocation();
+    ASSERT_TRUE(eye);
+    ASSERT_GT(*elevation, eye->altitude + 90);
+
+    unsigned left = image.size.width;
+    unsigned right = 0;
+    for (uint32_t y = 0; y < image.size.height; ++y) {
+        for (uint32_t x = 0; x < image.size.width; ++x) {
+            const auto* pixel = image.data.get() + (y * image.size.width + x) * 4;
+            if (pixel[0] > 200 && pixel[1] < 60 && pixel[2] < 60) {
+                left = std::min(left, x);
+                right = std::max(right, x);
+            }
+        }
+    }
+    ASSERT_LT(left, right) << "no uphill bearing sprite";
+    // Default perspective compensation keeps the width near its nominal size at this distance.
+    EXPECT_NEAR(right - left + 1, spriteSize, 4);
+}
+
+TEST(TerrainOcclusion, LocationIndicatorFollowsHighGroundAndIsHiddenBehindARidge) {
+    if (!LayerManager::get()->hasLayerType("location-indicator")) {
+        GTEST_SKIP() << "no location-indicator layer on this platform";
+    }
+
+    // At this pitch the red disks sit well above the pixels for the same coordinates at sea level.
+    const std::string pucks = R"({"id":"near", "type":"location-indicator", "paint":{
+        "location":[46,10,0], "accuracy-radius":110, "accuracy-radius-color":"#f00"}},
+        {"id":"far", "type":"location-indicator", "paint":{"location":[)" +
+                              std::to_string(behindLat) +
+                              R"(,10,0], "accuracy-radius":110, "accuracy-radius-color":"#f00"}})";
+    expectOnlyTheNearPointIsDrawn(pucks, 1000.0);
+}
+
+TEST(TerrainOcclusion, LocationIndicatorRespectsBuildingLayerOrder) {
+    if (!LayerManager::get()->hasLayerType("location-indicator")) {
+        GTEST_SKIP() << "no location-indicator layer on this platform";
+    }
+
+    util::RunLoop loop;
+    PremultipliedImage flat({demTileSize, demTileSize});
+    for (size_t offset = 0; offset < flat.bytes(); offset += 4) {
+        encodeHeight(flat.data.get() + offset, 0.0);
+    }
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    fileSource->tileResponse = [tile = std::make_shared<std::string>(encodePNG(flat))](const Resource&) {
+        Response response;
+        response.data = tile;
+        return response;
+    };
+    HeadlessFrontend frontend{{512, 384}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(R"({
+      "version":8,"sources":{
+        "dem":{"type":"raster-dem","tiles":["http://example.com/{z}-{x}-{y}.png"],"maxzoom":14,"tileSize":256},
+        "building":{"type":"geojson","data":{"type":"Polygon","coordinates":[[
+          [10.01131,46.00553],[10.01269,46.00553],[10.01269,46.00593],[10.01131,46.00593],[10.01131,46.00553]
+        ]]}}
+      },"terrain":{"source":"dem"},"layers":[
+        {"id":"ground","type":"background","paint":{"background-color":"white"}},
+        {"id":"under","type":"location-indicator","paint":{"location":[46.00611,10.0117,0],
+          "accuracy-radius":6,"accuracy-radius-color":"red"}},
+        {"id":"beside","type":"location-indicator","paint":{"location":[46.00611,10.01327,0],
+          "accuracy-radius":6,"accuracy-radius-color":"red"}},
+        {"id":"building","type":"fill-extrusion","source":"building","paint":{
+          "fill-extrusion-height":95,"fill-extrusion-color":"#345678"}},
+        {"id":"over","type":"location-indicator","paint":{"location":[46.00611,10.0123,0],
+          "accuracy-radius":6,"accuracy-radius-color":"red"}}
+      ]})");
+    map.jumpTo(CameraOptions().withCenter(LatLng{46.006, 10.012}).withZoom(16).withPitch(55).withBearing(0));
+    const auto image = frontend.render(map).image;
+
+    // Both inner points project onto the building. Only the one above it in
+    // the style should be drawn, and a point clear of the building stays visible.
+    EXPECT_FALSE(redNear(image, map.pixelForLatLng({46.00611, 10.0117}), 2));
+    EXPECT_TRUE(redNear(image, map.pixelForLatLng({46.00611, 10.0123}), 2));
+    EXPECT_TRUE(redNear(image, map.pixelForLatLng({46.00611, 10.01327}), 2));
 }

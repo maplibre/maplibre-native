@@ -64,6 +64,12 @@ public:
     /// RenderTerrain::getElevationForLatLng. Nullopt where no DEM tile is loaded.
     std::optional<double> getElevation(const LatLng& latLng) const;
 
+    /// Exaggerated height on the terrain mesh. Empty where the mesh or its DEM is absent.
+    std::optional<double> getMeshElevation(const LatLng& latLng) const;
+
+    /// Whether a foreground ridge fully hides the projected anchor, using the terrain circle depth bias.
+    bool isAnchorOccluded(const TransformState&, const LatLng& anchor, double anchorHeight) const;
+
     float getExaggeration() const { return exaggeration; }
     /// Exaggerated height in metres of the highest point in any of the tiles; where the terrain
     /// pick can start its march (pickTerrainSurface).
@@ -85,8 +91,6 @@ private:
     /// The deepest tile no deeper than `maxZoom` that covers `latLng`, and the location in its
     /// tile units (0 to 1 across it)
     const Tile* findTile(const LatLng& latLng, uint8_t maxZoom, Point<double>& inTile) const;
-    /// The drawn ground's height at `latLng`, unexaggerated, where a mesh tile covers it
-    std::optional<double> getMeshElevation(const LatLng& latLng) const;
 
     static uint64_t key(int64_t x, int64_t y) {
         return (static_cast<uint64_t>(static_cast<uint32_t>(x)) << 32) | static_cast<uint32_t>(y);
