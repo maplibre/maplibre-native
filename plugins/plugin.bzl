@@ -7,7 +7,7 @@ load("//plugins:render_test.bzl", "plugin_render_test")
 def mln_plugin():
     """Builds the plugin of this package, which is the directory plugins/plugins/<id>.
 
-    shared/cpp/*.cpp, shared/include and vendor make the cc_library <id>. tests/*.test.cpp are googletest tests of
+    shared/cpp/*.cpp, shared/include and the headers at vendor/<library>/ make the cc_library <id>. tests/*.test.cpp are googletest tests of
     the library. render-tests are the render tests of the plugin, see render_test.cpp.
     """
     id = native.package_name().split("/")[-1]
@@ -18,8 +18,11 @@ def mln_plugin():
 
     cc_library(
         name = id,
-        srcs = native.glob(["shared/cpp/*.cpp", "shared/cpp/*.hpp", "vendor/**/*.hpp"], allow_empty = True),
+        # Only the top of each vendored library: a submodule's tests, tools and examples lie deeper.
+        srcs = native.glob(["shared/cpp/*.cpp", "shared/cpp/*.hpp", "vendor/*/*.hpp", "vendor/*/*.h"], allow_empty = True),
         hdrs = native.glob(["shared/include/*.hpp"]),
+        # C sources that a vendored header includes, which must not be compiled on their own.
+        textual_hdrs = native.glob(["vendor/*/*.c"], allow_empty = True),
         copts = CPP_FLAGS,
         includes = ["shared/include"] + (["vendor"] if native.glob(["vendor/**"], allow_empty = True) else []),
         target_compatible_with = only_with_plugins,

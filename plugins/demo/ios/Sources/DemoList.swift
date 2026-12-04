@@ -1,3 +1,4 @@
+import GltfLayer
 import NgonLayer
 import SwiftUI
 
@@ -42,6 +43,14 @@ struct Demo: Identifiable, Hashable {
             systemImage: "hexagon.fill",
             register: NgonLayerPlugin.registerPlugin
         ) { NgonDemoView() },
+        Demo(
+            id: "gltf",
+            title: "glTF models",
+            layerType: "gltf",
+            summary: "3D models from .glb files, each feature drawn as the model its properties name.",
+            systemImage: "cube.fill",
+            register: GltfLayerPlugin.registerPlugin
+        ) { GltfDemoView() },
     ]
 }
 

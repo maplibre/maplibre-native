@@ -1,0 +1,67 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 256,
+      "height": 256,
+      "description": "With model-occlusion false a model is solid: its back faces do not show through its front ones"
+    }
+  },
+  "center": [
+    0,
+    0
+  ],
+  "zoom": 17,
+  "pitch": 60,
+  "bearing": 30,
+  "sources": {
+    "boxes": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {
+          "kind": "red"
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            0,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#eef2f5"
+      }
+    },
+    {
+      "id": "boxes",
+      "type": "gltf",
+      "source": "boxes",
+      "layout": {
+        "model-url": [
+          "match",
+          [
+            "get",
+            "kind"
+          ],
+          "red",
+          "asset://plugins/plugins/gltf-layer/render-tests/assets/box-red.glb",
+          "blue",
+          "asset://plugins/plugins/gltf-layer/render-tests/assets/box-blue.glb",
+          ""
+        ]
+      },
+      "paint": {
+        "model-occlusion": false,
+        "model-scale": 40
+      }
+    }
+  ]
+}
