@@ -101,7 +101,15 @@ void RenderGeoJSONSource::update(Immutable<style::Source::Impl> baseImpl_,
         }
     }
 
-    if (!data_) return;
+    if (!data_) {
+        // Keep the retained tiles in sync with style changes while there is no data to create new tiles.
+        if (needsRelayout) {
+            for (const auto& [id, tile] : tilePyramid.getTiles()) {
+                tile->setLayers(layers, parameters.globalState);
+            }
+        }
+        return;
+    }
 
     tilePyramid.update(layers,
                        needsRendering,

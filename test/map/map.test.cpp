@@ -1487,7 +1487,7 @@ TEST(Map, TEST_REQUIRES_SERVER(ExpiredSpriteSheet)) {
     test.runLoop.run();
 }
 
-TEST(Map, IdleWaitsForUpdatedGeoJSONTile) {
+static void checkIdleAfterGeoJSONUpdate(bool addLayerOnCancellation) {
     class DeferredGeoJSONData final : public GeoJSONData {
     public:
         explicit DeferredGeoJSONData(std::shared_ptr<GeoJSONData> data_)
@@ -1589,8 +1589,13 @@ TEST(Map, IdleWaitsForUpdatedGeoJSONTile) {
     // Queue a layout change in the same frame as the data request.
     static_cast<CircleLayer*>(test.map.getStyle().getLayer("points"))->setCircleSortKey(1.0f);
     ASSERT_TRUE(waitForDeferredFrame(abandoned));
+    // Change the retained tile's layers in the frame that clears the source data.
+    if (addLayerOnCancellation) {
+        test.map.getStyle().addLayer(std::make_unique<CircleLayer>("second", "points"));
+    }
+    const auto expectedLayerCount = addLayerOnCancellation ? 2u : 1u;
     test.observer.didBecomeIdleCallback = [&] {
-        EXPECT_EQ(query(LatLng{0, 30}).size(), 1u);
+        EXPECT_EQ(query(LatLng{0, 30}).size(), expectedLayerCount);
         EXPECT_TRUE(query(LatLng{0, -30}).empty());
         stopAtEvent();
     };
@@ -1601,19 +1606,40 @@ TEST(Map, IdleWaitsForUpdatedGeoJSONTile) {
         if (operation == TileOperation::StartParse) ++restartedParses;
     };
     abandoned->deliver();
+    test.map.triggerRepaint();
+    ASSERT_TRUE(runUntilStopped());
     EXPECT_EQ(restartedParses, 0u);
     test.observer.onTileActionCallback = {};
+
+    auto resumed = defer(R"({"type": "Point", "coordinates": [45, 0]})");
+    ASSERT_TRUE(waitForDeferredFrame(resumed));
+    test.observer.didBecomeIdleCallback = [&] {
+        EXPECT_TRUE(query(LatLng{0, 30}).empty());
+        EXPECT_EQ(query(LatLng{0, 45}).size(), expectedLayerCount);
+        stopAtEvent();
+    };
+    resumed->deliver();
+    ASSERT_TRUE(runUntilStopped());
 
     auto removed = defer(R"({"type": "Point", "coordinates": [-30, 0]})");
     ASSERT_TRUE(waitForDeferredFrame(removed));
     test.observer.didBecomeIdleCallback = [&] {
-        EXPECT_TRUE(query(LatLng{0, 30}).empty());
+        EXPECT_TRUE(query(LatLng{0, 45}).empty());
         stopAtEvent();
     };
+    if (addLayerOnCancellation) test.map.getStyle().removeLayer("second");
     test.map.getStyle().removeLayer("points");
     test.map.getStyle().removeSource("points");
     ASSERT_TRUE(runUntilStopped()) << "The map did not become idle after removing the source";
     removed->deliver();
+}
+
+TEST(Map, IdleWaitsForUpdatedGeoJSONTile) {
+    checkIdleAfterGeoJSONUpdate(false);
+}
+
+TEST(Map, IdleAfterGeoJSONCancellationWithSameFrameLayerChange) {
+    checkIdleAfterGeoJSONUpdate(true);
 }
 
 TEST(Map, SourceMinimumUpdateIntervalOverride) {
