@@ -6,6 +6,7 @@
 #import "MLNGeometry.h"
 #import "MLNMapCamera.h"
 #import "MLNMapOptions.h"
+#import "MLNRenderingStats.h"
 #import "MLNStyle.h"
 #import "MLNTypes.h"
 
@@ -2308,6 +2309,23 @@ of north, the map will automatically snap to exact north.
 - (unsigned)renderedFeatureCountForFeatureID:(nullable NSString *)featureID
                                      LayerID:(nullable NSString *)layerID
                                     SourceID:(nullable NSString *)sourceID;
+
+/**
+ Features rendered in the last completed frame that match the given ids, if
+ ``captureRenderedFeatureInfo`` is enabled. A nil value for any criterion matches all values.
+
+ The dictionary keys are ``MLNSourceLayerID`` and the values are ``MLNFeatureInfo`` arrays. The
+ store is updated after ``mapViewDidFinishRenderingFrame:fullyRendered:renderingStats:`` returns,
+ so a query from that callback sees the previous frame.
+
+ @return Matching features grouped by source and style layer. Empty when capture is off or no frame
+    is stored.
+ */
+- (NSDictionary<MLNSourceLayerID *, NSArray<MLNFeatureInfo *> *> *)
+    renderedFeaturesForFeatureID:(nullable NSString *)featureID
+                         LayerID:(nullable NSString *)layerID
+                        SourceID:(nullable NSString *)sourceID
+    NS_SWIFT_NAME(renderedFeatures(forFeatureID:layerID:sourceID:));
 
 // MARK: Debugging the Map
 

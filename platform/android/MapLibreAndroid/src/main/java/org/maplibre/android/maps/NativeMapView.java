@@ -43,7 +43,9 @@ import org.maplibre.android.tile.TileOperation;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 // Class that wraps the native methods for convenience
 final class NativeMapView implements NativeMap {
@@ -1136,6 +1138,18 @@ final class NativeMapView implements NativeMap {
   }
 
   @Override
+  @NonNull
+  public Map<RenderingStats.SourceLayerID, List<RenderingStats.FeatureInfo>> getRenderedFeatures(
+      @Nullable String featureId, @Nullable String layerId, @Nullable String sourceId) {
+    if (checkState("getRenderedFeatures")) {
+      return Collections.emptyMap();
+    }
+    Map<RenderingStats.SourceLayerID, List<RenderingStats.FeatureInfo>> features =
+        nativeGetRenderedFeatures(featureId, layerId, sourceId);
+    return features != null ? features : Collections.emptyMap();
+  }
+
+  @Override
   public void setCaptureRenderedFeatureInfo(boolean capture) {
     if (checkState("setCaptureRenderedFeatureInfo")) {
       return;
@@ -1817,6 +1831,11 @@ final class NativeMapView implements NativeMap {
 
   @Keep
   private native int nativeGetRenderedFeatureCount(String feature, String layer, String source);
+
+  @NonNull
+  @Keep
+  private native Map<RenderingStats.SourceLayerID, List<RenderingStats.FeatureInfo>> nativeGetRenderedFeatures(
+      String featureId, String layerId, String sourceId);
 
   @Keep
   private native void nativeSetCaptureRenderedFeatureInfo(boolean capture);

@@ -45,6 +45,7 @@ import org.maplibre.android.style.expressions.Expression;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The general class to interact with in the Android MapLibre SDK. It exposes the entry point for all
@@ -2298,6 +2299,34 @@ public final class MapLibreMap {
                                      @Nullable String layerId,
                                      @Nullable String sourceId) {
     return nativeMapView.getRenderedFeatureCount(featureId, layerId, sourceId);
+  }
+
+  /**
+   * Features rendered in the last completed frame, if capture is enabled via
+   * {@link #setCaptureRenderedFeatureInfo(boolean)}. The store is updated after the frame callback
+   * returns, so a query from that callback sees the previous frame.
+   *
+   * @return features grouped by source and style layer. Empty when capture is off or no frame is stored.
+   */
+  @NonNull
+  public Map<RenderingStats.SourceLayerID, List<RenderingStats.FeatureInfo>> getRenderedFeatures() {
+    return getRenderedFeatures(null, null, null);
+  }
+
+  /**
+   * Features rendered in the last completed frame that match the given ids. A null id matches any
+   * value. The store is updated after the frame callback returns.
+   *
+   * @param featureId Feature ID to match, or null for any feature
+   * @param layerId Layer ID to match, or null for any layer
+   * @param sourceId Source ID to match, or null for any source
+   * @return matching features grouped by source and style layer
+   * @see #getRenderedFeatures()
+   */
+  @NonNull
+  public Map<RenderingStats.SourceLayerID, List<RenderingStats.FeatureInfo>> getRenderedFeatures(
+      @Nullable String featureId, @Nullable String layerId, @Nullable String sourceId) {
+    return nativeMapView.getRenderedFeatures(featureId, layerId, sourceId);
   }
 
   /**

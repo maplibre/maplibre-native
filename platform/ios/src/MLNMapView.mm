@@ -6770,6 +6770,41 @@ static void *windowScreenContext = &windowScreenContext;
   return static_cast<unsigned>(self.mbglMap.getRenderedFeatureCount(featureID, layerID, sourceID));
 }
 
+- (NSDictionary<MLNSourceLayerID *, NSArray<MLNFeatureInfo *> *> *)
+    renderedFeaturesForFeatureID:(nullable NSString *)featureID_
+                         LayerID:(nullable NSString *)layerID_
+                        SourceID:(nullable NSString *)sourceID_ {
+  const auto featureID =
+      featureID_ ? std::optional<std::string>(featureID_.UTF8String) : std::nullopt;
+  const auto layerID = layerID_ ? std::optional<std::string>(layerID_.UTF8String) : std::nullopt;
+  const auto sourceID = sourceID_ ? std::optional<std::string>(sourceID_.UTF8String) : std::nullopt;
+
+  const auto &rendered = self.mbglMap.getRenderedFeatures();
+  if (!featureID && !layerID && !sourceID) {
+    return [MLNRenderingStats renderedFeaturesFromMap:rendered];
+  }
+
+  mln::gfx::RenderingStats::FrameRenderedFeaturesMap filtered;
+  for (const auto &[sourceLayer, features] : rendered) {
+    if (sourceID && sourceLayer.sourceID != *sourceID) {
+      continue;
+    }
+    if (layerID && sourceLayer.layerID != *layerID) {
+      continue;
+    }
+    if (!featureID) {
+      filtered.emplace(sourceLayer, features);
+      continue;
+    }
+    if (const auto it = features.find(*featureID); it != features.end()) {
+      mln::gfx::RenderingStats::LayerFeaturesMap matched;
+      matched.emplace(it->first, it->second);
+      filtered.emplace(sourceLayer, std::move(matched));
+    }
+  }
+  return [MLNRenderingStats renderedFeaturesFromMap:filtered];
+}
+
 // MARK: - Utility -
 
 - (void)animateWithDelay:(NSTimeInterval)delay animations:(void (^)(void))animations {

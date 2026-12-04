@@ -79,15 +79,16 @@ static auto makeFeatureList(JNIEnv& env, const gfx::RenderingStats::LayerFeature
     return featureListObj;
 }
 
-static auto makeFeatureInfoMap(JNIEnv& env, const gfx::RenderingStats::FrameRenderedFeaturesMap& featureInfoMap) {
-    const auto result = HashMap::New(env, static_cast<jint>(featureInfoMap.size()));
-    for (const auto& [sourceLayerID, layerFeatures] : featureInfoMap) {
+} // namespace
+
+Local<Object<Map>> RenderingStats::makeRenderedFeatures(JNIEnv& env,
+                                                        const gfx::RenderingStats::FrameRenderedFeaturesMap& features) {
+    const auto result = HashMap::New(env, static_cast<jint>(features.size()));
+    for (const auto& [sourceLayerID, layerFeatures] : features) {
         HashMap::put(env, result, SourceLayerIDTag::New(env, sourceLayerID), makeFeatureList(env, layerFeatures));
     }
     return Cast(env, Class<Map>::Singleton(env), result);
 }
-
-} // namespace
 
 void RenderingStats::registerNative(JNIEnv& env) {
     Class<RenderingStats>::Singleton(env);
@@ -145,7 +146,7 @@ void RenderingStats::Update(JNIEnv& env, Object<RenderingStats>& renderingStatsO
 
     renderingStatsObj.Set(env,
                           renderingStatsClass.GetField<Object<Map>>(env, "renderedFeatures"),
-                          makeFeatureInfoMap(env, stats.frameRenderedFeatures));
+                          makeRenderedFeatures(env, stats.frameRenderedFeatures));
 }
 
 } // namespace mln::android

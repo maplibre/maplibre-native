@@ -93,19 +93,25 @@
   _stencilUpdates = stats.stencilUpdates;
 }
 
-- (void)setFeatureInfo:(const mln::gfx::RenderingStats&)stats {
-  NSMutableDictionary<MLNSourceLayerID*, NSArray<MLNFeatureInfo*>*>* frameRenderedFeatures =
-      [NSMutableDictionary dictionary];
-  for (const auto& [sourceLayerID, layerFeatures] : stats.frameRenderedFeatures) {
++ (NSDictionary<MLNSourceLayerID*, NSArray<MLNFeatureInfo*>*>*)
+    renderedFeaturesFromMap:(const mln::gfx::RenderingStats::FrameRenderedFeaturesMap&)features {
+  NSMutableDictionary<MLNSourceLayerID*, NSArray<MLNFeatureInfo*>*>* renderedFeatures =
+      [NSMutableDictionary dictionaryWithCapacity:features.size()];
+  for (const auto& [sourceLayerID, layerFeatures] : features) {
     MLNSourceLayerID* featuresKey = [[MLNSourceLayerID alloc] initWithID:sourceLayerID];
-    NSMutableArray* featuresArray = [NSMutableArray arrayWithCapacity:layerFeatures.size()];
+    NSMutableArray<MLNFeatureInfo*>* featuresArray =
+        [NSMutableArray arrayWithCapacity:layerFeatures.size()];
     for (const auto& [featureID, featureInfo] : layerFeatures) {
       [featuresArray addObject:[[MLNFeatureInfo alloc] initWithFeatureId:featureID
                                                              FeatureInfo:featureInfo]];
     }
-    [frameRenderedFeatures setObject:featuresArray forKey:featuresKey];
+    renderedFeatures[featuresKey] = featuresArray;
   }
-  _frameRenderedFeatures = frameRenderedFeatures;
+  return renderedFeatures;
+}
+
+- (void)setFeatureInfo:(const mln::gfx::RenderingStats&)stats {
+  _frameRenderedFeatures = [MLNRenderingStats renderedFeaturesFromMap:stats.frameRenderedFeatures];
 }
 
 @end
