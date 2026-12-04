@@ -113,6 +113,8 @@ public:
     bool getCleanupOnDestruction() const { return cleanupOnDestruction; }
     void setCleanupOnDestruction(bool cleanup) { cleanupOnDestruction = cleanup; }
 
+    bool supportsVertexArrays() const noexcept { return !disableVertexArrays; }
+
     gfx::UniqueDrawableBuilder createDrawableBuilder(std::string name) override;
     gfx::UniformBufferPtr createUniformBuffer(const void* data,
                                               std::size_t size,
@@ -163,6 +165,7 @@ public:
 private:
     RendererBackend& backend;
     bool cleanupOnDestruction = true;
+    bool disableVertexArrays = false;
 
     std::unique_ptr<extension::Debugging> debugging;
     std::shared_ptr<gl::Fence> frameInFlightFence;

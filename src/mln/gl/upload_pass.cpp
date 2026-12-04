@@ -62,7 +62,9 @@ std::unique_ptr<gfx::IndexBufferResource> UploadPass::createIndexBufferResource(
 
     // NOLINTNEXTLINE(performance-move-const-arg)
     UniqueBuffer result{std::move(id), {commandEncoder.context}};
-    commandEncoder.context.bindVertexArray = 0;
+    if (commandEncoder.context.supportsVertexArrays()) {
+        commandEncoder.context.bindVertexArray = 0;
+    }
     commandEncoder.context.globalVertexArrayState.indexBuffer = result;
     MBGL_CHECK_ERROR(glBufferData(GL_ELEMENT_ARRAY_BUFFER, size, data, Enum<gfx::BufferUsageType>::to(usage)));
     if (glGetError()) {
@@ -74,7 +76,9 @@ std::unique_ptr<gfx::IndexBufferResource> UploadPass::createIndexBufferResource(
 void UploadPass::updateIndexBufferResource(gfx::IndexBufferResource& resource, const void* data, std::size_t size) {
     // Be sure to unbind any existing vertex array object before binding the
     // index buffer so that we don't mess up another VAO
-    commandEncoder.context.bindVertexArray = 0;
+    if (commandEncoder.context.supportsVertexArrays()) {
+        commandEncoder.context.bindVertexArray = 0;
+    }
     commandEncoder.context.globalVertexArrayState.indexBuffer = static_cast<gl::IndexBufferResource&>(resource).buffer;
     MBGL_CHECK_ERROR(glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, size, data));
 
