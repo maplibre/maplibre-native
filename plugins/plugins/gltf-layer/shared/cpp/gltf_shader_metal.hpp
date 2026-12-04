@@ -81,8 +81,16 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
     return out;
 }
 
+// glTF colours are linear, while the map draws into a non-sRGB target whose every other colour is already sRGB
+// encoded, so the lit colour is encoded here. Written as is, a linear colour reads far too dark: blue70 #184DA4
+// is stored as (0.009, 0.074, 0.371) and would show as #02135F.
+float3 linearToSrgb(float3 c) {
+    return select(1.055 * pow(c, float3(1.0 / 2.4)) - 0.055, c * 12.92, c <= float3(0.0031308));
+}
+
 fragment float4 gltfFragment(GltfVaryings in [[stage_in]]) {
     float light = 0.32 + 0.68 * max(dot(normalize(in.normal), normalize(float3(0.35, -0.45, 0.82))), 0.0);
-    return float4(in.color.rgb * light * in.color.a, in.color.a);
+    float3 color = linearToSrgb(clamp(in.color.rgb * light, 0.0, 1.0));
+    return float4(color * in.color.a, in.color.a);
 }
 )SHADER";
