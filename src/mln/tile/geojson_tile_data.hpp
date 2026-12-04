@@ -23,12 +23,8 @@ public:
 
     const GeometryCollection& getGeometries() const override {
         if (!geometry) {
-            geometry = apply_visitor(ToGeometryCollection(), feature.geometry);
-
-            // https://github.com/mapbox/geojson-vt-cpp/issues/44
-            if (getType() == FeatureType::Polygon) {
-                geometry = fixupPolygons(*geometry);
-            }
+            geometry = getType() == FeatureType::Polygon ? rewindPolygons(feature.geometry)
+                                                         : apply_visitor(ToGeometryCollection(), feature.geometry);
         }
 
         return *geometry;

@@ -1,0 +1,7 @@
+{
+  "render-tests/fill-extrusion-pattern/feature-expression": "Linux Vulkan draws it as maplibre-gl-js does; Linux OpenGL draws the roof's front edge one pixel row lower, since native turns heights into pixels with the WGS84 radius (6378137 m) and gl-js with the mean Earth radius (6371008.8 m)",
+  "render-tests/fill-extrusion-pattern/function": "Linux Vulkan draws it as maplibre-gl-js does; Linux OpenGL draws the roof's front edge one pixel row lower, since native turns heights into pixels with the WGS84 radius (6378137 m) and gl-js with the mean Earth radius (6371008.8 m)",
+  "render-tests/fill-extrusion-pattern/function-2": "Linux Vulkan draws it as maplibre-gl-js does; Linux OpenGL draws the roof's front edge one pixel row lower, since native turns heights into pixels with the WGS84 radius (6378137 m) and gl-js with the mean Earth radius (6371008.8 m)",
+  "render-tests/fill-extrusion-pattern/literal": "Linux Vulkan draws it as maplibre-gl-js does; Linux OpenGL draws the roof's front edge one pixel row lower, since native turns heights into pixels with the WGS84 radius (6378137 m) and gl-js with the mean Earth radius (6371008.8 m)",
+  "render-tests/fill-extrusion-pattern/opacity": "Linux Vulkan draws it as maplibre-gl-js does; Linux OpenGL draws the roof's front edge one pixel row lower, since native turns heights into pixels with the WGS84 radius (6378137 m) and gl-js with the mean Earth radius (6371008.8 m)"
+}
