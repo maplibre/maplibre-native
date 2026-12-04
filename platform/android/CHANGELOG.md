@@ -5,6 +5,7 @@
 ### 🐞 Bug fixes
 
 - Redraw `TextureView` maps when their window becomes visible, fixing an idle map in a dialog staying blank after returning from the background.
+- Revalidate unusable cached resources when resuming an offline download ([#410](https://github.com/maplibre/maplibre-native/issues/410)).
 
 ## 13.8.0
 
