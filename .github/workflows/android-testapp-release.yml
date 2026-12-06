@@ -52,8 +52,8 @@ jobs:
 
       - run: ./gradlew assemble${{ matrix.renderer }}Release
 
-      - name: Install the sentry command line tool
-        run: curl -sL https://sentry.io/get-cli/ | bash
+      - name: Install sentry-cli
+        run: curl -sL https://sentry.io/get-cli/ | sh
 
       - name: Upload debug symbols to sentry
         run: sentry debug-files upload MapLibreAndroidTestApp

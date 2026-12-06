@@ -174,9 +174,9 @@ jobs:
           cp MapLibreAndroidTestApp/build/outputs/apk/${{ matrix.renderer }}/debug/MapLibreAndroidTestApp-${{ matrix.renderer }}-debug.apk InstrumentationTestApp${{ env.renderer }}.apk
           cp MapLibreAndroidTestApp/build/outputs/apk/androidTest/${{ matrix.renderer }}/debug/MapLibreAndroidTestApp-${{ matrix.renderer }}-debug-androidTest.apk InstrumentationTests${{ env.renderer }}.apk
 
-      - name: Install the sentry command line tool
+      - name: Install sentry-cli
         if: env.SENTRY_DSN != ''
-        run: curl -sL https://sentry.io/get-cli/ | bash
+        run: curl -sL https://sentry.io/get-cli/ | sh
 
       - name: Upload debug symbols to sentry
         if: env.SENTRY_DSN != ''
