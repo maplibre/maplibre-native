@@ -21,6 +21,7 @@ class FileSource;
 class AnnotationManager;
 class ImageManager;
 class GlyphManager;
+class LayoutResourceManager;
 
 namespace gfx {
 class DynamicTextureAtlas;
@@ -90,6 +91,8 @@ public:
     bool leaveOutEmptyTiles = false;
     /// With terrain on: util::TileCoverParameters::minZoomReach for the source's covers.
     std::optional<uint8_t> coverMinZoomReach = std::nullopt;
+    // Shared by the tiles of a map. A tile without one makes its own.
+    std::shared_ptr<LayoutResourceManager> layoutResourceManager = nullptr;
 };
 
 } // namespace mln
