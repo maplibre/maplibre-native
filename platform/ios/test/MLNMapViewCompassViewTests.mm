@@ -39,6 +39,55 @@
   XCTAssertNotNil(self.mapView.compassView.accessibilityHint);
 }
 
+- (void)testHiddenOrnamentsAreExcludedFromAccessibility {
+  UIWindow *window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+  [window addSubview:self.mapView];
+  [window makeKeyAndVisible];
+  MLNPointAnnotation *annotation = [[MLNPointAnnotation alloc] init];
+  annotation.coordinate = self.mapView.centerCoordinate;
+  annotation.title = @"Accessibility test annotation";
+  [self.mapView addAnnotation:annotation];
+  NSPredicate *annotationRendered =
+      [NSPredicate predicateWithBlock:^BOOL(id object, NSDictionary *bindings) {
+        for (NSInteger index = 0; index < [self.mapView accessibilityElementCount]; index++) {
+          if ([[[self.mapView accessibilityElementAtIndex:index] accessibilityLabel]
+                  isEqualToString:annotation.title]) {
+            return YES;
+          }
+        }
+        return NO;
+      }];
+  [self expectationForPredicate:annotationRendered evaluatedWithObject:nil handler:nil];
+  [self waitForExpectationsWithTimeout:10 handler:nil];
+
+  self.mapView.compassView.hidden = NO;
+  self.mapView.attributionButton.hidden = NO;
+  NSInteger countWithOrnaments = [self.mapView accessibilityElementCount];
+  for (NSUInteger mask = 0; mask < 4; mask++) {
+    self.mapView.compassView.hidden = (mask & 1) != 0;
+    self.mapView.attributionButton.hidden = (mask & 2) != 0;
+    NSInteger count = [self.mapView accessibilityElementCount];
+    XCTAssertEqual(count, countWithOrnaments - !!(mask & 1) - !!(mask & 2));
+    XCTAssertEqual([self.mapView indexOfAccessibilityElement:self.mapView.compassView],
+                   (mask & 1) ? NSNotFound : 0);
+    XCTAssertEqual([self.mapView indexOfAccessibilityElement:self.mapView.attributionButton],
+                   (mask & 2) ? NSNotFound : count - 1);
+
+    BOOL foundAnnotation = NO;
+    for (NSInteger index = 0; index < count; index++) {
+      id element = [self.mapView accessibilityElementAtIndex:index];
+      XCTAssertNotNil(element);
+      XCTAssertEqual([self.mapView indexOfAccessibilityElement:element], index);
+      XCTAssertFalse((mask & 1) && element == self.mapView.compassView);
+      XCTAssertFalse((mask & 2) && element == self.mapView.attributionButton);
+      if ([[element accessibilityLabel] isEqualToString:annotation.title]) {
+        foundAnnotation = YES;
+      }
+    }
+    XCTAssertTrue(foundAnnotation);
+  }
+}
+
 - (void)testVisibilityAdaptive {
   XCTAssertEqual(self.mapView.compassView.compassVisibility, MLNOrnamentVisibilityAdaptive,
                  @"Adaptive should be the default visibility setting.");
