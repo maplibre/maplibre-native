@@ -128,6 +128,9 @@ void TileLoader<T>::loadFromCache() {
                     resource.priorExpires = res.expires;
                     resource.priorEtag = res.etag;
                     resource.priorData = res.data;
+                    // Cache misses also set noContent, but only an unusable
+                    // cached response has mustRevalidate and a validator.
+                    priorNoContent = res.noContent && res.mustRevalidate && (res.etag || res.modified);
                 } else {
                     loadedData(res, Resource::LoadingMethod::CacheOnly);
                 }
@@ -172,10 +175,15 @@ void TileLoader<T>::loadedData(const Response& res, Resource::LoadingMethod meth
 
     if (res.notModified) {
         resource.priorExpires = res.expires;
-        // Do not notify the tile; when we get this message, it already has the
-        // current version of the data.
+        // The tile normally already has the current version of the data.
+        // An unusable cached no-content response is the exception.
         tile.setMetadata(res.modified, res.expires);
+        if (priorNoContent) {
+            priorNoContent = false;
+            tile.setData(nullptr);
+        }
     } else {
+        priorNoContent = false;
         resource.priorModified = res.modified;
         resource.priorExpires = res.expires;
         resource.priorEtag = res.etag;
