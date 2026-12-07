@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- MapLibre keeps its renderer for the lifetime of its process, so each renderer runs in a process of its own. -->
+        <activity android:name=".OpenGLDemoActivity" android:process=":opengl" android:exported="false" />
+        <activity android:name=".VulkanDemoActivity" android:process=":vulkan" android:exported="false" />
+    </application>
+</manifest>

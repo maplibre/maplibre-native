@@ -25,7 +25,7 @@ import org.maplibre.android.maps.Style
  * `-e style <uri>` loads another style instead, without the demo's controls, and `-e renderer opengl|vulkan` picks the
  * renderer of the multi-backend flavor.
  */
-class DemoActivity : Activity(), DemoScreen {
+open class DemoActivity : Activity(), DemoScreen {
     private lateinit var mapView: MapView
     private lateinit var action: TextView
     private lateinit var headers: LinearLayout
@@ -35,18 +35,13 @@ class DemoActivity : Activity(), DemoScreen {
 
     override val context: Context get() = this
 
+    /** The renderer to initialize MapLibre with, or null for the SDK's default. */
+    protected open val renderer: RenderingEngine.Type?
+        get() = if (BuildConfig.MULTI_BACKEND) Renderers.parse(intent.getStringExtra("renderer")) else null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val requestedRenderer = if (BuildConfig.MULTI_BACKEND) {
-            when (intent.getStringExtra("renderer")) {
-                "opengl" -> RenderingEngine.Type.OPENGL
-                "vulkan" -> RenderingEngine.Type.VULKAN
-                else -> null
-            }
-        } else {
-            null
-        }
-        MapLibre.getInstance(this, null, WellKnownTileServer.MapLibre, requestedRenderer)
+        MapLibre.getInstance(this, null, WellKnownTileServer.MapLibre, renderer)
 
         val demo = intent.getStringExtra("plugin")?.let { Demo.find(it) }
         mapView = MapView(this)
@@ -102,10 +97,7 @@ class DemoActivity : Activity(), DemoScreen {
             )
             addView(
                 TextView(context).apply {
-                    text = when (RenderingEngine.getCurrentType()) {
-                        RenderingEngine.Type.OPENGL -> "OpenGL"
-                        RenderingEngine.Type.VULKAN -> "Vulkan"
-                    }
+                    text = Renderers.name(RenderingEngine.getCurrentType())
                     setTextColor(Color.GRAY)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                     // A vertical LinearLayout stretches its children to its width, as wide as the title.
@@ -224,4 +216,17 @@ class DemoActivity : Activity(), DemoScreen {
         if (::mapView.isInitialized) mapView.onDestroy()
         super.onDestroy()
     }
+}
+
+/**
+ * Runs a demo with OpenGL in a process of its own, declared by the multi-backend flavor's manifest. MapLibre keeps the
+ * renderer it was initialized with for the lifetime of its process, so each renderer gets one.
+ */
+class OpenGLDemoActivity : DemoActivity() {
+    override val renderer get() = RenderingEngine.Type.OPENGL
+}
+
+/** Runs a demo with Vulkan in a process of its own, see [OpenGLDemoActivity]. */
+class VulkanDemoActivity : DemoActivity() {
+    override val renderer get() = RenderingEngine.Type.VULKAN
 }

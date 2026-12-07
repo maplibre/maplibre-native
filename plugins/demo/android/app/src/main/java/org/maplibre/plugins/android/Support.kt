@@ -250,6 +250,7 @@ class DemoColorPicker(
 class DemoSegments(
     context: Context,
     titles: List<String>,
+    initial: Int = 0,
     private val onSelect: (Int) -> Unit,
 ) : LinearLayout(context) {
     private val segments = titles.map { title ->
@@ -278,7 +279,7 @@ class DemoSegments(
             }
             addView(segment, LayoutParams(0, -2, 1f))
         }
-        highlight(0)
+        highlight(initial)
     }
 
     private fun highlight(index: Int) {
