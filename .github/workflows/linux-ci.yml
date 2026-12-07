@@ -236,7 +236,13 @@ jobs:
 
       - name: Run Benchmarks
         # excluding the API tests because they hang https://github.com/maplibre/maplibre-native/issues/1808
-        run: python3 vendor/benchmark/tools/compare.py --no-color benchmarks ./mbgl-benchmark-runner-main ./mbgl-benchmark-runner --benchmark_filter='^[^A][^P][^I].*' > benchmark_out.txt
+        # Both runners are built with coverage and would write the same .gcda files, which makes the second one crash at exit, so each gets its own coverage folder.
+        run: |
+          export GCOV_PREFIX_STRIP=5
+          filter='^[^A][^P][^I].*'
+          GCOV_PREFIX="$RUNNER_TEMP/gcov-main" ./mbgl-benchmark-runner-main --benchmark_filter="$filter" --benchmark_out=benchmark_main.json --benchmark_out_format=json > /dev/null
+          GCOV_PREFIX="$RUNNER_TEMP/gcov-pr" ./mbgl-benchmark-runner --benchmark_filter="$filter" --benchmark_out=benchmark_pr.json --benchmark_out_format=json > /dev/null
+          python3 vendor/benchmark/tools/compare.py --no-color benchmarks benchmark_main.json benchmark_pr.json > benchmark_out.txt
 
       - name: Upload benchmark results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
