@@ -213,6 +213,11 @@ jobs:
 
       - run: git submodule update --init --depth 1 vendor/benchmark
 
+      # tile_parse.benchmark.cpp reads its tiles from the tile spec repository and its test fixtures
+      - run: |
+          git submodule update --init --depth 1 vendor/maplibre-tile-spec
+          git -C vendor/maplibre-tile-spec submodule update --init --depth 1 test/mvt-fixtures
+
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: mbgl-benchmark-runner
@@ -231,7 +236,13 @@ jobs:
 
       - name: Run Benchmarks
         # excluding the API tests because they hang https://github.com/maplibre/maplibre-native/issues/1808
-        run: python3 vendor/benchmark/tools/compare.py --no-color benchmarks ./mbgl-benchmark-runner-main ./mbgl-benchmark-runner --benchmark_filter='^[^A][^P][^I].*' > benchmark_out.txt
+        # Both runners are built with coverage and would write the same .gcda files, which makes the second one crash at exit, so each gets its own coverage folder.
+        run: |
+          export GCOV_PREFIX_STRIP=5
+          filter='^[^A][^P][^I].*'
+          GCOV_PREFIX="$RUNNER_TEMP/gcov-main" ./mbgl-benchmark-runner-main --benchmark_filter="$filter" --benchmark_out=benchmark_main.json --benchmark_out_format=json > /dev/null
+          GCOV_PREFIX="$RUNNER_TEMP/gcov-pr" ./mbgl-benchmark-runner --benchmark_filter="$filter" --benchmark_out=benchmark_pr.json --benchmark_out_format=json > /dev/null
+          python3 vendor/benchmark/tools/compare.py --no-color benchmarks benchmark_main.json benchmark_pr.json > benchmark_out.txt
 
       - name: Upload benchmark results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
