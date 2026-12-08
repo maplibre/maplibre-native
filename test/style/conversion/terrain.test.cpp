@@ -5,6 +5,7 @@
 #include <mln/style/conversion_impl.hpp>
 #include <mln/style/terrain.hpp>
 
+#include <limits>
 #include <string>
 
 using namespace mln;
@@ -64,4 +65,36 @@ TEST(StyleConversion, TerrainExaggerationMustBeANumber) {
     std::string message;
     EXPECT_FALSE(parseTerrain(R"({"source": "dem", "exaggeration": "high"})", message));
     EXPECT_EQ("terrain exaggeration must be a number", message);
+}
+
+TEST(StyleConversion, TerrainExaggerationBelowZeroIsInvalid) {
+    std::string message;
+    EXPECT_FALSE(parseTerrain(R"({"source": "dem", "exaggeration": -3})", message));
+    EXPECT_EQ("terrain exaggeration must be a number of 0 or more", message);
+}
+
+TEST(StyleConversion, TerrainExaggerationOfZeroIsValid) {
+    std::string message;
+    const auto terrain = parseTerrain(R"({"source": "dem", "exaggeration": 0})", message);
+    ASSERT_TRUE(terrain);
+    EXPECT_FLOAT_EQ(0.0f, terrain->getExaggeration());
+}
+
+TEST(StyleConversion, TerrainExaggerationNotFiniteIsInvalid) {
+    std::string message;
+    // 1e39 is past the largest float
+    EXPECT_FALSE(parseTerrain(R"({"source": "dem", "exaggeration": 1e39})", message));
+    EXPECT_EQ("terrain exaggeration must be a number of 0 or more", message);
+}
+
+TEST(StyleTerrain, AnInvalidExaggerationIsNotTaken) {
+    Terrain terrain("dem", 2.0f);
+    terrain.setExaggeration(-3.0f);
+    EXPECT_FLOAT_EQ(2.0f, terrain.getExaggeration());
+    terrain.setExaggeration(std::numeric_limits<float>::quiet_NaN());
+    EXPECT_FLOAT_EQ(2.0f, terrain.getExaggeration());
+    terrain.setExaggeration(0.0f);
+    EXPECT_FLOAT_EQ(0.0f, terrain.getExaggeration());
+
+    EXPECT_FLOAT_EQ(0.0f, Terrain("dem", -3.0f).getExaggeration());
 }
