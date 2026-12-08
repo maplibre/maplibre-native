@@ -140,7 +140,18 @@ Matrix nodeMatrix(const tg3_node& node) {
     translation.value[14] = node.translation[2];
     Matrix rotation = identity();
     {
-        const double x = node.rotation[0], y = node.rotation[1], z = node.rotation[2], w = node.rotation[3];
+        // The spec wants a unit quaternion, but a file can hold any: a scaled one would scale and shear the model.
+        double x = node.rotation[0], y = node.rotation[1], z = node.rotation[2], w = node.rotation[3];
+        const double length = std::sqrt(x * x + y * y + z * z + w * w);
+        if (length > std::numeric_limits<double>::epsilon()) {
+            x /= length;
+            y /= length;
+            z /= length;
+            w /= length;
+        } else {
+            x = y = z = 0.0;
+            w = 1.0;
+        }
         rotation.value[0] = 1.0 - 2.0 * (y * y + z * z);
         rotation.value[1] = 2.0 * (x * y + z * w);
         rotation.value[2] = 2.0 * (x * z - y * w);

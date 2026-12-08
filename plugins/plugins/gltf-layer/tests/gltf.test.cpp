@@ -459,6 +459,15 @@ TEST(GltfLayer, NodeGraph) {
     EXPECT_NEAR(modelNormal(bucket, 3)[1], normal, 1e-6);
     layer.destroy_layout(instance);
     layer.destroy_resource(model);
+
+    // A rotation that is not a unit quaternion is normalized rather than scaling and shearing the model: [0, 0, 1, 1]
+    // is a quarter turn about z, which takes (1, 0, 0) to (0, 1, 0).
+    model = createModel(layer, meshGLB(R"("nodes":[{"mesh":0,"rotation":[0,0,1,1]}],)"));
+    bucket = layOut(layer, {{0, 0}}, {model}, instance);
+    EXPECT_NEAR(modelPosition(bucket, 1)[0], 0, 1e-6);
+    EXPECT_NEAR(modelPosition(bucket, 1)[1], 1, 1e-6);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
 }
 
 TEST(GltfLayer, HostileAssets) {
