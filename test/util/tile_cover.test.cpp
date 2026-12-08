@@ -1075,3 +1075,42 @@ TEST(TileCover, CoverWithoutElevationMatchesFlatProvidersAcrossPitchedViews) {
         }
     }
 }
+
+// Pins the adaptive cover, which no other test in this file reads. The cover without a provider
+// is compared against providers elsewhere, so a change that moves the adaptive cover the same way
+// for all of them would pass that test; this one fails on it.
+TEST(TileCover, AdaptiveCoverPerZoomIsPinned) {
+    struct Case {
+        LatLng center;
+        double zoom;
+        double bearing;
+        double pitch;
+        bool roundZoom;
+        std::string perZoom; // "zoom=count" for every zoom the cover uses
+    };
+    const std::array<Case, 6> cases{{
+        {{38.692, -120.095}, 12.0, 30.0, 62.0, false, "9=1 10=1 11=3 13=5"},
+        {{38.692, -120.095}, 12.0, 30.0, 62.0, true, "10=2 11=1 12=3 13=5"},
+        {{38.692, -120.095}, 11.0, 200.0, 75.0, false, "3=1 4=1 5=3 6=1 7=1 8=1 9=2 10=4 11=3 12=2"},
+        {{38.692, -120.095}, 11.0, 200.0, 75.0, true, "3=1 4=1 5=3 6=1 7=1 8=1 9=2 10=4 11=2 12=5"},
+        {{-33.9, 151.2}, 9.5, 310.0, 80.0, false, "1=1 2=1 3=1 4=1 5=3 7=1 8=3 9=3 10=3 11=2"},
+        {{-33.9, 151.2}, 9.5, 310.0, 80.0, true, "1=1 2=1 3=1 4=1 5=3 7=1 8=3 9=3 10=3 11=1 12=1"},
+    }};
+    for (const auto& c : cases) {
+        Transform transform;
+        transform.resize({512, 512});
+        transform.setMaxPitch(85.0);
+        transform.jumpTo(
+            CameraOptions().withCenter(c.center).withZoom(c.zoom).withBearing(c.bearing).withPitch(c.pitch));
+        util::TileCoverParameters params{.transformState = transform.getState(), .tileLodMode = TileLodMode::Adaptive};
+        params.roundZoom = c.roundZoom;
+        std::map<int, int> counts;
+        for (const auto& tile : util::tileCover(params, static_cast<uint8_t>(std::floor(c.zoom)), zoomRange)) {
+            counts[tile.canonical.z]++;
+        }
+        std::string got;
+        for (const auto& [zoom, count] : counts)
+            got += (got.empty() ? "" : " ") + std::to_string(zoom) + "=" + std::to_string(count);
+        EXPECT_EQ(c.perZoom, got) << "pitch " << c.pitch << " roundZoom " << c.roundZoom;
+    }
+}

@@ -483,17 +483,16 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
             const bool visible = node.fullyVisible || elevated ||
                                  frustum.intersectsPrecise(node.aabb, true) != IntersectionResult::Separate;
             if (visible) {
-                const OverscaledTileID id = {
-                    node.zoom == maxZoom ? overscaledZoom : node.zoom, node.wrap, node.zoom, node.x, node.y};
-                vec3 coordToLoadFirst = (state.tileLodMode == TileLodMode::Distance) ? cameraCoord : centerCoord;
-                const double dx = node.wrap * numTiles + node.x + 0.5 - coordToLoadFirst[0];
-                const double dy = node.y + 0.5 - coordToLoadFirst[1];
-
                 if constexpr (limited) {
                     const double key = tileKey(node);
                     queue.push_back({key, true, std::move(node)});
                     std::push_heap(queue.begin(), queue.end(), later);
                 } else {
+                    const OverscaledTileID id = {
+                        node.zoom == maxZoom ? overscaledZoom : node.zoom, node.wrap, node.zoom, node.x, node.y};
+                    vec3 coordToLoadFirst = (state.tileLodMode == TileLodMode::Distance) ? cameraCoord : centerCoord;
+                    const double dx = node.wrap * numTiles + node.x + 0.5 - coordToLoadFirst[0];
+                    const double dy = node.y + 0.5 - coordToLoadFirst[1];
                     result.push_back({.id = id, .sqrDist = dx * dx + dy * dy});
                 }
             }
