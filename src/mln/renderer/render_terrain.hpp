@@ -452,6 +452,10 @@ public:
         const DEMData* data;
     };
 
+    /// Starts a DEM frame as update() does, with `tiles` as what the DEM source holds, so a test can
+    /// drive getTerrainData without a map. The data must outlive this object.
+    void startDEMFrameForTesting(gfx::Context&, std::vector<DEMPiece> tiles);
+
     /**
      * @brief The DEM image of `tileID` put together from DEM tiles deeper than it (`pieces`, in any
      * order; a deeper one wins where they overlap) over `ancestor`, a shallower tile that
@@ -682,6 +686,10 @@ private:
         uint64_t sampledAt = 0;
     };
     std::map<UnwrappedTileID, DEMComposite> demComposites;
+    // Empty outside tests (startDEMFrameForTesting)
+    std::vector<DEMPiece> demTilesForTesting;
+    // What every DEM frame starts with
+    void beginDEMFrame();
     // The most put-together textures kept (about 1 MB each); the ones bound longest ago go first
     static constexpr size_t maxDEMComposites = 32;
     // How many are made in one frame (one is a few milliseconds of CPU and a 1 MB upload); the

@@ -627,6 +627,21 @@ void RenderTerrain::prepareSource(RenderOrchestrator& orchestrator) {
     }
 }
 
+void RenderTerrain::beginDEMFrame() {
+    ++demUpdateCounter;
+    compositesMadeThisFrame = 0;
+}
+
+void RenderTerrain::startDEMFrameForTesting(gfx::Context& context, std::vector<DEMPiece> tiles) {
+    beginDEMFrame();
+    demTilesForTesting = std::move(tiles);
+    for (const auto& [id, data] : demTilesForTesting) {
+        if (!demTextures.contains(id)) {
+            demTextures[id] = {.texture = createDEMTexture(context, *data), .dim = data->dim, .data = data};
+        }
+    }
+}
+
 void RenderTerrain::update(RenderOrchestrator& orchestrator,
                            gfx::ShaderRegistry& shaders,
                            gfx::Context& context,
@@ -735,8 +750,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     // Make a texture for each loaded DEM tile related to the mesh tile set; a loaded tile
     // unrelated to it gets none. The DEM source's cover is not capped where the mesh is, so it
     // holds such tiles.
-    ++demUpdateCounter;
-    compositesMadeThisFrame = 0;
+    beginDEMFrame();
 #if MLN_RENDER_BACKEND_OPENGL
     // This frame's DEM data by tile, for packing a tile into the GL array once a mesh tile binds it
     std::unordered_map<UnwrappedTileID, const DEMData*> frameDEMData;
@@ -1568,7 +1582,11 @@ RenderTerrain::DEMComposite* RenderTerrain::finerDEMTexture(const UnwrappedTileI
     // Only a DEM tile the source still holds has data to read: a texture can outlive its tile
     std::vector<DEMPiece> pieces;
     DEMPiece ancestor{.id = tileID, .data = nullptr};
-    for (const auto& loaded : loadedDEMTiles(demSource)) {
+    auto held = loadedDEMTiles(demSource);
+    for (const auto& [id, data] : demTilesForTesting) {
+        held.push_back({.id = id, .data = data});
+    }
+    for (const auto& loaded : held) {
         if (underTile(loaded.id)) {
             pieces.push_back({.id = loaded.id, .data = loaded.data});
         } else if (ancestorID && loaded.id == *ancestorID) {

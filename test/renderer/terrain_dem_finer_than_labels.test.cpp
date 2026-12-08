@@ -3,17 +3,26 @@
 #include <mln/test/map_adapter.hpp>
 
 #include <mln/geometry/dem_data.hpp>
+#include <mln/gfx/backend_scope.hpp>
+#include <mln/gfx/context.hpp>
+#include <mln/gfx/headless_backend.hpp>
 #include <mln/gfx/headless_frontend.hpp>
+#include <mln/gfx/renderer_backend.hpp>
+#include <mln/gfx/texture2d.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/renderer/render_terrain.hpp>
 #include <mln/style/image.hpp>
 #include <mln/style/style.hpp>
+#include <mln/style/terrain_impl.hpp>
 #include <mln/util/image.hpp>
+#include <mln/util/immutable.hpp>
 #include <mln/util/run_loop.hpp>
 
 #include <cmath>
 #include <functional>
+#include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -279,4 +288,46 @@ TEST(TerrainDEMFinerThanLabels, ComposeKeepsTerrariumHeights) {
         Tileset::RasterEncoding::Terrarium);
     EXPECT_NEAR(composed.getElevation(2, 2), 1234.5, 0.01);
     EXPECT_NEAR(composed.getElevation(13, 13), 0.0, 0.01);
+}
+
+// Finer DEM tiles arriving under several layer tiles at once: one height texture is made a frame, the
+// others keep what they had (nothing, or the texture made earlier) until a later frame
+TEST(TerrainDEMFinerThanLabels, OneHeightTextureIsMadeAFrame) {
+    const auto backend = gfx::HeadlessBackend::Create({32, 32});
+    const gfx::BackendScope scope{*backend->getRendererBackend()};
+    gfx::Context& context = backend->getRendererBackend()->getContext();
+
+    const DEMData dem = makeDEM(composeDim, [](int32_t, int32_t) { return 100.0; });
+    RenderTerrain terrain(makeMutable<style::Terrain::Impl>());
+    const std::vector<UnwrappedTileID> layerTiles{{12, 2161, 1457}, {12, 2162, 1457}, {12, 2163, 1457}};
+    std::vector<std::shared_ptr<gfx::Texture2D>> bound(layerTiles.size());
+    std::vector<RenderTerrain::DEMPiece> held;
+
+    // Loads one more zoom-13 tile under each layer tile, then draws frames until all have caught up
+    const auto loadUnderEach = [&](uint32_t column) {
+        for (const auto& tile : layerTiles) {
+            held.push_back(
+                {.id = UnwrappedTileID(13, tile.canonical.x * 2 + column, tile.canonical.y * 2), .data = &dem});
+        }
+        std::set<size_t> remade;
+        for (size_t frame = 1; frame <= layerTiles.size() + 1; ++frame) {
+            terrain.startDEMFrameForTesting(context, held);
+            size_t madeThisFrame = 0;
+            for (size_t i = 0; i < layerTiles.size(); ++i) {
+                const auto data = terrain.getTerrainData(layerTiles[i], context);
+                const auto texture = data ? data->demTexture : nullptr;
+                if (texture != bound[i]) {
+                    ASSERT_TRUE(texture);
+                    EXPECT_TRUE(remade.insert(i).second) << "made twice from the same tiles";
+                    bound[i] = texture;
+                    ++madeThisFrame;
+                }
+            }
+            EXPECT_EQ(madeThisFrame, frame <= layerTiles.size() ? 1u : 0u) << "frame " << frame;
+        }
+        EXPECT_EQ(remade.size(), layerTiles.size());
+    };
+
+    loadUnderEach(0); // first textures
+    loadUnderEach(1); // each is made again
 }
