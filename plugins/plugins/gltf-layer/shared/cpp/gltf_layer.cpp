@@ -396,20 +396,27 @@ bool appendPrimitive(Parser& parser,
         }
     }
     const uint64_t indexCount = indices ? indices->count - indices->count % 3 : positions.count - positions.count % 3;
-    if (positions.count > maxModelVertices - parser.verticesRead) {
+    const bool hasMaterial = primitive.material >= 0 &&
+                             static_cast<uint32_t>(primitive.material) < source.materials_count;
+    // Every pass culls back faces, as glTF has it for a material that is not double sided. A double-sided one is
+    // emitted twice: as it is, and turned around, with its winding reversed and its normals negated, so it shows and
+    // is lit from behind. The two copies never draw together, as one of them is always culled.
+    const bool doubleSided = hasMaterial && source.materials[primitive.material].double_sided;
+    const uint64_t copies = doubleSided ? 2 : 1;
+    if (copies * positions.count > maxModelVertices - parser.verticesRead) {
         parser.error = "GLB has more than " + std::to_string(maxModelVertices) + " vertices";
         return false;
     }
-    if (indexCount > maxModelIndices - parser.indicesRead) {
+    if (copies * indexCount > maxModelIndices - parser.indicesRead) {
         parser.error = "GLB has more than " + std::to_string(maxModelIndices) + " indices";
         return false;
     }
-    parser.verticesRead += positions.count;
-    parser.indicesRead += indexCount;
+    parser.verticesRead += copies * positions.count;
+    parser.indicesRead += copies * indexCount;
     // Textures are not part of the plugin ABI, so only the material's base color factor is honored.
     double color[4]{0.72, 0.64, 0.48, 1.0};
     int32_t material = -1;
-    if (primitive.material >= 0 && static_cast<uint32_t>(primitive.material) < source.materials_count) {
+    if (hasMaterial) {
         material = primitive.material;
         const auto& gltfMaterial = source.materials[material];
         const auto& factor = gltfMaterial.pbr_metallic_roughness.base_color_factor;
@@ -447,6 +454,14 @@ bool appendPrimitive(Parser& parser,
         vertex.material = material;
         output.vertices.push_back(vertex);
     }
+    const auto backOffset = static_cast<uint32_t>(output.vertices.size());
+    if (doubleSided) {
+        for (size_t i = 0; i < positions.count; ++i) {
+            ModelVertex vertex = output.vertices[vertexOffset + i];
+            for (float& value : vertex.normal) value = -value;
+            output.vertices.push_back(vertex);
+        }
+    }
     for (size_t triangle = 0; triangle < indexCount; triangle += 3) {
         uint64_t corners[3];
         for (size_t corner = 0; corner < 3; ++corner) {
@@ -457,6 +472,11 @@ bool appendPrimitive(Parser& parser,
         if (corners[0] >= positions.count || corners[1] >= positions.count || corners[2] >= positions.count) continue;
         if (mirrored) std::swap(corners[1], corners[2]);
         for (const uint64_t corner : corners) output.indices.push_back(vertexOffset + static_cast<uint32_t>(corner));
+        if (doubleSided) {
+            for (const uint64_t corner : {corners[0], corners[2], corners[1]}) {
+                output.indices.push_back(backOffset + static_cast<uint32_t>(corner));
+            }
+        }
     }
     return true;
 }
@@ -1031,9 +1051,9 @@ const mln_plugin_shader_descriptor_v1 shaders[] = {
      0,
      0},
 };
-// Every drawable is drawn once for each enabled pass; evaluateLayer enables the ones the layer needs. Only the
-// overlay pass culls, as the depth test orders the faces of the others, and glTF materials may be double sided, which
-// the plugin does not read.
+// Every drawable is drawn once for each enabled pass; evaluateLayer enables the ones the layer needs. Every pass culls
+// back faces, as glTF does for a material that is not double sided; a double-sided one carries a turned-around copy,
+// see appendPrimitive.
 enum Pass : uint32_t {
     // A model is drawn as fill-extrusion draws a translucent one: depth first, then only its nearest surface, once per
     // pixel across the layer, so it neither shows its inner faces nor blends a pixel twice. A model behind another is
@@ -1044,14 +1064,13 @@ enum Pass : uint32_t {
     TranslucentDepthPass,
     TranslucentColorPass,
     // A model with `model-occlusion` false, drawn over everything beneath it. It cannot be depth tested, as the map's
-    // depth is what it ignores, so its back faces are culled instead of hidden by its front ones. That orders a convex
-    // mesh only: where front faces overlap, as with a wheel in front of a car's body, they draw in mesh order. A
-    // double-sided material, which glTF draws from behind as well, is culled from behind like any other.
+    // depth is what it ignores, so only the culling of back faces hides them. That orders a convex mesh only: where
+    // front faces overlap, as with a wheel in front of a car's body, they draw in mesh order.
     OverlayPass,
 };
 constexpr mln_plugin_draw_pass_v1 passes[] = {
-    {sizeof(mln_plugin_draw_pass_v1), 1, 1, 0, 0, 0, MLN_PLUGIN_CULL_NONE},
-    {sizeof(mln_plugin_draw_pass_v1), 1, 1, 1, 1, 1, MLN_PLUGIN_CULL_NONE},
+    {sizeof(mln_plugin_draw_pass_v1), 1, 1, 0, 0, 0, MLN_PLUGIN_CULL_BACK_CCW},
+    {sizeof(mln_plugin_draw_pass_v1), 1, 1, 1, 1, 1, MLN_PLUGIN_CULL_BACK_CCW},
     {sizeof(mln_plugin_draw_pass_v1), 0, 0, 1, 1, 0, MLN_PLUGIN_CULL_BACK_CCW},
 };
 

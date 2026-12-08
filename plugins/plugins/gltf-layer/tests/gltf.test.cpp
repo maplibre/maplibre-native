@@ -236,8 +236,9 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     // A 3D layer with a depth and a color pass, and an overlay pass, chosen per frame.
     ASSERT_TRUE(layer.is_3d && layer.draw_pass_count == 3 && layer.evaluate_layer);
     ASSERT_TRUE(!layer.draw_passes[0].color_write && layer.draw_passes[0].depth_write &&
-                layer.draw_passes[1].stencil_dedup && !layer.draw_passes[2].depth_test &&
-                layer.draw_passes[2].cull == MLN_PLUGIN_CULL_BACK_CCW);
+                layer.draw_passes[1].stencil_dedup && !layer.draw_passes[2].depth_test);
+    // Every pass culls back faces, as glTF does for a material that is not double sided.
+    for (size_t i = 0; i < layer.draw_pass_count; ++i) ASSERT_EQ(layer.draw_passes[i].cull, MLN_PLUGIN_CULL_BACK_CCW);
     // An occluded layer: the depth then color passes, whatever its opacity, as a material may be translucent even when
     // the layer is not. Without occlusion: the overlay pass only. Transparent: nothing.
     ASSERT_EQ(enabledPasses(layer, {cameraNumber("model-opacity", 1), cameraBoolean("model-occlusion", true)}), 0b011u);
@@ -819,6 +820,47 @@ TEST(GltfLayer, AlphaModes) {
     EXPECT_NEAR(alpha("{" + color + R"(,"alphaMode":"BLEND"})"), 0.4f, 1e-6);
     EXPECT_EQ(alpha("{" + color + R"(,"alphaMode":"MASK","alphaCutoff":0.3})"), 1.0f);
     ASSERT_TRUE(rejected(layer, materialGLB("{" + color + R"(,"alphaMode":"MASK"})")));
+}
+
+TEST(GltfLayer, DoubleSided) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+    void* instance = nullptr;
+    const auto windingZ = [](const mln_plugin_bucket_v1& bucket, size_t first) {
+        const float* a = modelPosition(bucket, bucket.indices[first]);
+        const float* b = modelPosition(bucket, bucket.indices[first + 1]);
+        const float* c = modelPosition(bucket, bucket.indices[first + 2]);
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    };
+
+    // A material that is not double sided is drawn once, and its back is culled.
+    void* model = createModel(layer, materialGLB("{}"));
+    auto bucket = layOut(layer, {{0, 0}}, {model}, instance);
+    ASSERT_EQ(bucket.vertex_streams[0].vertex_count, 3u);
+    ASSERT_EQ(bucket.index_count, 3u);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
+
+    // A double-sided one is drawn turned around as well: its winding is reversed, so its back passes the culling, and
+    // its normals are negated, so its back is lit as its front is.
+    model = createModel(layer, materialGLB(R"({"doubleSided":true})"));
+    bucket = layOut(layer, {{0, 0}}, {model}, instance);
+    ASSERT_EQ(bucket.vertex_streams[0].vertex_count, 6u);
+    ASSERT_EQ(bucket.index_count, 6u);
+    EXPECT_GT(windingZ(bucket, 0), 0.0f);
+    EXPECT_LT(windingZ(bucket, 3), 0.0f);
+    // The back triangle's corners are the front one's, in reverse, each in the same place and facing the other way.
+    const size_t reversed[3] = {0, 2, 1};
+    for (size_t corner = 0; corner < 3; ++corner) {
+        const auto back = bucket.indices[3 + corner];
+        const auto front = bucket.indices[reversed[corner]];
+        for (size_t axis = 0; axis < 3; ++axis) {
+            EXPECT_EQ(modelPosition(bucket, back)[axis], modelPosition(bucket, front)[axis]);
+            EXPECT_EQ(modelNormal(bucket, back)[axis], -modelNormal(bucket, front)[axis]);
+        }
+    }
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
 }
 
 TEST(GltfLayer, StillImage) {
