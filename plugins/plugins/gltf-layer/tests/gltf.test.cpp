@@ -107,8 +107,8 @@ std::vector<uint8_t> meshGLB(const std::string& graph,
                    std::move(bin));
 }
 
-// The bytes of one laid-out vertex: anchor, mesh position, normal, color and variant color.
-constexpr size_t vertexStride = 60;
+// The bytes of one laid-out vertex: anchor, mesh position, normal, color, variant color and tint weight.
+constexpr size_t vertexStride = 64;
 
 // The mesh-space position (the `model` attribute) of vertex `index` of a laid-out bucket.
 const float* modelPosition(const mln_plugin_bucket_v1& bucket, size_t index) {
@@ -194,6 +194,17 @@ uint32_t enabledPasses(const mln_plugin_layer_type_v1& layer, const std::vector<
     output.enabled_passes = 0xff;
     EXPECT_EQ(layer.evaluate_layer(values.data(), values.size(), &output), MLN_PLUGIN_STATUS_OK);
     return output.enabled_passes;
+}
+
+// The paint or layout property of `layer` named `name`.
+const mln_plugin_property_descriptor_v1& propertyNamed(const mln_plugin_layer_type_v1& layer, std::string_view name) {
+    for (size_t i = 0; i < layer.property_count; ++i) {
+        if (std::string_view(layer.properties[i].name.data, layer.properties[i].name.size) == name) {
+            return layer.properties[i];
+        }
+    }
+    ADD_FAILURE() << "No property " << name;
+    return layer.properties[0];
 }
 
 void* createModel(const mln_plugin_layer_type_v1& layer, const std::vector<uint8_t>& glb) {
@@ -407,9 +418,8 @@ TEST(GltfLayer, MaterialVariants) {
     void* instance = nullptr;
 
     // `model-variant` is a paint property with transitions, bound to the shader like the others.
-    const auto& property = layer.properties[layer.property_count - 1];
-    ASSERT_TRUE(std::string_view(property.name.data, property.name.size) == "model-variant" &&
-                property.type == MLN_PLUGIN_VALUE_FLOAT && !property.is_layout && property.supports_transitions &&
+    const auto& property = propertyNamed(layer, "model-variant");
+    ASSERT_TRUE(property.type == MLN_PLUGIN_VALUE_FLOAT && !property.is_layout && property.supports_transitions &&
                 property.has_minimum && property.minimum == 0 && property.has_maximum && property.maximum == 1);
 
     // Each vertex carries its material's color in the first variant next to its own color.
@@ -568,4 +578,64 @@ TEST(GltfLayer, HostileAssets) {
     ASSERT_LE(bucket.vertex_streams[0].vertex_count, size_t{1} << 20);
     layer.destroy_layout(instance);
     layer.destroy_resource(model);
+}
+
+namespace {
+// The tint weight (the `a_tint_weight` attribute) of vertex `index` of a laid-out bucket.
+float tintWeight(const mln_plugin_bucket_v1& bucket, size_t index) {
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * vertexStride + 60)[0];
+}
+
+// A triangle whose material carries `extras`, a JSON object, or none when it is empty.
+std::vector<uint8_t> extrasTriangleGLB(const std::string& extras) {
+    const std::string material = extras.empty() ? "" : R"(,"extras":)" + extras;
+    return makeGLB(
+        R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],)"
+        R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,1,1,1]})" +
+            material + R"(}],)" + R"("buffers":[{"byteLength":44}],)" + triangleViews + "," + triangleAccessors + "}",
+        triangleBuffer());
+}
+} // namespace
+
+TEST(GltfLayer, MaterialTint) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+    void* instance = nullptr;
+
+    // `model-tint` is a color paint property with transitions, transparent by default so nothing is recolored.
+    const auto& property = propertyNamed(layer, "model-tint");
+    ASSERT_TRUE(property.type == MLN_PLUGIN_VALUE_COLOR && !property.is_layout && property.supports_transitions &&
+                property.default_value.data.color_value.a == 0);
+
+    // A color binding takes one attribute for each endpoint and a float4 in the uniform block.
+    const auto& shader = layer.shaders[0];
+    const auto& binding = shader.property_bindings[shader.property_binding_count - 1];
+    ASSERT_TRUE(std::string_view(binding.property_name.data, binding.property_name.size) == "model-tint" &&
+                binding.encoding == MLN_PLUGIN_PROPERTY_ENCODING_COLOR &&
+                binding.minimum_attribute_id != binding.maximum_attribute_id &&
+                binding.maximum_attribute_id < shader.attribute_count &&
+                binding.uniform_byte_offset + 16 <= shader.uniform_blocks[0].byte_size);
+
+    // Each vertex carries its material's `extras.tint`, clamped to 0...1; a boolean is all or nothing.
+    const std::pair<const char*, float> cases[] = {
+        {R"({"tint":true})", 1.0f},
+        {R"({"tint":false})", 0.0f},
+        {R"({"tint":0.25})", 0.25f},
+        {R"({"tint":1})", 1.0f},
+        {R"({"tint":4})", 1.0f},
+        {R"({"tint":-1})", 0.0f},
+        {R"({"tint":"yes"})", 0.0f},
+        {R"({"other":1})", 0.0f},
+        {"", 0.0f},
+    };
+    for (const auto& [extras, expected] : cases) {
+        void* model = createModel(layer, extrasTriangleGLB(extras));
+        const auto bucket = layOut(layer, {{0, 0}}, {model}, instance);
+        for (size_t vertex = 0; vertex < 3; ++vertex) {
+            ASSERT_EQ(tintWeight(bucket, vertex), expected) << extras;
+        }
+        layer.destroy_layout(instance);
+        layer.destroy_resource(model);
+    }
 }
