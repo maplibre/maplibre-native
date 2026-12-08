@@ -8,6 +8,7 @@
 #include <mln/gfx/renderer_backend.hpp>
 #include <mln/gfx/renderable.hpp>
 #include <mln/gfx/upload_pass.hpp>
+#include <mln/gfx/vertex_attribute.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/pattern_atlas.hpp>
 #include <mln/renderer/renderer_observer.hpp>
