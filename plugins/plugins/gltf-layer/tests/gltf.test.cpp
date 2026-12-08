@@ -590,12 +590,12 @@ const float* tintWeight(const mln_plugin_bucket_v1& bucket, size_t index) {
 // A triangle whose material carries `extras`, a JSON object, or none when it is empty.
 std::vector<uint8_t> extrasTriangleGLB(const std::string& extras) {
     const std::string material = extras.empty() ? "" : R"(,"extras":)" + extras;
-    return makeGLB(
-        R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
-        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],)"
-        R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,1,1,1]})" +
-            material + R"(}],)" + R"("buffers":[{"byteLength":44}],)" + triangleViews + "," + triangleAccessors + "}",
-        triangleBuffer());
+    return makeGLB(R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+                   R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],)"
+                   R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,1,1,1]})" +
+                       material + R"(}],)" + R"("buffers":[{"byteLength":44}],)" + triangleViews + "," +
+                       triangleAccessors + "}",
+                   triangleBuffer());
 }
 } // namespace
 

@@ -866,13 +866,13 @@ const mln_plugin_shader_attribute_v1 shaderAttributes[] = {
 };
 static_assert(std::size(shaderAttributes) <= MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES);
 
-constexpr mln_plugin_shader_property_binding_v1 binding(mln_plugin_string name,
-                                                        uint32_t uniformOffset,
-                                                        uint32_t attribute,
-                                                        uint32_t interpolationIndex,
-                                                        mln_plugin_property_encoding_v1 encoding =
-                                                            MLN_PLUGIN_PROPERTY_ENCODING_FLOAT,
-                                                        uint32_t maximumAttribute = 0) {
+constexpr mln_plugin_shader_property_binding_v1 binding(
+    mln_plugin_string name,
+    uint32_t uniformOffset,
+    uint32_t attribute,
+    uint32_t interpolationIndex,
+    mln_plugin_property_encoding_v1 encoding = MLN_PLUGIN_PROPERTY_ENCODING_FLOAT,
+    uint32_t maximumAttribute = 0) {
     mln_plugin_shader_property_binding_v1 b{};
     b.struct_size = sizeof(b);
     b.property_name = name;
