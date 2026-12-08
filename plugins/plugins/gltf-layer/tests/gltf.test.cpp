@@ -628,3 +628,68 @@ TEST(GltfLayer, MaterialColors) {
     layer.destroy_layout(instance);
     layer.destroy_resource(model);
 }
+
+namespace {
+void appendFloat(std::vector<uint8_t>& out, float value) {
+    const auto offset = out.size();
+    out.resize(offset + sizeof(value));
+    std::memcpy(out.data() + offset, &value, sizeof(value));
+}
+
+// One mesh of `primitives` primitives, the first drawing the triangle of triangleGLB and every other one reading the
+// POSITION accessor `positions` and the index accessor `indices`, whose buffer views `views` are in `bin` after the
+// triangle's.
+std::vector<uint8_t> manyPrimitivesGLB(size_t primitives,
+                                       std::vector<uint8_t> bin,
+                                       const std::string& positions,
+                                       const std::string& indices,
+                                       const std::string& views) {
+    // meshGLB wraps the primitive in braces, so the list goes without the outer two.
+    std::string list = R"("attributes":{"POSITION":0},"indices":1)";
+    for (size_t i = 1; i < primitives; ++i) list += R"(},{"attributes":{"POSITION":2},"indices":3)";
+    return meshGLB(R"("scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)",
+                   R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
+                   R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},)" +
+                       positions + "," + indices + "]",
+                   R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},)"
+                   R"({"buffer":0,"byteOffset":36,"byteLength":6},)" +
+                       views + "]",
+                   std::move(bin),
+                   list);
+}
+} // namespace
+
+TEST(GltfLayer, UnreadableAttributes) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+
+    // A primitive whose positions are not finite would reach the GPU as is, so it is not drawn, and the other
+    // primitives are.
+    {
+        std::vector<uint8_t> bin = triangleBuffer();
+        bin.resize(44);
+        for (int i = 0; i < 1000; ++i) {
+            for (const float value : {0.0f, 0.0f, i == 999 ? std::nanf("") : 0.0f}) appendFloat(bin, value);
+        }
+        for (uint16_t index : {0, 1, 2}) append16(bin, index);
+        void* model = createModel(
+            layer,
+            manyPrimitivesGLB(2,
+                              bin,
+                              R"({"bufferView":2,"componentType":5126,"count":1000,"type":"VEC3"})",
+                              R"({"bufferView":3,"componentType":5123,"count":3,"type":"SCALAR"})",
+                              R"({"buffer":0,"byteOffset":44,"byteLength":12000},)"
+                              R"({"buffer":0,"byteOffset":12044,"byteLength":6})"));
+        void* instance = nullptr;
+        const auto bucket = layOut(layer, {{0, 0}}, {model}, instance);
+        ASSERT_EQ(bucket.vertex_streams[0].vertex_count, 3u);
+        layer.destroy_layout(instance);
+        layer.destroy_resource(model);
+    }
+
+    // Positions of a component type no glTF attribute uses, here unsigned int, are not read.
+    ASSERT_TRUE(rejected(layer,
+                         meshGLB(R"("scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)",
+                                 R"("accessors":[{"bufferView":0,"componentType":5125,"count":3,"type":"VEC3"},)"
+                                 R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}])")));
+}

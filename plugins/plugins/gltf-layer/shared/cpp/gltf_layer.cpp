@@ -332,6 +332,26 @@ struct Parser {
     std::string error;
 };
 
+// Whether a vertex attribute accessor holds a component type the plugin reads: float, or the integer types
+// KHR_mesh_quantization allows. A double or an unsigned int is no valid POSITION or NORMAL.
+bool attributeType(const tg3_accessor& accessor) {
+    switch (accessor.component_type) {
+        case TG3_COMPONENT_TYPE_FLOAT:
+            return true;
+        case TG3_COMPONENT_TYPE_BYTE:
+        case TG3_COMPONENT_TYPE_UNSIGNED_BYTE:
+        case TG3_COMPONENT_TYPE_SHORT:
+        case TG3_COMPONENT_TYPE_UNSIGNED_SHORT:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool finite(const float (&vector)[3]) {
+    return std::isfinite(vector[0]) && std::isfinite(vector[1]) && std::isfinite(vector[2]);
+}
+
 // Appends a triangle primitive to the model. A primitive the plugin cannot draw is skipped; false rejects the whole
 // model, with `parser.error` saying why. `mirrored` is whether `transform` turns triangles inside out, which the
 // primitive undoes by swapping two corners of each.
@@ -345,10 +365,14 @@ bool appendPrimitive(Parser& parser,
     // A mode of -1 is the default, which is triangles.
     if (primitive.mode != TG3_MODE_TRIANGLES && primitive.mode != -1) return true;
     const int positionIndex = attributeAccessor(source, primitive, "POSITION");
-    if (positionIndex < 0 || !readable(source, source.accessors[positionIndex], TG3_TYPE_VEC3)) return true;
+    if (positionIndex < 0 || !readable(source, source.accessors[positionIndex], TG3_TYPE_VEC3) ||
+        !attributeType(source.accessors[positionIndex])) {
+        return true;
+    }
     const auto& positions = source.accessors[positionIndex];
     const int normalIndex = attributeAccessor(source, primitive, "NORMAL");
     const tg3_accessor* normals = normalIndex >= 0 && readable(source, source.accessors[normalIndex], TG3_TYPE_VEC3) &&
+                                          attributeType(source.accessors[normalIndex]) &&
                                           source.accessors[normalIndex].count >= positions.count
                                       ? &source.accessors[normalIndex]
                                       : nullptr;
@@ -383,6 +407,9 @@ bool appendPrimitive(Parser& parser,
         std::copy(std::begin(factor), std::end(factor), color);
     }
     const auto vertexOffset = static_cast<uint32_t>(output.vertices.size());
+    const auto discard = [&] {
+        output.vertices.resize(vertexOffset);
+    };
     for (size_t i = 0; i < positions.count; ++i) {
         const double position[3]{attributeComponent(source, positions, i, 0),
                                  attributeComponent(source, positions, i, 1),
@@ -393,6 +420,12 @@ bool appendPrimitive(Parser& parser,
         ModelVertex vertex{};
         transformPoint(transform, position, vertex.position);
         transformNormal(normalTransform, normal, vertex.normal);
+        // A NaN or an infinity would reach the GPU as is, and a finite value can overflow a float: the primitive
+        // is not drawn rather than drawn wrong.
+        if (!finite(vertex.position) || !finite(vertex.normal)) {
+            discard();
+            return true;
+        }
         for (size_t c = 0; c < 4; ++c) vertex.color[c] = static_cast<float>(color[c]);
         vertex.material = material;
         output.vertices.push_back(vertex);
