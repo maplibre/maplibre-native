@@ -4,11 +4,15 @@ load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("//bazel:flags.bzl", "CPP_FLAGS")
 load("//plugins:render_test.bzl", "plugin_render_test")
 
-def mln_plugin():
+def mln_plugin(deps = []):
     """Builds the plugin of this package, which is the directory plugins/plugins/<id>.
 
     shared/cpp/*.cpp, shared/include and the headers at vendor/<library>/ make the cc_library <id>. tests/*.test.cpp are googletest tests of
     the library. render-tests are the render tests of the plugin, see render_test.cpp.
+
+    Args:
+        deps: libraries of the repository the plugin uses besides the plugin API, such as //vendor:rapidjson. CMake
+            links every plugin with mbgl-core, which carries them.
     """
     id = native.package_name().split("/")[-1]
     only_with_plugins = select({
@@ -28,7 +32,7 @@ def mln_plugin():
         target_compatible_with = only_with_plugins,
         # The plugin itself has no renderer dependency: all interaction is C ABI.
         visibility = ["//visibility:public"],
-        deps = ["//:mln-plugin-api"],
+        deps = ["//:mln-plugin-api"] + deps,
     )
 
     tests = native.glob(["tests/*.test.cpp"], allow_empty = True)

@@ -135,27 +135,40 @@ mln_plugin_property_value_v1 modelURL(void* model) {
     return property;
 }
 
-// Lays out one feature per entry of `models`, all at `points`, with feature indices from `firstIndex`.
+mln_plugin_property_value_v1 materialColors(std::string_view json) {
+    mln_plugin_property_value_v1 property{};
+    property.struct_size = sizeof(property);
+    property.name = {"model-material-colors", 21};
+    property.value.struct_size = sizeof(property.value);
+    property.value.type = MLN_PLUGIN_VALUE_STRING;
+    property.value.data.string_value = {json.data(), json.size()};
+    return property;
+}
+
+// Lays out one feature per entry of `models`, all at `points`, with feature indices from `firstIndex`. A feature's
+// `model-material-colors` is the entry of `colors` at its index, when there is one.
 mln_plugin_bucket_v1 layOut(const mln_plugin_layer_type_v1& layer,
                             const std::vector<mln_plugin_tile_point_v1>& points,
                             const std::vector<void*>& models,
                             void*& instance,
-                            uint64_t firstIndex = 3) {
+                            uint64_t firstIndex = 3,
+                            const std::vector<std::string>& colors = {}) {
     mln_plugin_layout_context_v1 context{};
     context.struct_size = sizeof(context);
     context.extent = 8192;
     instance = nullptr;
     EXPECT_EQ(layer.create_layout(&context, &instance), MLN_PLUGIN_STATUS_OK);
     for (size_t i = 0; i < models.size(); ++i) {
-        const auto property = modelURL(models[i]);
+        std::vector<mln_plugin_property_value_v1> properties{modelURL(models[i])};
+        if (i < colors.size()) properties.push_back(materialColors(colors[i]));
         mln_plugin_feature_v1 feature{};
         feature.struct_size = sizeof(feature);
         feature.geometry_type = MLN_PLUGIN_GEOMETRY_POINT;
         feature.feature_index = firstIndex + i;
         feature.points = points.data();
         feature.point_count = points.size();
-        feature.layout_properties = &property;
-        feature.layout_property_count = 1;
+        feature.layout_properties = properties.data();
+        feature.layout_property_count = properties.size();
         EXPECT_EQ(layer.layout_feature(instance, &feature), MLN_PLUGIN_STATUS_OK);
     }
     mln_plugin_bucket_v1 bucket{};
@@ -215,10 +228,10 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     ASSERT_TRUE(std::string_view(layer.properties[0].name.data, layer.properties[0].name.size) == "model-url" &&
                 layer.properties[0].type == MLN_PLUGIN_VALUE_RESOURCE && layer.properties[0].is_layout &&
                 (layer.properties[0].expression_capabilities & MLN_PLUGIN_EXPRESSION_FEATURE));
-    ASSERT_TRUE(std::string_view(layer.properties[1].name.data, layer.properties[1].name.size) == "model-occlusion" &&
-                layer.properties[1].type == MLN_PLUGIN_VALUE_BOOLEAN && !layer.properties[1].is_layout &&
-                layer.properties[1].expression_capabilities == MLN_PLUGIN_EXPRESSION_CAMERA &&
-                !layer.properties[1].supports_transitions);
+    ASSERT_TRUE(std::string_view(layer.properties[2].name.data, layer.properties[2].name.size) == "model-occlusion" &&
+                layer.properties[2].type == MLN_PLUGIN_VALUE_BOOLEAN && !layer.properties[2].is_layout &&
+                layer.properties[2].expression_capabilities == MLN_PLUGIN_EXPRESSION_CAMERA &&
+                !layer.properties[2].supports_transitions);
 
     // A 3D layer with an opaque pass, a translucent depth and color pass, and an overlay pass, chosen per frame.
     ASSERT_TRUE(layer.is_3d && layer.draw_pass_count == 4 && layer.evaluate_layer);
@@ -236,9 +249,17 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
                 0b1000);
     ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0), cameraBoolean("model-occlusion", true)}) == 0);
 
-    // Every paint property is bound to the shader, and the binding offsets stay inside the uniform block.
     const auto& shader = layer.shaders[0];
-    ASSERT_TRUE(shader.property_binding_count + 2 == layer.property_count);
+    // `model-material-colors` is a string layout property, evaluated per feature like `model-url`.
+    ASSERT_TRUE(std::string_view(layer.properties[1].name.data, layer.properties[1].name.size) ==
+                    "model-material-colors" &&
+                layer.properties[1].type == MLN_PLUGIN_VALUE_STRING && layer.properties[1].is_layout &&
+                (layer.properties[1].expression_capabilities & MLN_PLUGIN_EXPRESSION_FEATURE) &&
+                !layer.properties[1].supports_transitions);
+
+    // Every paint property but `model-occlusion` is bound to the shader, and the binding offsets stay inside the
+    // uniform block.
+    ASSERT_TRUE(shader.property_binding_count + 3 == layer.property_count);
     ASSERT_TRUE(shader.attribute_count <= MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES);
     std::set<uint32_t> locations;
     for (size_t i = 0; i < shader.attribute_count; ++i) {
@@ -496,6 +517,94 @@ TEST(GltfLayer, HostileAssets) {
     bucket = layOut(layer, many, {model}, instance);
     ASSERT_GT(bucket.vertex_streams[0].vertex_count, 0u);
     ASSERT_LE(bucket.vertex_streams[0].vertex_count, size_t{1} << 20);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
+}
+
+namespace {
+// The linear color (the `color` attribute) of vertex `index` of a laid-out bucket.
+const float* vertexColor(const mln_plugin_bucket_v1& bucket, size_t index) {
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 28);
+}
+
+// Two triangles of one mesh: the first with the material "body", the second with an unnamed material.
+std::vector<uint8_t> namedMaterialsGLB() {
+    return makeGLB(R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+                   R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0},)"
+                   R"({"attributes":{"POSITION":0},"indices":1,"material":1}]}],)"
+                   R"("materials":[{"name":"body","pbrMetallicRoughness":{"baseColorFactor":[1,0.5,0.25,1]}},)"
+                   R"({"pbrMetallicRoughness":{"baseColorFactor":[0.2,0.2,0.2,1]}}],)"
+                   R"("buffers":[{"byteLength":44}],)" +
+                       std::string(triangleViews) + "," + triangleAccessors + "}",
+                   triangleBuffer());
+}
+
+// The colors of the "body" triangle and of the unnamed one when a feature's `model-material-colors` is `json`.
+std::pair<std::vector<float>, std::vector<float>> layOutColors(const mln_plugin_layer_type_v1& layer,
+                                                               void* model,
+                                                               const std::string& json) {
+    void* instance = nullptr;
+    const auto bucket = layOut(layer, {{0, 0}}, {model}, instance, 3, {json});
+    EXPECT_EQ(bucket.vertex_streams[0].vertex_count, 6u);
+    std::pair<std::vector<float>, std::vector<float>> result{{vertexColor(bucket, 0), vertexColor(bucket, 0) + 4},
+                                                             {vertexColor(bucket, 3), vertexColor(bucket, 3) + 4}};
+    layer.destroy_layout(instance);
+    return result;
+}
+
+void expectColor(const std::vector<float>& actual, const std::vector<float>& expected, const std::string& json) {
+    ASSERT_EQ(actual.size(), expected.size());
+    for (size_t c = 0; c < expected.size(); ++c) EXPECT_NEAR(actual[c], expected[c], 1e-4f) << json << " [" << c << "]";
+}
+} // namespace
+
+TEST(GltfLayer, MaterialColors) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+    void* model = createModel(layer, namedMaterialsGLB());
+    const std::vector<float> body{1, 0.5f, 0.25f, 1};
+    const std::vector<float> unnamed{0.2f, 0.2f, 0.2f, 1};
+
+    // The named material takes the color, decoded from sRGB to linear as the base colors are; `mix` is how far, 1
+    // by default; a fourth component replaces the alpha as well. The unnamed material keeps its own color.
+    const std::pair<std::string, std::vector<float>> recolored[] = {
+        {"", body},
+        {R"({"body":{"color":[1,1,1]}})", {1, 1, 1, 1}},
+        {R"({"body":{"color":[0.5,0,0]}})", {0.21404f, 0, 0, 1}},
+        {R"({"body":{"color":[0,0,0],"mix":0.5}})", {0.5f, 0.25f, 0.125f, 1}},
+        {R"({"body":{"color":[0,0,0,0.25]}})", {0, 0, 0, 0.25f}},
+        // Out of range numbers are clamped.
+        {R"({"body":{"color":[2,-1,0],"mix":4}})", {1, 0, 0, 1}},
+        // Other materials, unknown names and entries of another shape are ignored.
+        {R"({"trim":{"color":[0,0,0]}})", body},
+        {R"({"body":{"color":[0,0]}})", body},
+        {R"({"body":{"color":[0,0,"0"]}})", body},
+        {R"({"body":{"color":[0,0,0],"mix":"1"}})", body},
+        {R"({"body":{"mix":1}})", body},
+        {R"({"body":[0,0,0]})", body},
+        // So is a value that is not a JSON object.
+        {R"([{"body":{"color":[0,0,0]}}])", body},
+        {R"({"body":{"color":[0,0,0]})", body},
+        {"not json", body},
+    };
+    for (const auto& [json, expected] : recolored) {
+        const auto [bodyColor, unnamedColor] = layOutColors(layer, model, json);
+        expectColor(bodyColor, expected, json);
+        expectColor(unnamedColor, unnamed, json);
+    }
+
+    // Features of one tile each take their own colors.
+    void* instance = nullptr;
+    const auto bucket = layOut(layer,
+                               {{0, 0}},
+                               {model, model, model},
+                               instance,
+                               3,
+                               {R"({"body":{"color":[1,1,1]}})", "", R"({"body":{"color":[0,0,0]}})"});
+    ASSERT_EQ(bucket.vertex_streams[0].vertex_count, 18u);
+    expectColor({vertexColor(bucket, 0), vertexColor(bucket, 0) + 4}, {1, 1, 1, 1}, "first");
+    expectColor({vertexColor(bucket, 6), vertexColor(bucket, 6) + 4}, body, "second");
+    expectColor({vertexColor(bucket, 12), vertexColor(bucket, 12) + 4}, {0, 0, 0, 1}, "third");
     layer.destroy_layout(instance);
     layer.destroy_resource(model);
 }

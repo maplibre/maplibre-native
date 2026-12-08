@@ -25,6 +25,8 @@
 #include <utility>
 #include <vector>
 
+#include <rapidjson/document.h>
+
 #include "gltf_shader_metal.hpp"
 
 #ifndef MLN_GLTF_PLUGIN_VERSION
@@ -62,10 +64,22 @@ struct ModelVertex {
     float position[3];
     float normal[3];
     float color[4];
+    // The vertex's glTF material, which `model-material-colors` names it by, or -1 for none.
+    int32_t material;
 };
 struct Model {
     std::vector<ModelVertex> vertices;
     std::vector<uint32_t> indices;
+    // The name of each glTF material, by index.
+    std::vector<std::string> materials;
+};
+
+// A color that `model-material-colors` mixes into a material's base color.
+struct MaterialColor {
+    // Linear, as the base colors are.
+    float color[4];
+    bool hasAlpha;
+    float mix;
 };
 
 // `position` is only the anchor in tile units. The model-space `model` offset is combined with it in the
@@ -89,6 +103,10 @@ struct Layout {
     std::array<mln_plugin_vertex_stream_v1, 1> streams{};
     std::array<mln_plugin_attribute_binding_v1, 4> attributes{};
     std::array<mln_plugin_drawable_descriptor_v1, 1> drawables{};
+    // The last `model-material-colors` parsed, by material name. The features of a tile usually share one value,
+    // so it is parsed again only when it changes.
+    std::string materialColorsSource;
+    std::unordered_map<std::string, MaterialColor> materialColors;
 };
 
 Matrix identity() {
@@ -335,8 +353,10 @@ bool appendPrimitive(Parser& parser,
     }
     // Textures are not part of the plugin ABI, so only the material's base color factor is honored.
     double color[4]{0.72, 0.64, 0.48, 1.0};
+    int32_t material = -1;
     if (primitive.material >= 0 && static_cast<uint32_t>(primitive.material) < source.materials_count) {
-        const auto& factor = source.materials[primitive.material].pbr_metallic_roughness.base_color_factor;
+        material = primitive.material;
+        const auto& factor = source.materials[material].pbr_metallic_roughness.base_color_factor;
         std::copy(std::begin(factor), std::end(factor), color);
     }
     const auto vertexOffset = static_cast<uint32_t>(output.vertices.size());
@@ -351,6 +371,7 @@ bool appendPrimitive(Parser& parser,
         transformPoint(transform, position, vertex.position);
         transformNormal(normalTransform, normal, vertex.normal);
         for (size_t c = 0; c < 4; ++c) vertex.color[c] = static_cast<float>(color[c]);
+        vertex.material = material;
         output.vertices.push_back(vertex);
     }
     for (size_t triangle = 0; triangle < indexCount; triangle += 3) {
@@ -411,6 +432,11 @@ std::unique_ptr<Model> parseGLB(const uint8_t* bytes, size_t size, std::string& 
         }
     }
     auto result = std::make_unique<Model>();
+    result->materials.reserve(source->materials_count);
+    for (uint32_t i = 0; i < source->materials_count; ++i) {
+        const auto& name = source->materials[i].name;
+        result->materials.emplace_back(name.data ? std::string(name.data, name.len) : std::string());
+    }
     Parser parser{*source.get(), *result, std::vector<bool>(source->nodes_count), {}};
     std::vector<int> roots;
     const int32_t defaultScene = source->default_scene;
@@ -466,6 +492,58 @@ const Model* modelForFeature(const mln_plugin_feature_v1& feature) {
     return nullptr;
 }
 
+// A number from 0 to 1, or nothing when `value` is not a finite number.
+bool unitNumber(const rapidjson::Value& value, float& output) {
+    if (!value.IsNumber() || !std::isfinite(value.GetDouble())) return false;
+    output = std::clamp(static_cast<float>(value.GetDouble()), 0.0f, 1.0f);
+    return true;
+}
+
+float srgbToLinear(float c) {
+    return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
+// The colors of `model-material-colors`, by material name: a JSON object such as
+// {"body": {"color": [1, 0, 0], "mix": 0.5}}. `color` is an sRGB [r, g, b] or [r, g, b, a] from 0 to 1, as style
+// colors are, and `mix` (default 1) is how far it replaces the material's base color. An entry that is not of this
+// shape is ignored, and so is the whole value when it is not a JSON object, so a bad value draws the model's own
+// colors.
+std::unordered_map<std::string, MaterialColor> parseMaterialColors(std::string_view source) {
+    std::unordered_map<std::string, MaterialColor> result;
+    if (source.empty()) return result;
+    rapidjson::Document document;
+    document.Parse(source.data(), source.size());
+    if (document.HasParseError() || !document.IsObject()) return result;
+    for (const auto& member : document.GetObject()) {
+        if (!member.value.IsObject()) continue;
+        const auto color = member.value.FindMember("color");
+        if (color == member.value.MemberEnd() || !color->value.IsArray()) continue;
+        const auto components = color->value.GetArray();
+        if (components.Size() != 3 && components.Size() != 4) continue;
+        MaterialColor entry{{0, 0, 0, 1}, components.Size() == 4, 1};
+        bool valid = true;
+        for (rapidjson::SizeType c = 0; c < components.Size(); ++c) valid &= unitNumber(components[c], entry.color[c]);
+        const auto mix = member.value.FindMember("mix");
+        if (mix != member.value.MemberEnd()) valid &= unitNumber(mix->value, entry.mix);
+        if (!valid) continue;
+        // The fragment shader encodes linear colors to sRGB, so the color is decoded to match the base colors.
+        for (size_t c = 0; c < 3; ++c) entry.color[c] = srgbToLinear(entry.color[c]);
+        result.insert_or_assign(std::string(member.name.GetString(), member.name.GetStringLength()), entry);
+    }
+    return result;
+}
+
+// The `model-material-colors` of a feature, or an empty string when it has none.
+std::string_view materialColorsForFeature(const mln_plugin_feature_v1& feature) {
+    for (size_t i = 0; i < feature.layout_property_count; ++i) {
+        const auto& property = feature.layout_properties[i];
+        if (std::string_view(property.name.data, property.name.size) != "model-material-colors") continue;
+        if (property.value.type != MLN_PLUGIN_VALUE_STRING || !property.value.data.string_value.data) return {};
+        return {property.value.data.string_value.data, property.value.data.string_value.size};
+    }
+    return {};
+}
+
 // Parses a model once, when the host has loaded it; the handle is the parsed Model. A model that cannot be
 // parsed leaves the handle null, so the features naming it are not drawn.
 mln_plugin_status createResource(mln_plugin_string, const uint8_t* data, size_t size, void** handle) try {
@@ -511,6 +589,18 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
     if (!modelPointer) return MLN_PLUGIN_STATUS_OK;
     const auto& model = *modelPointer;
     const auto firstVertex = static_cast<uint32_t>(layout.vertices.size());
+    if (const auto source = materialColorsForFeature(*feature); source != layout.materialColorsSource) {
+        layout.materialColors = parseMaterialColors(source);
+        layout.materialColorsSource = source;
+    }
+    // The color of each of the model's materials that `model-material-colors` names.
+    std::vector<const MaterialColor*> materialColors(model.materials.size());
+    if (!layout.materialColors.empty()) {
+        for (size_t i = 0; i < model.materials.size(); ++i) {
+            const auto found = layout.materialColors.find(model.materials[i]);
+            if (found != layout.materialColors.end()) materialColors[i] = &found->second;
+        }
+    }
 
     for (size_t pointIndex = 0; pointIndex < feature->point_count; ++pointIndex) {
         const auto anchor = feature->points[pointIndex];
@@ -552,6 +642,13 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
                     std::copy_n(source.position, 3, vertex.model);
                     std::copy_n(source.normal, 3, vertex.normal);
                     std::copy_n(source.color, 4, vertex.color);
+                    if (source.material >= 0 && static_cast<size_t>(source.material) < materialColors.size()) {
+                        if (const auto* materialColor = materialColors[source.material]) {
+                            for (size_t c = 0; c < (materialColor->hasAlpha ? 4 : 3); ++c) {
+                                vertex.color[c] += (materialColor->color[c] - vertex.color[c]) * materialColor->mix;
+                            }
+                        }
+                    }
                     layout.vertices.push_back(vertex);
                     found = localIndices.emplace(modelIndex, localIndex).first;
                     ++segment.vertex_length;
@@ -696,6 +793,21 @@ constexpr mln_plugin_property_descriptor_v1 resourceProperty(mln_plugin_string n
     return p;
 }
 
+// A string evaluated like `model-url`: when a tile is laid out, for each feature.
+constexpr mln_plugin_property_descriptor_v1 layoutStringProperty(mln_plugin_string name) {
+    mln_plugin_property_descriptor_v1 p{};
+    p.struct_size = sizeof(p);
+    p.name = name;
+    p.type = MLN_PLUGIN_VALUE_STRING;
+    p.default_value.struct_size = sizeof(p.default_value);
+    p.default_value.type = MLN_PLUGIN_VALUE_STRING;
+    p.default_value.data.string_value = str("");
+    p.expression_capabilities = MLN_PLUGIN_EXPRESSION_CAMERA | MLN_PLUGIN_EXPRESSION_FEATURE |
+                                MLN_PLUGIN_EXPRESSION_COMPOSITE;
+    p.is_layout = 1;
+    return p;
+}
+
 // A paint boolean for the whole layer, which picks the draw passes in evaluate_layer, so it takes camera expressions
 // only and no transitions.
 constexpr mln_plugin_property_descriptor_v1 layerProperty(mln_plugin_string name, mln_plugin_value value) {
@@ -733,6 +845,12 @@ const mln_plugin_property_descriptor_v1 properties[] = {
     // per feature or a match on ["get", "kind"] for shared ones, so one layer draws several models. A feature
     // whose URL is empty or fails to load is not drawn.
     resourceProperty(str("model-url")),
+    // Colors for the model's materials, by glTF material name, as a JSON object:
+    // {"body": {"color": [1, 0, 0], "mix": 0.5}}. `color` is sRGB [r, g, b] or [r, g, b, a] from 0 to 1, and `mix`
+    // (default 1) is how far it replaces the material's base color. The materials it does not name keep their own
+    // colors, so an app can recolor parts of a model, for a theme or a state, without loading another file. It is
+    // applied when the tile is laid out, so it does not transition.
+    layoutStringProperty(str("model-material-colors")),
     // true draws the mesh depth tested against the map, so extrusions can hide it. false draws it above everything
     // beneath it in the layer order.
     layerProperty(str("model-occlusion"), boolean(true)),
