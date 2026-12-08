@@ -625,6 +625,13 @@ TEST(GltfLayer, MaterialColors) {
     expectColor({vertexColor(bucket, 6), vertexColor(bucket, 6) + 4}, body, "second");
     expectColor({vertexColor(bucket, 12), vertexColor(bucket, 12) + 4}, {0, 0, 0, 1}, "third");
     layer.destroy_layout(instance);
+
+    // A deeply nested value, which usually comes from feature properties, is parsed without recursing on the tile
+    // worker's stack, and ignored as any other value that is not an object of colors.
+    const std::string nested = std::string(1000000, '[') + std::string(1000000, ']');
+    const auto [bodyColor, unnamedColor] = layOutColors(layer, model, nested);
+    expectColor(bodyColor, body, "nested");
+    expectColor(unnamedColor, unnamed, "nested");
     layer.destroy_resource(model);
 }
 

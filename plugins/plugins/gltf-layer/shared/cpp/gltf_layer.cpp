@@ -584,8 +584,11 @@ float srgbToLinear(float c) {
 std::unordered_map<std::string, MaterialColor> parseMaterialColors(std::string_view source) {
     std::unordered_map<std::string, MaterialColor> result;
     if (source.empty()) return result;
+    // The value usually comes from feature properties, so it is untrusted: the iterative parser keeps a deeply nested
+    // [[[[... on the heap rather than the tile worker's stack. The document's pool allocator frees it without
+    // recursing, and only the top two levels are walked below.
     rapidjson::Document document;
-    document.Parse(source.data(), source.size());
+    document.Parse<rapidjson::kParseIterativeFlag>(source.data(), source.size());
     if (document.HasParseError() || !document.IsObject()) return result;
     for (const auto& member : document.GetObject()) {
         if (!member.value.IsObject()) continue;
