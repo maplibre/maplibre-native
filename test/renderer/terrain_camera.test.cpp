@@ -318,6 +318,32 @@ TEST(TerrainCamera, CentreRidesTheTerrainSurface) {
     EXPECT_NEAR(settled, plateauMeters, 5.0);
 }
 
+// Removing the terrain from a map that clamps its center to the ground puts the center back at sea
+// level where it was, with the same zoom: the view the style has without terrain. Adding the
+// terrain again then clamps from that same center, so the view comes back as it was.
+TEST(TerrainCamera, ClampedCentreStaysPutWhenTerrainIsRemovedAndAddedAgain) {
+    TerrainCameraTest test;
+    test.map.setCenterClampedToGround(true);
+    ASSERT_NEAR(test.renderAndGetAltitude(8), plateauMeters, 5.0);
+    const auto onTerrain = test.map.getCameraOptions({});
+
+    const auto expectView = [&](const char* when, double altitude) {
+        const auto camera = test.map.getCameraOptions({});
+        EXPECT_NEAR(*camera.centerAltitude, altitude, 5.0) << when;
+        EXPECT_NEAR(*camera.zoom, *onTerrain.zoom, 1e-6) << when;
+        EXPECT_NEAR(camera.center->latitude(), onTerrain.center->latitude(), 1e-9) << when;
+        EXPECT_NEAR(camera.center->longitude(), onTerrain.center->longitude(), 1e-9) << when;
+    };
+
+    test.map.getStyle().setTerrain(nullptr);
+    test.renderAndGetAltitude(3);
+    expectView("removed", 0.0);
+
+    test.map.getStyle().setTerrain(std::make_unique<style::Terrain>("dem"));
+    test.renderAndGetAltitude(8);
+    expectView("added again", plateauMeters);
+}
+
 // A camera placed by its altitude above sea level over high ground starts inside the ground. The
 // tile cover then found every tile above the camera and asked for none, the DEM that would lift the
 // camera onto the ground included, so the clamp never learned of the ground and the camera stayed

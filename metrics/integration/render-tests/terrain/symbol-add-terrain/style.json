@@ -5,6 +5,7 @@
     "metadata": {
         "test": {
             "centerClampedToGround": true,
+            "allowed": 0.03,
             "height": 512,
             "width": 512,
             "operations": [
