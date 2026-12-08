@@ -14,6 +14,7 @@
 #include <mln/style/layer.hpp>
 #include <mln/style/types.hpp>
 #include <mln/tile/tile.hpp>
+#include <mln/util/hash.hpp>
 #include <mln/util/logging.hpp>
 
 namespace mln {
@@ -33,6 +34,15 @@ void RenderLayer::transition(const TransitionParameters& parameters, Immutable<s
     baseImpl = std::move(newImpl);
     ++styleRevision;
     transition(parameters);
+}
+
+std::uintptr_t RenderLayer::drapeStamp() const {
+    std::size_t stamp = static_cast<std::size_t>(styleRevision);
+    util::hash_combine(stamp, static_cast<std::size_t>(paintRevision));
+    if (styleDependencies & style::expression::Dependency::Feature) {
+        util::hash_combine(stamp, static_cast<std::size_t>(featureStateVersion));
+    }
+    return static_cast<std::uintptr_t>(stamp);
 }
 
 bool RenderLayer::settlesCrossfade(bool terrainEnabled) const {
@@ -119,6 +129,7 @@ void RenderLayer::prepare(const LayerPrepareParameters& params) {
     assert(params.source->isEnabled());
 
     sourceForState = params.source;
+    featureStateVersion = params.source->getFeatureStateVersion();
     renderTiles = params.source->getRenderTiles();
     renderTilesOwner = params.source->getRawRenderTiles();
 

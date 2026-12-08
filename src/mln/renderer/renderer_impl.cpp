@@ -403,7 +403,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             layerIdentities.clear();
             for (const auto& item : renderTree.getLayerRenderItemMap()) {
                 const RenderLayer& layer = item.layer.get();
-                layerIdentities.emplace(layer.getID(), static_cast<std::uintptr_t>(layer.styleRevision));
+                layerIdentities.emplace(layer.getID(), layer.drapeStamp());
             }
             orchestrator.visitLayerGroups([&](LayerGroupBase& layerGroup) {
                 if (layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
@@ -445,6 +445,15 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             });
             util::hash_combine(signature, drapedGroupCount);
             util::hash_combine(signature, zoomLevel);
+            // A background that is a solid color is the clear color of every drape target, not a
+            // layer in a group, so its paint is part of what each target bakes.
+            std::size_t backgroundHash = 0;
+            const Color& background = renderTreeParameters.backgroundColor;
+            for (const float channel : {background.r, background.g, background.b, background.a}) {
+                util::hash_combine(backgroundHash, channel);
+            }
+            util::hash_combine(signature, backgroundHash);
+            parameters.drapeBackgroundHash = backgroundHash;
             parameters.drapedContentSignature = signature;
             // Also treat the content as changed on the frame the drape cover reappears (fresh
             // targets after terrain was off / had an empty cover): the draped drawables still
@@ -477,6 +486,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                     }
                     util::hash_combine(sig, drapedGroupCount);
                     util::hash_combine(sig, zoomLevel);
+                    util::hash_combine(sig, backgroundHash);
                     perTargetDrapeSignature[*tid] = sig;
                 });
             }

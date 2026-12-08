@@ -452,6 +452,11 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         glyphManager->evict(fontStacks(*layerImpls));
     }
 
+    // A drape bakes a zoom-dependent layer once the zoom stops moving, not on every frame of a
+    // gesture (as maplibre-gl-js does): the frame after the last change of zoom bakes it again.
+    const bool drapeZoomSettled = terrainEnabled && drapeZoomPending && !zoomChanged;
+    drapeZoomPending = terrainEnabled && zoomChanged;
+
     // Update layers for class and zoom changes.
     std::unordered_set<std::string> constantsMaskChanged;
     for (RenderLayer& layer : orderedLayers) {
@@ -476,6 +481,10 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         const bool globalStateChangedAndMatters = globalStateChanged && !layerAddedOrChanged &&
                                                   (layer.getStyleDependencies() & Dependency::GlobalState);
 
+        if (drapeZoomSettled && (layer.getStyleDependencies() & Dependency::Zoom)) {
+            ++layer.paintRevision;
+        }
+
         if (layerAddedOrChanged || zoomChangedAndMatters || globalStateChangedAndMatters ||
             evaluationParameters.hasCrossfade || layer.hasTransition()) {
             const auto previousMask = layer.evaluatedProperties->constantsMask();
@@ -492,6 +501,10 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
             if (wasInTransition && !layer.hasTransition() &&
                 layer.baseImpl->getTypeInfo() == style::RasterLayer::Impl::staticTypeInfo()) {
                 ++layer.styleRevision;
+            }
+            // The evaluated paint moves on each frame of a transition, and ends on its final value.
+            if (wasInTransition) {
+                ++layer.paintRevision;
             }
             if (previousMask != layer.evaluatedProperties->constantsMask()) {
                 constantsMaskChanged.insert(id);
@@ -746,7 +759,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         }
         renderTreeParameters->symbolFadeChange = placementController.getPlacement()->symbolFadeChange(
             updateParameters->timePoint);
-        renderTreeParameters->needsRepaint = hasTransitions(updateParameters->timePoint);
+        renderTreeParameters->needsRepaint = hasTransitions(updateParameters->timePoint) || drapeZoomPending;
     } else {
         MLN_TRACE_ZONE(placement);
 
