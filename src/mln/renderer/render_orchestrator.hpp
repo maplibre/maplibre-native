@@ -235,6 +235,8 @@ private:
     std::unordered_map<std::string, std::unique_ptr<RenderLayer>> renderLayers;
     RenderLight renderLight;
     std::unique_ptr<RenderTerrain> renderTerrain;
+    // The terrain source a warning was logged for, so it is not logged again every frame.
+    std::string unusableTerrainSource;
 
     CrossTileSymbolIndex crossTileSymbolIndex;
     PlacementController placementController;
