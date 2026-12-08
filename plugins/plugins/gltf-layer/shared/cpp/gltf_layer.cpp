@@ -330,6 +330,10 @@ struct Parser {
     // The nodes drawn so far, each at most once.
     std::vector<bool> visited;
     std::string error;
+    // The vertices and indices read so far, whether or not they are kept: a primitive or triangle that is dropped
+    // still cost its reads, so counting only what is kept would let a small file make the parser read without end.
+    uint64_t verticesRead = 0;
+    uint64_t indicesRead = 0;
 };
 
 // Whether a vertex attribute accessor holds a component type the plugin reads: float, or the integer types
@@ -390,14 +394,16 @@ bool appendPrimitive(Parser& parser,
         }
     }
     const uint64_t indexCount = indices ? indices->count - indices->count % 3 : positions.count - positions.count % 3;
-    if (positions.count > maxModelVertices - output.vertices.size()) {
+    if (positions.count > maxModelVertices - parser.verticesRead) {
         parser.error = "GLB has more than " + std::to_string(maxModelVertices) + " vertices";
         return false;
     }
-    if (indexCount > maxModelIndices - output.indices.size()) {
+    if (indexCount > maxModelIndices - parser.indicesRead) {
         parser.error = "GLB has more than " + std::to_string(maxModelIndices) + " indices";
         return false;
     }
+    parser.verticesRead += positions.count;
+    parser.indicesRead += indexCount;
     // Textures are not part of the plugin ABI, so only the material's base color factor is honored.
     double color[4]{0.72, 0.64, 0.48, 1.0};
     int32_t material = -1;

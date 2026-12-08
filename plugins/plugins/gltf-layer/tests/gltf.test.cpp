@@ -693,3 +693,41 @@ TEST(GltfLayer, UnreadableAttributes) {
                                  R"("accessors":[{"bufferView":0,"componentType":5125,"count":3,"type":"VEC3"},)"
                                  R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}])")));
 }
+
+TEST(GltfLayer, ParseBudgets) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+
+    // Many primitives share one index accessor whose every triangle points past a one-vertex POSITION accessor. The
+    // triangles are dropped, but they were read, so they count toward the bound: the model is refused rather than
+    // read for ever, though it draws one triangle.
+    {
+        std::vector<uint8_t> bin = triangleBuffer();
+        bin.resize(44);
+        for (const float value : {0.0f, 0.0f, 0.0f}) appendFloat(bin, value);
+        for (int i = 0; i < 3000; ++i) append16(bin, 9);
+        const auto glb = manyPrimitivesGLB(1000,
+                                           bin,
+                                           R"({"bufferView":2,"componentType":5126,"count":1,"type":"VEC3"})",
+                                           R"({"bufferView":3,"componentType":5123,"count":3000,"type":"SCALAR"})",
+                                           R"({"buffer":0,"byteOffset":44,"byteLength":12},)"
+                                           R"({"buffer":0,"byteOffset":56,"byteLength":6000})");
+        ASSERT_TRUE(rejected(layer, glb));
+    }
+
+    // The same for vertices: a primitive whose positions are not finite is not drawn, but the vertices it read
+    // count all the same.
+    {
+        std::vector<uint8_t> bin = triangleBuffer();
+        bin.resize(44);
+        for (int i = 0; i < 1000; ++i) {
+            for (const float value : {0.0f, 0.0f, i == 999 ? std::nanf("") : 0.0f}) appendFloat(bin, value);
+        }
+        for (uint16_t index : {0, 1, 2}) append16(bin, index);
+        const std::string positions = R"({"bufferView":2,"componentType":5126,"count":1000,"type":"VEC3"})";
+        const std::string indices = R"({"bufferView":3,"componentType":5123,"count":3,"type":"SCALAR"})";
+        const std::string views = R"({"buffer":0,"byteOffset":44,"byteLength":12000},)"
+                                  R"({"buffer":0,"byteOffset":12044,"byteLength":6})";
+        ASSERT_TRUE(rejected(layer, manyPrimitivesGLB(300, bin, positions, indices, views)));
+    }
+}
