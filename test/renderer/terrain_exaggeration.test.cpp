@@ -3,6 +3,7 @@
 #include <mln/test/map_adapter.hpp>
 
 #include <mln/gfx/backend_scope.hpp>
+#include <mln/gfx/context.hpp>
 #include <mln/gfx/headless_frontend.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
@@ -341,4 +342,15 @@ TEST(TerrainExaggeration, ATileJSONForASourceTakingAnotherOnesPlaceStartsAgain) 
     style.addSource(std::make_unique<style::RasterDEMSource>("dem", "http://example.com/dem.json", 256));
     style.setTerrain(std::make_unique<style::Terrain>("dem", 1.0f));
     EXPECT_LT(differingPixels(swapped.settleContinuous(), expected), 50u);
+}
+
+// The style spec's minimum is 0: a negative value is invalid and terrain is left out, as it is for any
+// other invalid terrain, so the map draws flat. It used to draw nothing at all.
+TEST(TerrainExaggeration, ANegativeExaggerationDrawsTheMapFlat) {
+    const auto image = loadedFrame(-3.0f);
+    size_t red = 0;
+    for (size_t i = 0; i < image.bytes(); i += 4) {
+        red += image.data[i] > 200 && image.data[i + 1] < 80 && image.data[i + 2] < 80 ? 1 : 0;
+    }
+    EXPECT_GT(red, 1000u) << "the band over the ridge is drawn";
 }
