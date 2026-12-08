@@ -213,7 +213,10 @@ The terrain system consists of several key components:
 7. **Elevated (non-draped) Layers** (`RenderTerrain::getTerrainData`)
    - Symbol, circle, and fill-extrusion tweakers bind the covering DEM tile's
      texture per drawable, with ancestor-tile fallback and a 1x1 placeholder
-     when no tile is loaded
+     when no tile is loaded. A tile shallower than the DEM tiles loaded under it
+     (a label source that stops at zoom 12 over a DEM that goes to zoom 13) has
+     none of its own, so a texture is put together from those DEM tiles, up to
+     three zoom levels down (`RenderTerrain::finerDEMTexture`)
    - Their vertex shaders call the shared `get_elevation()` prelude helper,
      which does manual bilinear interpolation on DEM pixel centers using the
      2px backfilled tile border, matching maplibre-gl-js. The four corner texels are
