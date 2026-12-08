@@ -674,10 +674,32 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     }
 
 #if MLN_RENDER_BACKEND_OPENGL
-    if (updateParameters && !demTextureArray) {
-        maxDEMArrayLayers = std::max<uint32_t>(
+    if (updateParameters) {
+        const uint32_t wantedLayers = std::max<uint32_t>(
             minDEMArrayLayers,
             2 * static_cast<uint32_t>(terrainLoadBudget(updateParameters->terrainLoadMode).maxMeshTiles));
+        // A switch to a mode with a larger cover after the array was made: its storage is immutable,
+        // so make it again at the larger size, and rebuild every tile drawable so each mesh tile packs
+        // its DEM into a layer and the depth drawables (which hold the array by pointer) are remade.
+        if (wantedLayers > maxDEMArrayLayers) {
+            maxDEMArrayLayers = wantedLayers;
+            if (demTextureArray) {
+                if (layerGroup) {
+                    layerGroup->clearDrawables();
+                }
+                if (depthLayerGroup) {
+                    depthLayerGroup->clearDrawables();
+                    depthDirty = true;
+                }
+                tilesWithDrawables.clear();
+                demTextureArray.reset();
+                demArrayLayer.clear();
+                demArrayFreeLayers.clear();
+                demArrayNextLayer = 0;
+                drawableDemLayer.clear();
+                depthInstanceSignature = 0;
+            }
+        }
     }
 #endif
     if (updateParameters) {
