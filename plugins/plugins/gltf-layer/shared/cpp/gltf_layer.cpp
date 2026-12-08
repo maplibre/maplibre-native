@@ -1004,11 +1004,12 @@ const mln_plugin_shader_descriptor_v1 shaders[] = {
 // overlay pass culls, as the depth test orders the faces of the others, and glTF materials may be double sided, which
 // the plugin does not read.
 enum Pass : uint32_t {
-    // An opaque model, depth tested and written so it orders against itself and the map's extrusions.
-    OpaquePass,
-    // A translucent model is drawn as fill-extrusion draws a translucent one: depth first, then only its nearest
-    // surface, once per pixel across the layer, so it neither shows its inner faces nor blends a pixel twice. A
-    // translucent model behind another is hidden by it.
+    // A model is drawn as fill-extrusion draws a translucent one: depth first, then only its nearest surface, once per
+    // pixel across the layer, so it neither shows its inner faces nor blends a pixel twice. A model behind another is
+    // hidden by it, even one behind glass. The passes are the same for an opaque model, which then draws as it would
+    // in an opaque pass, because whether a model has translucent materials, a BLEND one or an alpha from
+    // `model-material-colors`, is known per feature at layout time, never to evaluateLayer, and the passes are chosen
+    // for the whole layer.
     TranslucentDepthPass,
     TranslucentColorPass,
     // A model with `model-occlusion` false, drawn over everything beneath it. It cannot be depth tested, as the map's
@@ -1016,7 +1017,6 @@ enum Pass : uint32_t {
     OverlayPass,
 };
 constexpr mln_plugin_draw_pass_v1 passes[] = {
-    {sizeof(mln_plugin_draw_pass_v1), 1, 1, 1, 1, 0, MLN_PLUGIN_CULL_NONE},
     {sizeof(mln_plugin_draw_pass_v1), 1, 1, 0, 0, 0, MLN_PLUGIN_CULL_NONE},
     {sizeof(mln_plugin_draw_pass_v1), 1, 1, 1, 1, 1, MLN_PLUGIN_CULL_NONE},
     {sizeof(mln_plugin_draw_pass_v1), 0, 0, 1, 1, 0, MLN_PLUGIN_CULL_BACK_CCW},
@@ -1037,16 +1037,13 @@ mln_plugin_status evaluateLayer(const mln_plugin_property_value_v1* values,
     }
     const auto* occlusion = cameraValue(values, count, "model-occlusion");
     const bool occluded = !occlusion || occlusion->type != MLN_PLUGIN_VALUE_BOOLEAN || occlusion->data.boolean_value;
-    // A data-driven opacity is absent from the camera values, and may be below 1 for some features.
+    // A data-driven opacity is absent from the camera values; a constant 0 hides the whole layer.
     const auto* opacity = cameraValue(values, count, "model-opacity");
-    const bool dataDriven = !opacity || opacity->type != MLN_PLUGIN_VALUE_FLOAT;
-    const float alpha = dataDriven ? 1.0f : opacity->data.float_value;
-    if (!dataDriven && alpha <= 0) {
+    const bool hidden = opacity && opacity->type == MLN_PLUGIN_VALUE_FLOAT && opacity->data.float_value <= 0;
+    if (hidden) {
         output->enabled_passes = 0;
     } else if (!occluded) {
         output->enabled_passes = 1u << OverlayPass;
-    } else if (!dataDriven && alpha >= 1) {
-        output->enabled_passes = 1u << OpaquePass;
     } else {
         output->enabled_passes = (1u << TranslucentDepthPass) | (1u << TranslucentColorPass);
     }

@@ -233,21 +233,20 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
                 layer.properties[2].expression_capabilities == MLN_PLUGIN_EXPRESSION_CAMERA &&
                 !layer.properties[2].supports_transitions);
 
-    // A 3D layer with an opaque pass, a translucent depth and color pass, and an overlay pass, chosen per frame.
-    ASSERT_TRUE(layer.is_3d && layer.draw_pass_count == 4 && layer.evaluate_layer);
-    ASSERT_TRUE(layer.draw_passes[2].stencil_dedup && !layer.draw_passes[1].color_write &&
-                !layer.draw_passes[3].depth_test && layer.draw_passes[3].cull == MLN_PLUGIN_CULL_BACK_CCW);
-    // An opaque occluded layer: one pass that writes depth. A constant opacity below 1, or a data-driven one, which
-    // is absent from the camera values: the depth then color passes. Without occlusion: the overlay pass only.
-    // Transparent: nothing.
-    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 1), cameraBoolean("model-occlusion", true)}) ==
-                0b0001);
-    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraBoolean("model-occlusion", true)}) ==
-                0b0110);
-    ASSERT_TRUE(enabledPasses(layer, {cameraBoolean("model-occlusion", true)}) == 0b0110);
-    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraBoolean("model-occlusion", false)}) ==
-                0b1000);
-    ASSERT_TRUE(enabledPasses(layer, {cameraNumber("model-opacity", 0), cameraBoolean("model-occlusion", true)}) == 0);
+    // A 3D layer with a depth and a color pass, and an overlay pass, chosen per frame.
+    ASSERT_TRUE(layer.is_3d && layer.draw_pass_count == 3 && layer.evaluate_layer);
+    ASSERT_TRUE(!layer.draw_passes[0].color_write && layer.draw_passes[0].depth_write &&
+                layer.draw_passes[1].stencil_dedup && !layer.draw_passes[2].depth_test &&
+                layer.draw_passes[2].cull == MLN_PLUGIN_CULL_BACK_CCW);
+    // An occluded layer: the depth then color passes, whatever its opacity, as a material may be translucent even when
+    // the layer is not. Without occlusion: the overlay pass only. Transparent: nothing.
+    ASSERT_EQ(enabledPasses(layer, {cameraNumber("model-opacity", 1), cameraBoolean("model-occlusion", true)}), 0b011u);
+    ASSERT_EQ(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraBoolean("model-occlusion", true)}),
+              0b011u);
+    ASSERT_EQ(enabledPasses(layer, {cameraBoolean("model-occlusion", true)}), 0b011u);
+    ASSERT_EQ(enabledPasses(layer, {cameraNumber("model-opacity", 0.5f), cameraBoolean("model-occlusion", false)}),
+              0b100u);
+    ASSERT_EQ(enabledPasses(layer, {cameraNumber("model-opacity", 0), cameraBoolean("model-occlusion", true)}), 0u);
 
     const auto& shader = layer.shaders[0];
     // `model-material-colors` is a string layout property, evaluated per feature like `model-url`.
