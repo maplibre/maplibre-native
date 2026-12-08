@@ -88,19 +88,12 @@ fn main(in: VertexInput) -> VertexOutput {
 )";
 
     static constexpr auto fragment = R"(
-struct LocationIndicatorUBO {
-    matrix: mat4x4<f32>,
-    color: vec4<f32>,
-};
-
-@group(0) @binding(4) var<uniform> ubo: LocationIndicatorUBO;
 @group(0) @binding(1) var colorTexture: texture_2d<f32>;
 @group(0) @binding(2) var colorSampler: sampler;
 
 @fragment
 fn main(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
-    let textureColor = textureSample(colorTexture, colorSampler, uv);
-    return textureColor * ubo.color;
+    return textureSample(colorTexture, colorSampler, uv);
 }
 )";
 };
