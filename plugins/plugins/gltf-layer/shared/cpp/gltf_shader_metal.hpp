@@ -59,9 +59,12 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
 #endif
 
     GltfVaryings out;
-    // A feature hidden by its opacity must not write depth either, or it would hide the models behind it. Every
-    // vertex of a triangle belongs to one feature, so all three move past the far plane and the triangle is clipped.
-    if (opacity <= 0.0) {
+    // What draws nothing must not write depth either, or it would hide the models behind it: a feature hidden by its
+    // opacity, and a material whose alpha is 0, a BLEND one or one recolored by `model-material-colors`. Every vertex
+    // of a triangle belongs to one feature and one material, so all three move past the far plane and the triangle
+    // is clipped.
+    float alpha = in.a_color.a * clamp(opacity, 0.0, 1.0);
+    if (alpha <= 0.0) {
         out.position = float4(0.0, 0.0, 2.0, 1.0);
         out.normal = float3(0.0);
         out.color = float4(0.0);
@@ -86,7 +89,7 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
                                      in.a_model.y * scale,
                                      1.0);
     out.normal = float3(-c * in.a_normal.x + s * in.a_normal.z, -s * in.a_normal.x - c * in.a_normal.z, in.a_normal.y);
-    out.color = float4(in.a_color.rgb, in.a_color.a * clamp(opacity, 0.0, 1.0));
+    out.color = float4(in.a_color.rgb, alpha);
     return out;
 }
 
