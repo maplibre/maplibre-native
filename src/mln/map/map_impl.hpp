@@ -133,10 +133,10 @@ public:
     TerrainSkirtLength terrainSkirtLength = TerrainSkirtLength::Auto;
     Color terrainHazeColor;
     float terrainHazeRange = 0.0f;
-    /// Off by default. Opt in with Map::setCenterClampedToGround. A gesture holds the center's
-    /// height, and its end anchors the center on the ground keeping the view, the way GL JS's
-    /// elevationFreeze and recalculateZoomAndCenter do.
-    bool centerClampedToGround = false;
+    /// On by default, as in GL JS; turn it off with Map::setCenterClampedToGround. A gesture holds
+    /// the center's height, and its end anchors the center on the ground keeping the view, the way
+    /// GL JS's elevationFreeze and recalculateZoomAndCenter do.
+    bool centerClampedToGround = true;
     /// Terrain height under the centre, as the renderer last reported it (NaN until then).
     double terrainCenterElevation = std::numeric_limits<double>::quiet_NaN();
     /// The renderer told the map the ground under the center is no longer known (NaN), as against
