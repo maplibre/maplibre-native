@@ -270,7 +270,8 @@ void Texture2DPool::freeAllocatedGLMemory(TextureID id) {
     trackedStorage -= static_cast<int64_t>(storage);
     if (context->renderingStats().memTextures < 0) {
         // Dump forensic state before the assert below aborts.
-        const std::string what = "Texture2DPool accounting mismatch freeing id " + util::toString(id) + ":";
+        const std::string what = "Texture2DPool accounting mismatch freeing id " + util::toString(id) + " (" +
+                                 util::toString(storage) + " bytes):";
         const std::string dump = statsDump(what.c_str());
         Log::Error(Event::GraphicsBackend, dump);
 #ifdef __ANDROID__
