@@ -45,7 +45,9 @@ struct GltfVertex {
     float4 a_tint_min [[attribute(9)]];
     float4 a_tint_max [[attribute(10)]];
 #endif
-    float a_tint_weight [[attribute(11)]]; // how far the material follows model-tint, from its extras.tint
+    // How far the material follows model-tint and how far the tint is lightened for it, from its extras.tint and
+    // extras.tintLighten.
+    float2 a_tint_weight [[attribute(11)]];
 };
 
 float3 srgbToLinear(float3 c) {
@@ -106,7 +108,8 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
     // alpha is how strongly it applies, so a transition from transparent fades it in.
     if (tint.a > 0.0) {
         float3 tintColor = srgbToLinear(clamp(tint.rgb / tint.a, 0.0, 1.0));
-        color.rgb = mix(color.rgb, tintColor, clamp(tint.a * in.a_tint_weight, 0.0, 1.0));
+        tintColor = mix(tintColor, float3(1.0), clamp(in.a_tint_weight.y, 0.0, 1.0));
+        color.rgb = mix(color.rgb, tintColor, clamp(tint.a * in.a_tint_weight.x, 0.0, 1.0));
     }
     out.color = float4(color.rgb, color.a * clamp(opacity, 0.0, 1.0));
     return out;

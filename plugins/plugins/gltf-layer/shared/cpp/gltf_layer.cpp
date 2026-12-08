@@ -64,8 +64,9 @@ struct ModelVertex {
     float color[4];
     // The color in the model's first KHR_materials_variants variant, which `model-variant` blends towards.
     float variantColor[4];
-    // How far `model-tint` recolors the vertex, from its material's `extras.tint`.
-    float tint;
+    // How far `model-tint` recolors the vertex and how far towards white that tint is lightened, from its
+    // material's `extras.tint` and `extras.tintLighten`.
+    float tint[2];
 };
 struct Model {
     std::vector<ModelVertex> vertices;
@@ -81,11 +82,11 @@ struct Vertex {
     float normal[3];
     float color[4];
     float variantColor[4];
-    float tint;
+    float tint[2];
 };
 static_assert(offsetof(Vertex, model) == 4 && offsetof(Vertex, normal) == 16 && offsetof(Vertex, color) == 28 &&
               offsetof(Vertex, variantColor) == 44 && offsetof(Vertex, tint) == 60);
-static_assert(sizeof(Vertex) == 64);
+static_assert(sizeof(Vertex) == 68);
 
 struct Layout {
     uint32_t extent = 8192;
@@ -329,15 +330,14 @@ int firstVariantMaterial(const tg3_model& source, const tg3_primitive& primitive
     return -1;
 }
 
-// How far `model-tint` recolors `material`, from its `extras.tint`: a number from 0 to 1, or a boolean. A material
-// without it keeps its own color.
-float tintWeight(const tg3_model& source, int32_t material) {
+// A number from 0 to 1 in `material`'s extras under `key`, a boolean counting as 0 or 1. Anything else is 0.
+float materialExtra(const tg3_model& source, int32_t material, const char* key) {
     if (material < 0 || static_cast<uint32_t>(material) >= source.materials_count) return 0;
     const tg3_value* extras = source.materials[material].ext.extras;
     if (!extras || extras->type != TG3_VALUE_OBJECT) return 0;
     for (uint32_t i = 0; i < extras->object_count; ++i) {
         const auto& pair = extras->object_data[i];
-        if (!tg3_str_equals_cstr(pair.key, "tint")) continue;
+        if (!tg3_str_equals_cstr(pair.key, key)) continue;
         switch (pair.value.type) {
             case TG3_VALUE_BOOL:
                 return pair.value.bool_val ? 1.0f : 0.0f;
@@ -414,7 +414,11 @@ bool appendPrimitive(Parser& parser,
         const auto& factor = source.materials[variantMaterial].pbr_metallic_roughness.base_color_factor;
         std::copy(std::begin(factor), std::end(factor), variantColor);
     }
-    const float tint = tintWeight(source, primitive.material);
+    // `extras.tint` is how far `model-tint` recolors the material, so a material without it keeps its own color.
+    // `extras.tintLighten` mixes the tint towards white first, so a lighter part of the model, such as a highlight,
+    // stays lighter than the rest when it is recolored.
+    const float tint[2]{materialExtra(source, primitive.material, "tint"),
+                        materialExtra(source, primitive.material, "tintLighten")};
     const auto vertexOffset = static_cast<uint32_t>(output.vertices.size());
     for (size_t i = 0; i < positions.count; ++i) {
         const double position[3]{attributeComponent(source, positions, i, 0),
@@ -430,7 +434,7 @@ bool appendPrimitive(Parser& parser,
             vertex.color[c] = static_cast<float>(color[c]);
             vertex.variantColor[c] = static_cast<float>(variantColor[c]);
         }
-        vertex.tint = tint;
+        std::copy_n(tint, 2, vertex.tint);
         output.vertices.push_back(vertex);
     }
     for (size_t triangle = 0; triangle < indexCount; triangle += 3) {
@@ -633,7 +637,7 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
                     std::copy_n(source.normal, 3, vertex.normal);
                     std::copy_n(source.color, 4, vertex.color);
                     std::copy_n(source.variantColor, 4, vertex.variantColor);
-                    vertex.tint = source.tint;
+                    std::copy_n(source.tint, 2, vertex.tint);
                     layout.vertices.push_back(vertex);
                     found = localIndices.emplace(modelIndex, localIndex).first;
                     ++segment.vertex_length;
@@ -840,8 +844,9 @@ const mln_plugin_property_descriptor_v1 properties[] = {
     // model, with a transition, without loading another file.
     property(str("model-variant"), number(0), 0, 1),
     // The color that the materials marked with `extras.tint` are recolored towards, each by its own weight and by
-    // this color's alpha. Transparent, the default, keeps every material's own color, so a state such as an alert can
-    // recolor part of a model, with a transition, without loading another file.
+    // this color's alpha, and lightened towards white by its `extras.tintLighten`. Transparent, the default, keeps
+    // every material's own color, so a state such as an alert can recolor part of a model, with a transition, without
+    // loading another file.
     property(str("model-tint"), transparent()),
 };
 
@@ -857,7 +862,7 @@ const mln_plugin_shader_attribute_v1 shaderAttributes[] = {
     {sizeof(mln_plugin_shader_attribute_v1), 8, 8, str("a_variant_color"), MLN_PLUGIN_VERTEX_FLOAT_X4},
     {sizeof(mln_plugin_shader_attribute_v1), 9, 9, str("a_tint_min"), MLN_PLUGIN_VERTEX_FLOAT_X4},
     {sizeof(mln_plugin_shader_attribute_v1), 10, 10, str("a_tint_max"), MLN_PLUGIN_VERTEX_FLOAT_X4},
-    {sizeof(mln_plugin_shader_attribute_v1), 11, 11, str("a_tint_weight"), MLN_PLUGIN_VERTEX_FLOAT},
+    {sizeof(mln_plugin_shader_attribute_v1), 11, 11, str("a_tint_weight"), MLN_PLUGIN_VERTEX_FLOAT_X2},
 };
 static_assert(std::size(shaderAttributes) <= MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES);
 

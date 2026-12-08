@@ -7,6 +7,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -107,8 +108,8 @@ std::vector<uint8_t> meshGLB(const std::string& graph,
                    std::move(bin));
 }
 
-// The bytes of one laid-out vertex: anchor, mesh position, normal, color, variant color and tint weight.
-constexpr size_t vertexStride = 64;
+// The bytes of one laid-out vertex: anchor, mesh position, normal, color, variant color, tint weight and lightening.
+constexpr size_t vertexStride = 68;
 
 // The mesh-space position (the `model` attribute) of vertex `index` of a laid-out bucket.
 const float* modelPosition(const mln_plugin_bucket_v1& bucket, size_t index) {
@@ -581,9 +582,9 @@ TEST(GltfLayer, HostileAssets) {
 }
 
 namespace {
-// The tint weight (the `a_tint_weight` attribute) of vertex `index` of a laid-out bucket.
-float tintWeight(const mln_plugin_bucket_v1& bucket, size_t index) {
-    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * vertexStride + 60)[0];
+// The tint weight and lightening (the `a_tint_weight` attribute) of vertex `index` of a laid-out bucket.
+const float* tintWeight(const mln_plugin_bucket_v1& bucket, size_t index) {
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * vertexStride + 60);
 }
 
 // A triangle whose material carries `extras`, a JSON object, or none when it is empty.
@@ -617,23 +618,27 @@ TEST(GltfLayer, MaterialTint) {
                 binding.maximum_attribute_id < shader.attribute_count &&
                 binding.uniform_byte_offset + 16 <= shader.uniform_blocks[0].byte_size);
 
-    // Each vertex carries its material's `extras.tint`, clamped to 0...1; a boolean is all or nothing.
-    const std::pair<const char*, float> cases[] = {
-        {R"({"tint":true})", 1.0f},
-        {R"({"tint":false})", 0.0f},
-        {R"({"tint":0.25})", 0.25f},
-        {R"({"tint":1})", 1.0f},
-        {R"({"tint":4})", 1.0f},
-        {R"({"tint":-1})", 0.0f},
-        {R"({"tint":"yes"})", 0.0f},
-        {R"({"other":1})", 0.0f},
-        {"", 0.0f},
+    // Each vertex carries its material's `extras.tint` and `extras.tintLighten`, clamped to 0...1; a boolean is all
+    // or nothing.
+    const std::tuple<const char*, float, float> cases[] = {
+        {R"({"tint":true})", 1.0f, 0.0f},
+        {R"({"tint":false})", 0.0f, 0.0f},
+        {R"({"tint":0.25})", 0.25f, 0.0f},
+        {R"({"tint":1})", 1.0f, 0.0f},
+        {R"({"tint":4})", 1.0f, 0.0f},
+        {R"({"tint":-1})", 0.0f, 0.0f},
+        {R"({"tint":"yes"})", 0.0f, 0.0f},
+        {R"({"tint":true,"tintLighten":0.5})", 1.0f, 0.5f},
+        {R"({"tint":true,"tintLighten":2})", 1.0f, 1.0f},
+        {R"({"other":1})", 0.0f, 0.0f},
+        {"", 0.0f, 0.0f},
     };
-    for (const auto& [extras, expected] : cases) {
+    for (const auto& [extras, weight, lighten] : cases) {
         void* model = createModel(layer, extrasTriangleGLB(extras));
         const auto bucket = layOut(layer, {{0, 0}}, {model}, instance);
         for (size_t vertex = 0; vertex < 3; ++vertex) {
-            ASSERT_EQ(tintWeight(bucket, vertex), expected) << extras;
+            ASSERT_EQ(tintWeight(bucket, vertex)[0], weight) << extras;
+            ASSERT_EQ(tintWeight(bucket, vertex)[1], lighten) << extras;
         }
         layer.destroy_layout(instance);
         layer.destroy_resource(model);
