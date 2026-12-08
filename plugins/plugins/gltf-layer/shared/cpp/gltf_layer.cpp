@@ -62,11 +62,6 @@ struct ModelVertex {
     float position[3];
     float normal[3];
     float color[4];
-    // The color in the model's first KHR_materials_variants variant, which `model-variant` blends towards.
-    float variantColor[4];
-    // How far `model-tint` recolors the vertex and how far towards white that tint is lightened, from its
-    // material's `extras.tint` and `extras.tintLighten`.
-    float tint[2];
 };
 struct Model {
     std::vector<ModelVertex> vertices;
@@ -81,12 +76,9 @@ struct Vertex {
     float model[3];
     float normal[3];
     float color[4];
-    float variantColor[4];
-    float tint[2];
 };
-static_assert(offsetof(Vertex, model) == 4 && offsetof(Vertex, normal) == 16 && offsetof(Vertex, color) == 28 &&
-              offsetof(Vertex, variantColor) == 44 && offsetof(Vertex, tint) == 60);
-static_assert(sizeof(Vertex) == 68);
+static_assert(offsetof(Vertex, model) == 4 && offsetof(Vertex, normal) == 16 && offsetof(Vertex, color) == 28);
+static_assert(sizeof(Vertex) == 44);
 
 struct Layout {
     uint32_t extent = 8192;
@@ -95,7 +87,7 @@ struct Layout {
     std::vector<mln_plugin_segment_v1> segments;
     std::vector<mln_plugin_feature_vertex_range_v1> featureRanges;
     std::array<mln_plugin_vertex_stream_v1, 1> streams{};
-    std::array<mln_plugin_attribute_binding_v1, 6> attributes{};
+    std::array<mln_plugin_attribute_binding_v1, 4> attributes{};
     std::array<mln_plugin_drawable_descriptor_v1, 1> drawables{};
 };
 
@@ -293,67 +285,6 @@ bool readable(const tg3_model& model, const tg3_accessor& accessor, int32_t type
            accessor.byte_offset <= view.byte_length && span <= view.byte_length - accessor.byte_offset;
 }
 
-// The material `primitive` is drawn with in the model's first KHR_materials_variants variant, or -1 when the
-// primitive maps none to it and keeps its own material there.
-int firstVariantMaterial(const tg3_model& source, const tg3_primitive& primitive) {
-    for (uint32_t i = 0; i < primitive.ext.extensions_count; ++i) {
-        const auto& extension = primitive.ext.extensions[i];
-        if (!tg3_str_equals_cstr(extension.name, "KHR_materials_variants") ||
-            extension.value.type != TG3_VALUE_OBJECT) {
-            continue;
-        }
-        for (uint32_t member = 0; member < extension.value.object_count; ++member) {
-            const auto& mappings = extension.value.object_data[member];
-            if (!tg3_str_equals_cstr(mappings.key, "mappings") || mappings.value.type != TG3_VALUE_ARRAY) continue;
-            for (uint32_t m = 0; m < mappings.value.array_count; ++m) {
-                const auto& mapping = mappings.value.array_data[m];
-                if (mapping.type != TG3_VALUE_OBJECT) continue;
-                int64_t material = -1;
-                bool namesFirstVariant = false;
-                for (uint32_t field = 0; field < mapping.object_count; ++field) {
-                    const auto& pair = mapping.object_data[field];
-                    if (tg3_str_equals_cstr(pair.key, "material") && pair.value.type == TG3_VALUE_INT) {
-                        material = pair.value.int_val;
-                    } else if (tg3_str_equals_cstr(pair.key, "variants") && pair.value.type == TG3_VALUE_ARRAY) {
-                        for (uint32_t v = 0; v < pair.value.array_count; ++v) {
-                            const auto& variant = pair.value.array_data[v];
-                            namesFirstVariant |= variant.type == TG3_VALUE_INT && variant.int_val == 0;
-                        }
-                    }
-                }
-                if (namesFirstVariant && material >= 0 && static_cast<uint64_t>(material) < source.materials_count) {
-                    return static_cast<int>(material);
-                }
-            }
-        }
-    }
-    return -1;
-}
-
-// A number from 0 to 1 in `material`'s extras under `key`, a boolean counting as 0 or 1. Anything else is 0.
-float materialExtra(const tg3_model& source, int32_t material, const char* key) {
-    if (material < 0 || static_cast<uint32_t>(material) >= source.materials_count) return 0;
-    const tg3_value* extras = source.materials[material].ext.extras;
-    if (!extras || extras->type != TG3_VALUE_OBJECT) return 0;
-    for (uint32_t i = 0; i < extras->object_count; ++i) {
-        const auto& pair = extras->object_data[i];
-        if (!tg3_str_equals_cstr(pair.key, key)) continue;
-        switch (pair.value.type) {
-            case TG3_VALUE_BOOL:
-                return pair.value.bool_val ? 1.0f : 0.0f;
-            case TG3_VALUE_INT:
-                return std::clamp(static_cast<float>(pair.value.int_val), 0.0f, 1.0f);
-            case TG3_VALUE_REAL:
-                return std::isfinite(pair.value.real_val)
-                           ? std::clamp(static_cast<float>(pair.value.real_val), 0.0f, 1.0f)
-                           : 0.0f;
-            default:
-                return 0;
-        }
-    }
-    return 0;
-}
-
 struct Parser {
     const tg3_model& source;
     Model& output;
@@ -408,17 +339,6 @@ bool appendPrimitive(Parser& parser,
         const auto& factor = source.materials[primitive.material].pbr_metallic_roughness.base_color_factor;
         std::copy(std::begin(factor), std::end(factor), color);
     }
-    double variantColor[4];
-    std::copy(std::begin(color), std::end(color), variantColor);
-    if (const int variantMaterial = firstVariantMaterial(source, primitive); variantMaterial >= 0) {
-        const auto& factor = source.materials[variantMaterial].pbr_metallic_roughness.base_color_factor;
-        std::copy(std::begin(factor), std::end(factor), variantColor);
-    }
-    // `extras.tint` is how far `model-tint` recolors the material, so a material without it keeps its own color.
-    // `extras.tintLighten` mixes the tint towards white first, so a lighter part of the model, such as a highlight,
-    // stays lighter than the rest when it is recolored.
-    const float tint[2]{materialExtra(source, primitive.material, "tint"),
-                        materialExtra(source, primitive.material, "tintLighten")};
     const auto vertexOffset = static_cast<uint32_t>(output.vertices.size());
     for (size_t i = 0; i < positions.count; ++i) {
         const double position[3]{attributeComponent(source, positions, i, 0),
@@ -430,11 +350,7 @@ bool appendPrimitive(Parser& parser,
         ModelVertex vertex{};
         transformPoint(transform, position, vertex.position);
         transformNormal(normalTransform, normal, vertex.normal);
-        for (size_t c = 0; c < 4; ++c) {
-            vertex.color[c] = static_cast<float>(color[c]);
-            vertex.variantColor[c] = static_cast<float>(variantColor[c]);
-        }
-        std::copy_n(tint, 2, vertex.tint);
+        for (size_t c = 0; c < 4; ++c) vertex.color[c] = static_cast<float>(color[c]);
         output.vertices.push_back(vertex);
     }
     for (size_t triangle = 0; triangle < indexCount; triangle += 3) {
@@ -636,8 +552,6 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
                     std::copy_n(source.position, 3, vertex.model);
                     std::copy_n(source.normal, 3, vertex.normal);
                     std::copy_n(source.color, 4, vertex.color);
-                    std::copy_n(source.variantColor, 4, vertex.variantColor);
-                    std::copy_n(source.tint, 2, vertex.tint);
                     layout.vertices.push_back(vertex);
                     found = localIndices.emplace(modelIndex, localIndex).first;
                     ++segment.vertex_length;
@@ -679,14 +593,12 @@ mln_plugin_status finishLayout(void* instance, mln_plugin_bucket_v1* output) {
                              sizeof(Vertex)};
     }
 
-    // Attributes 1-3, 7, 9 and 10 are the paint properties, which the host binds itself.
+    // Attributes 1-3 are the paint properties, which the host binds itself.
     layout.attributes = {{
         {sizeof(mln_plugin_attribute_binding_v1), 0, vertexStream, offsetof(Vertex, position), 0},
         {sizeof(mln_plugin_attribute_binding_v1), 4, vertexStream, offsetof(Vertex, model), 0},
         {sizeof(mln_plugin_attribute_binding_v1), 5, vertexStream, offsetof(Vertex, normal), 0},
         {sizeof(mln_plugin_attribute_binding_v1), 6, vertexStream, offsetof(Vertex, color), 0},
-        {sizeof(mln_plugin_attribute_binding_v1), 8, vertexStream, offsetof(Vertex, variantColor), 0},
-        {sizeof(mln_plugin_attribute_binding_v1), 11, vertexStream, offsetof(Vertex, tint), 0},
     }};
 
     if (!layout.segments.empty()) {
@@ -724,14 +636,12 @@ struct alignas(16) DrawableUBO {
     float matrix[16];
     float camera[4];
     float view[4];
-    float heading, scale, opacity, variant;
-    float interpolation[8];
-    float tint[4];
+    float heading, scale, opacity, padding;
+    float interpolation[4];
 };
 static_assert(offsetof(DrawableUBO, heading) == 96);
 static_assert(offsetof(DrawableUBO, interpolation) == 112);
-static_assert(offsetof(DrawableUBO, tint) == 144);
-static_assert(sizeof(DrawableUBO) == 160);
+static_assert(sizeof(DrawableUBO) == 128);
 
 mln_plugin_status updateUniform(const mln_plugin_uniform_context_v1* context,
                                 uint32_t id,
@@ -759,14 +669,6 @@ constexpr mln_plugin_value number(float n) {
     v.struct_size = sizeof(v);
     v.type = MLN_PLUGIN_VALUE_FLOAT;
     v.data.float_value = n;
-    return v;
-}
-
-constexpr mln_plugin_value transparent() {
-    mln_plugin_value v{};
-    v.struct_size = sizeof(v);
-    v.type = MLN_PLUGIN_VALUE_COLOR;
-    v.data.color_value = {0, 0, 0, 0};
     return v;
 }
 
@@ -839,15 +741,6 @@ const mln_plugin_property_descriptor_v1 properties[] = {
     // Meters per mesh unit.
     property(str("model-scale"), number(1), 0),
     property(str("model-opacity"), number(1), 0, 1),
-    // How far each material's color is blended from its own towards the one it has in the model's first
-    // KHR_materials_variants variant: 0 draws the default materials, 1 the variant's. A theme change can so recolor a
-    // model, with a transition, without loading another file.
-    property(str("model-variant"), number(0), 0, 1),
-    // The color that the materials marked with `extras.tint` are recolored towards, each by its own weight and by
-    // this color's alpha, and lightened towards white by its `extras.tintLighten`. Transparent, the default, keeps
-    // every material's own color, so a state such as an alert can recolor part of a model, with a transition, without
-    // loading another file.
-    property(str("model-tint"), transparent()),
 };
 
 const mln_plugin_shader_attribute_v1 shaderAttributes[] = {
@@ -858,30 +751,21 @@ const mln_plugin_shader_attribute_v1 shaderAttributes[] = {
     {sizeof(mln_plugin_shader_attribute_v1), 4, 4, str("a_model"), MLN_PLUGIN_VERTEX_FLOAT_X3},
     {sizeof(mln_plugin_shader_attribute_v1), 5, 5, str("a_normal"), MLN_PLUGIN_VERTEX_FLOAT_X3},
     {sizeof(mln_plugin_shader_attribute_v1), 6, 6, str("a_color"), MLN_PLUGIN_VERTEX_FLOAT_X4},
-    {sizeof(mln_plugin_shader_attribute_v1), 7, 7, str("a_variant"), MLN_PLUGIN_VERTEX_FLOAT_X2},
-    {sizeof(mln_plugin_shader_attribute_v1), 8, 8, str("a_variant_color"), MLN_PLUGIN_VERTEX_FLOAT_X4},
-    {sizeof(mln_plugin_shader_attribute_v1), 9, 9, str("a_tint_min"), MLN_PLUGIN_VERTEX_FLOAT_X4},
-    {sizeof(mln_plugin_shader_attribute_v1), 10, 10, str("a_tint_max"), MLN_PLUGIN_VERTEX_FLOAT_X4},
-    {sizeof(mln_plugin_shader_attribute_v1), 11, 11, str("a_tint_weight"), MLN_PLUGIN_VERTEX_FLOAT_X2},
 };
 static_assert(std::size(shaderAttributes) <= MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES);
 
-constexpr mln_plugin_shader_property_binding_v1 binding(
-    mln_plugin_string name,
-    uint32_t uniformOffset,
-    uint32_t attribute,
-    uint32_t interpolationIndex,
-    mln_plugin_property_encoding_v1 encoding = MLN_PLUGIN_PROPERTY_ENCODING_FLOAT,
-    uint32_t maximumAttribute = 0) {
+constexpr mln_plugin_shader_property_binding_v1 binding(mln_plugin_string name,
+                                                        uint32_t uniformOffset,
+                                                        uint32_t attribute,
+                                                        uint32_t interpolationIndex) {
     mln_plugin_shader_property_binding_v1 b{};
     b.struct_size = sizeof(b);
     b.property_name = name;
-    b.encoding = encoding;
+    b.encoding = MLN_PLUGIN_PROPERTY_ENCODING_FLOAT;
     b.uniform_id = 0;
     b.uniform_byte_offset = uniformOffset;
     b.minimum_attribute_id = attribute;
-    // A scalar packs both endpoints into one attribute; a color needs one for each.
-    b.maximum_attribute_id = encoding == MLN_PLUGIN_PROPERTY_ENCODING_COLOR ? maximumAttribute : attribute;
+    b.maximum_attribute_id = attribute;
     b.interpolation_uniform_id = 0;
     b.interpolation_uniform_byte_offset = static_cast<uint32_t>(offsetof(DrawableUBO, interpolation) +
                                                                 interpolationIndex * sizeof(float));
@@ -893,8 +777,6 @@ const mln_plugin_shader_property_binding_v1 propertyBindings[] = {
     binding(str("model-heading"), offsetof(DrawableUBO, heading), 1, 0),
     binding(str("model-scale"), offsetof(DrawableUBO, scale), 2, 1),
     binding(str("model-opacity"), offsetof(DrawableUBO, opacity), 3, 2),
-    binding(str("model-variant"), offsetof(DrawableUBO, variant), 7, 3),
-    binding(str("model-tint"), offsetof(DrawableUBO, tint), 9, 4, MLN_PLUGIN_PROPERTY_ENCODING_COLOR, 10),
 };
 
 const mln_plugin_shader_source_v1 shaderSources[] = {

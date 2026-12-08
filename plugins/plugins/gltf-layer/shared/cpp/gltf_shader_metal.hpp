@@ -17,10 +17,8 @@ struct alignas(16) GltfUBO {
     float heading;
     float scale;
     float opacity;
-    float variant;
-    float4 interpolation;  // heading, scale, opacity, variant
-    float4 interpolation1; // tint, unused
-    float4 tint;           // premultiplied, as the host passes colors
+    float padding;
+    float4 interpolation; // heading, scale, opacity, unused
 };
 
 struct GltfVertex {
@@ -37,22 +35,7 @@ struct GltfVertex {
     float3 a_model [[attribute(4)]];      // mesh vertex, in mesh units
     float3 a_normal [[attribute(5)]];
     float4 a_color [[attribute(6)]];      // straight alpha
-#if !MLN_PLUGIN_PROPERTY_MODEL_VARIANT_IS_UNIFORM
-    float2 a_variant [[attribute(7)]];
-#endif
-    float4 a_variant_color [[attribute(8)]]; // the color in the first material variant, straight alpha
-#if !MLN_PLUGIN_PROPERTY_MODEL_TINT_IS_UNIFORM
-    float4 a_tint_min [[attribute(9)]];
-    float4 a_tint_max [[attribute(10)]];
-#endif
-    // How far the material follows model-tint and how far the tint is lightened for it, from its extras.tint and
-    // extras.tintLighten.
-    float2 a_tint_weight [[attribute(11)]];
 };
-
-float3 srgbToLinear(float3 c) {
-    return select(pow((c + 0.055) / 1.055, float3(2.4)), c / 12.92, c <= float3(0.04045));
-}
 
 struct GltfVaryings {
     float4 position [[position]];
@@ -74,14 +57,6 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
 #if !MLN_PLUGIN_PROPERTY_MODEL_OPACITY_IS_UNIFORM
     opacity = mix(in.a_opacity.x, in.a_opacity.y, u.interpolation.z);
 #endif
-    float variant = u.variant;
-#if !MLN_PLUGIN_PROPERTY_MODEL_VARIANT_IS_UNIFORM
-    variant = mix(in.a_variant.x, in.a_variant.y, u.interpolation.w);
-#endif
-    float4 tint = u.tint;
-#if !MLN_PLUGIN_PROPERTY_MODEL_TINT_IS_UNIFORM
-    tint = mix(in.a_tint_min, in.a_tint_max, u.interpolation1.x);
-#endif
 
     float2 center = float2(in.a_position);
     // The projection reads z as meters and scales it by pixels-per-meter.
@@ -102,16 +77,7 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
                                      in.a_model.y * scale,
                                      1.0);
     out.normal = float3(-c * in.a_normal.x + s * in.a_normal.z, -s * in.a_normal.x - c * in.a_normal.z, in.a_normal.y);
-    // Blended while still linear, as the material colours are, before the fragment encodes them.
-    float4 color = mix(in.a_color, in.a_variant_color, clamp(variant, 0.0, 1.0));
-    // The tint is an sRGB style color, premultiplied, so it is unpremultiplied and decoded to linear first. Its
-    // alpha is how strongly it applies, so a transition from transparent fades it in.
-    if (tint.a > 0.0) {
-        float3 tintColor = srgbToLinear(clamp(tint.rgb / tint.a, 0.0, 1.0));
-        tintColor = mix(tintColor, float3(1.0), clamp(in.a_tint_weight.y, 0.0, 1.0));
-        color.rgb = mix(color.rgb, tintColor, clamp(tint.a * in.a_tint_weight.x, 0.0, 1.0));
-    }
-    out.color = float4(color.rgb, color.a * clamp(opacity, 0.0, 1.0));
+    out.color = float4(in.a_color.rgb, in.a_color.a * clamp(opacity, 0.0, 1.0));
     return out;
 }
 
