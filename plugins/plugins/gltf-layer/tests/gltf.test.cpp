@@ -820,3 +820,39 @@ TEST(GltfLayer, AlphaModes) {
     EXPECT_EQ(alpha("{" + color + R"(,"alphaMode":"MASK","alphaCutoff":0.3})"), 1.0f);
     ASSERT_TRUE(rejected(layer, materialGLB("{" + color + R"(,"alphaMode":"MASK"})")));
 }
+
+TEST(GltfLayer, StillImage) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+    void* model = createModel(layer, triangleGLB());
+    // The copies of the triangle drawn at a point inside the tile and at two in the buffer around it.
+    const auto drawnCopies = [&](uint8_t stillImage) {
+        mln_plugin_layout_context_v1 context{};
+        context.struct_size = sizeof(context);
+        context.extent = 8192;
+        context.still_image = stillImage;
+        void* instance = nullptr;
+        EXPECT_EQ(layer.create_layout(&context, &instance), MLN_PLUGIN_STATUS_OK);
+        const std::vector<mln_plugin_property_value_v1> properties{modelURL(model)};
+        const std::vector<mln_plugin_tile_point_v1> points{{10, 10}, {-1, 0}, {8192, 8200}};
+        mln_plugin_feature_v1 feature{};
+        feature.struct_size = sizeof(feature);
+        feature.geometry_type = MLN_PLUGIN_GEOMETRY_POINT;
+        feature.points = points.data();
+        feature.point_count = points.size();
+        feature.layout_properties = properties.data();
+        feature.layout_property_count = properties.size();
+        EXPECT_EQ(layer.layout_feature(instance, &feature), MLN_PLUGIN_STATUS_OK);
+        mln_plugin_bucket_v1 bucket{};
+        bucket.struct_size = sizeof(bucket);
+        EXPECT_EQ(layer.finish_layout(instance, &bucket), MLN_PLUGIN_STATUS_OK);
+        const size_t copies = bucket.index_count / 3;
+        layer.destroy_layout(instance);
+        return copies;
+    };
+    // A continuous map draws a point only from the tile that holds it, as its neighbours draw the rest. A still image
+    // or a single tile draws the buffer too, so a model just across the tile edge is not cut off at the seam.
+    EXPECT_EQ(drawnCopies(0), 1u);
+    EXPECT_EQ(drawnCopies(1), 3u);
+    layer.destroy_resource(model);
+}

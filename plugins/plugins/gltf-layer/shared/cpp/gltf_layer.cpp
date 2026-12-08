@@ -96,6 +96,8 @@ static_assert(sizeof(Vertex) == 44);
 
 struct Layout {
     uint32_t extent = 8192;
+    // A still image or a single tile also draws the points in the buffer around the tile; see layoutFeature.
+    bool stillImage = false;
     std::vector<Vertex> vertices;
     std::vector<uint16_t> indices;
     std::vector<mln_plugin_segment_v1> segments;
@@ -647,6 +649,7 @@ mln_plugin_status createLayout(const mln_plugin_layout_context_v1* context, void
     auto layout = std::unique_ptr<Layout>(new (std::nothrow) Layout());
     if (!layout) return MLN_PLUGIN_STATUS_CALLBACK_ERROR;
     layout->extent = context->extent;
+    layout->stillImage = context->still_image != 0;
     startSegment(*layout);
     *instance = layout.release();
     return MLN_PLUGIN_STATUS_OK;
@@ -683,10 +686,12 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
 
     for (size_t pointIndex = 0; pointIndex < feature->point_count; ++pointIndex) {
         const auto anchor = feature->points[pointIndex];
-        // GeoJSON tile buffers can repeat the same point in adjacent tiles. Emit it only from the
-        // canonical tile that owns the anchor.
-        if (anchor.x < 0 || anchor.y < 0 || anchor.x >= static_cast<int32_t>(layout.extent) ||
-            anchor.y >= static_cast<int32_t>(layout.extent)) {
+        // Tile buffers repeat a point near a tile edge in the adjacent tiles. A continuous map draws it only from
+        // the tile that owns the anchor, as the tiles around it are drawn too. A still image or a single tile draws
+        // the buffer as well, as the circle layer does, so a model whose anchor is just across the edge is not cut
+        // off at the seam.
+        if (!layout.stillImage && (anchor.x < 0 || anchor.y < 0 || anchor.x >= static_cast<int32_t>(layout.extent) ||
+                                   anchor.y >= static_cast<int32_t>(layout.extent))) {
             continue;
         }
         // A tile holds a bounded number of copies. A copy emits exactly its model's indices, but its vertices depend
