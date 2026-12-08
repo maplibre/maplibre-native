@@ -455,10 +455,10 @@ public:
     /**
      * @brief The DEM image of `tileID` put together from DEM tiles deeper than it (`pieces`, in any
      * order; a deeper one wins where they overlap) over `ancestor`, a shallower tile that
-     * covers it whole, or 0 m without one. Each texel of the tile takes the texel at the middle of the
-     * block of a finer tile's texels that it covers: the packed Terrain-RGB or Terrarium bytes cannot be
-     * averaged. The ancestor's heights are read as the mesh does, interpolated in metres, and packed again.
-     * Tiles of another size than `dim` are left out.
+     * covers it whole, or 0 m without one. Each texel of the tile takes the height at its middle as the
+     * mesh reads it, from the finer tile or else the ancestor: decoded, interpolated in metres and packed
+     * again, since the packed Terrain-RGB or Terrarium bytes cannot be averaged. Tiles of another size
+     * than `dim` are left out.
      */
     static PremultipliedImage composeDEM(const UnwrappedTileID& tileID,
                                          int32_t dim,
@@ -587,6 +587,8 @@ private:
     // does) instead of every frame. depthDirty is set when depth drawables are added
     // or removed; lastDepthProjMatrix detects camera movement.
     bool depthDirty = true;
+    // Of maxCompositesMadePerFrame. Declared here to fill the padding after depthDirty.
+    uint32_t compositesMadeThisFrame = 0;
     std::optional<mat4> lastDepthProjMatrix;
     // The group the depth target currently holds; re-attached (and the pass re-run) only when
     // the target or the group is new, not on every frame
@@ -682,6 +684,9 @@ private:
     std::map<UnwrappedTileID, DEMComposite> demComposites;
     // The most put-together textures kept (about 1 MB each); the ones bound longest ago go first
     static constexpr size_t maxDEMComposites = 32;
+    // How many are made in one frame (one is a few milliseconds of CPU and a 1 MB upload); the
+    // rest keep the texture they have, or the ancestor's, for a frame or two
+    static constexpr uint32_t maxCompositesMadePerFrame = 1;
     DEMComposite* finerDEMTexture(const UnwrappedTileID& tileID,
                                   gfx::Context& context,
                                   const UnwrappedTileID* ancestorID);

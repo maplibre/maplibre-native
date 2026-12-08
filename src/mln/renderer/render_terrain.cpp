@@ -736,6 +736,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     // unrelated to it gets none. The DEM source's cover is not capped where the mesh is, so it
     // holds such tiles.
     ++demUpdateCounter;
+    compositesMadeThisFrame = 0;
 #if MLN_RENDER_BACKEND_OPENGL
     // This frame's DEM data by tile, for packing a tile into the GL array once a mesh tile binds it
     std::unordered_map<UnwrappedTileID, const DEMData*> frameDEMData;
@@ -1437,25 +1438,8 @@ PremultipliedImage RenderTerrain::composeDEM(const UnwrappedTileID& tileID,
         px[3] = 255;
     };
 
-    // Under everything else: the ancestor, read smoothly as the mesh draws it, or 0 m
-    if (ancestor && ancestor->data->dim == dim) {
-        const auto off = demSubTileOffset(tileID.canonical, ancestor->id.canonical);
-        for (uint32_t y = 0; y < side; ++y) {
-            for (uint32_t x = 0; x < side; ++x) {
-                // The middle of the texel, in the tile's extent
-                const auto ex = (static_cast<float>(x) + 0.5f) / static_cast<float>(side) * util::EXTENT;
-                const auto ey = (static_cast<float>(y) + 0.5f) / static_cast<float>(side) * util::EXTENT;
-                set(x, y, packHeight(sampleDEM(*ancestor->data, off, ex, ey), encoding));
-            }
-        }
-    } else {
-        const auto flat = packHeight(0.0, encoding);
-        for (uint32_t y = 0; y < side; ++y) {
-            for (uint32_t x = 0; x < side; ++x) {
-                set(x, y, flat);
-            }
-        }
-    }
+    // Texels a finer tile has filled; the rest come from the ancestor or are 0 m
+    std::vector<bool> filled(static_cast<size_t>(side) * side, false);
 
     // Shallowest first, so a deeper tile wins where they overlap
     std::vector<const DEMPiece*> ordered;
@@ -1480,16 +1464,46 @@ PremultipliedImage RenderTerrain::composeDEM(const UnwrappedTileID& tileID,
             (static_cast<int64_t>(piece->id.canonical.x) - (static_cast<int64_t>(tileID.canonical.x) << depth)) * span);
         const auto y0 = static_cast<int32_t>(
             (static_cast<int64_t>(piece->id.canonical.y) - (static_cast<int64_t>(tileID.canonical.y) << depth)) * span);
-        const auto* in = reinterpret_cast<const uint32_t*>(piece->data->getImage()->data.get());
+        const auto* in = piece->data->getImage()->data.get();
         const auto stride = static_cast<size_t>(piece->data->stride);
+        const auto& unpack = piece->data->getUnpackVector();
+        // The height of finer texel (sx, sy), past the 2 texel border, decoded as the shader does
+        const auto metres = [&](size_t sx, size_t sy) {
+            const uint8_t* px = in + ((sy + 2) * stride + sx + 2) * 4;
+            return px[0] * unpack[0] + px[1] * unpack[1] + px[2] * unpack[2] - unpack[3];
+        };
         for (int32_t y = 0; y < span; ++y) {
             for (int32_t x = 0; x < span; ++x) {
-                // The middle of the block of the tile's texels, past the 2 texel border
-                const auto sx = static_cast<size_t>(x * blocks + blocks / 2);
-                const auto sy = static_cast<size_t>(y * blocks + blocks / 2);
-                std::memcpy(texels + (static_cast<size_t>(y0 + y) * side + static_cast<size_t>(x0 + x)) * 4,
-                            in + (sy + 2) * stride + sx + 2,
-                            4);
+                // The middle of the block of finer texels the tile's texel covers is the corner its four
+                // middle texels share, where the mesh reads their mean: no single finer texel sits there
+                const auto sx = static_cast<size_t>(x * blocks + blocks / 2 - 1);
+                const auto sy = static_cast<size_t>(y * blocks + blocks / 2 - 1);
+                const float mean = (metres(sx, sy) + metres(sx + 1, sy) + metres(sx, sy + 1) + metres(sx + 1, sy + 1)) /
+                                   4.0f;
+                const auto tx = static_cast<uint32_t>(x0 + x);
+                const auto ty = static_cast<uint32_t>(y0 + y);
+                set(tx, ty, packHeight(mean, encoding));
+                filled[static_cast<size_t>(ty) * side + tx] = true;
+            }
+        }
+    }
+
+    // What no finer tile covers: the ancestor, read smoothly as the mesh draws it, or 0 m
+    const bool fromAncestor = ancestor && ancestor->data->dim == dim;
+    const auto off = fromAncestor ? demSubTileOffset(tileID.canonical, ancestor->id.canonical) : DEMSubTileOffset{};
+    const auto flat = packHeight(0.0, encoding);
+    for (uint32_t y = 0; y < side; ++y) {
+        for (uint32_t x = 0; x < side; ++x) {
+            if (filled[static_cast<size_t>(y) * side + x]) {
+                continue;
+            }
+            if (fromAncestor) {
+                // The middle of the texel, in the tile's extent
+                const auto ex = (static_cast<float>(x) + 0.5f) / static_cast<float>(side) * util::EXTENT;
+                const auto ey = (static_cast<float>(y) + 0.5f) / static_cast<float>(side) * util::EXTENT;
+                set(x, y, packHeight(sampleDEM(*ancestor->data, off, ex, ey), encoding));
+            } else {
+                set(x, y, flat);
             }
         }
     }
@@ -1514,12 +1528,14 @@ RenderTerrain::DEMComposite* RenderTerrain::finerDEMTexture(const UnwrappedTileI
             return source.id == id && source.data == entry.data;
         });
     };
+    // Only DEM data the texture was not made from changes it. A tile the source has dropped since
+    // (no data) leaves the heights it gave in place: made again without it, they would go.
     size_t count = 0;
     bool unchanged = made != demComposites.end();
     for (const auto& [id, entry] : demTextures) {
         if (underTile(id)) {
             ++count;
-            unchanged = unchanged && isSource(id, entry);
+            unchanged = unchanged && (!entry.data || isSource(id, entry));
         }
     }
     if (count == 0) {
@@ -1529,13 +1545,18 @@ RenderTerrain::DEMComposite* RenderTerrain::finerDEMTexture(const UnwrappedTileI
         return nullptr;
     }
     if (ancestorID) {
-        ++count;
-        unchanged = unchanged && isSource(*ancestorID, demTextures.at(*ancestorID));
+        const auto& ancestorEntry = demTextures.at(*ancestorID);
+        unchanged = unchanged && (!ancestorEntry.data || isSource(*ancestorID, ancestorEntry));
     }
-    if (unchanged && made->second.sources.size() == count) {
+    if (unchanged) {
         // Without a texture, the last try found nothing to put together from this data
         return made->second.texture ? &made->second : nullptr;
     }
+    // A few a frame: the texture made earlier, if any, stands until a later frame makes it again
+    if (compositesMadeThisFrame >= maxCompositesMadePerFrame) {
+        return made != demComposites.end() && made->second.texture ? &made->second : nullptr;
+    }
+    ++compositesMadeThisFrame;
 
     DEMComposite entry{.texture = nullptr, .dim = 0, .sources = {}, .sampledAt = demUpdateCounter};
     for (const auto& [id, demEntry] : demTextures) {

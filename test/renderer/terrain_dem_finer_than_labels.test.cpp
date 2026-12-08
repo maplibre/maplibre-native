@@ -216,8 +216,8 @@ TEST(TerrainDEMFinerThanLabels, ComposeFillsEachQuarterFromItsOwnTile) {
     EXPECT_NEAR(composed.getElevation(8, 8), 400.0, 0.11);
 }
 
-// A texel takes the texel at the middle of the block of the finer tile's texels it covers, and a
-// deeper tile wins over the shallower one where they overlap
+// A texel takes the finer tile's height at the texel's middle, interpolated in metres as the mesh
+// reads it, and a deeper tile wins over the shallower one where they overlap
 TEST(TerrainDEMFinerThanLabels, ComposeReadsTheMiddleOfEachBlockAndPrefersTheDeeperTile) {
     // Height 10 m per column and 1 m per row, so each texel says which one it came from
     const DEMData child = makeDEM(composeDim, [](int32_t x, int32_t y) { return 10.0 * x + y; });
@@ -227,12 +227,13 @@ TEST(TerrainDEMFinerThanLabels, ComposeReadsTheMiddleOfEachBlockAndPrefersTheDee
                                                       {.id = UnwrappedTileID(14, 8644, 5828), .data = &grandchild}};
     const DEMData composed = asDEM(
         RenderTerrain::composeDEM(labelTile, composeDim, Tileset::RasterEncoding::Mapbox, pieces, nullptr));
-    // Composed texel (x, y) of the zoom-13 tile's quarter (8 texels across) is child texel (2x + 1, 2y + 1)
-    EXPECT_NEAR(composed.getElevation(6, 1), 10.0 * 13 + 3, 0.11);
-    EXPECT_NEAR(composed.getElevation(7, 7), 10.0 * 15 + 15, 0.11);
+    // The middle of composed texel (x, y) of the zoom-13 tile's quarter (8 texels across) is the middle of
+    // child texels (2x, 2y) to (2x + 1, 2y + 1): child texel coordinate (2x + 0.5, 2y + 0.5)
+    EXPECT_NEAR(composed.getElevation(6, 1), 10.0 * 12.5 + 2.5, 0.11);
+    EXPECT_NEAR(composed.getElevation(7, 7), 10.0 * 14.5 + 14.5, 0.11);
     // The zoom-14 tile covers the top-left 4 texels
     EXPECT_NEAR(composed.getElevation(3, 3), 5000.0, 0.11);
-    EXPECT_NEAR(composed.getElevation(4, 3), 10.0 * 9 + 7, 0.11);
+    EXPECT_NEAR(composed.getElevation(4, 3), 10.0 * 8.5 + 6.5, 0.11);
 }
 
 // What no finer tile covers comes from the ancestor, smoothly: the right part of it, read in metres
