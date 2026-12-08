@@ -667,7 +667,7 @@ private:
     // and non-instanced sampling); a simple free-list recycles layer slots as tiles
     // come and go. The array holds a layer per mesh tile of the largest cover the load mode can
     // hold (twice its cap, see meshTileCap), and at least minDEMArrayLayers, so a mesh tile is not
-    // left without a layer, and so without depth. Set once, before the array is allocated.
+    // left without a layer, and so without depth. A switch to a larger load mode remakes the array.
     static constexpr uint32_t minDEMArrayLayers = 64;
     uint32_t maxDEMArrayLayers = minDEMArrayLayers;
     std::unique_ptr<gl::Texture2DArray> demTextureArray;

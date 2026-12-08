@@ -8,6 +8,7 @@
 #include <mln/gfx/renderer_backend.hpp>
 #include <mln/gfx/renderable.hpp>
 #include <mln/gfx/upload_pass.hpp>
+#include <mln/gfx/vertex_attribute.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/pattern_atlas.hpp>
 #include <mln/renderer/renderer_observer.hpp>
@@ -545,9 +546,18 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
     // Each surface drawable represents one terrain tile; depth drawables live in a separate group.
     context.renderingStats().numTerrainTiles = 0;
+    context.renderingStats().numTerrainDepthTiles = 0;
     if (const auto* terrain = orchestrator.getRenderTerrain()) {
         if (const auto& group = terrain->getLayerGroup()) {
             context.renderingStats().numTerrainTiles = static_cast<int>(group->getDrawableCount());
+        }
+        if (const auto& group = terrain->getDepthLayerGroup()) {
+            static_cast<LayerGroup&>(*group).visitDrawables([&](const gfx::Drawable& drawable) {
+                // An instanced drawable draws one tile per instance, any other draws one tile
+                const auto& instances = drawable.getInstanceAttributes();
+                context.renderingStats().numTerrainDepthTiles += instances ? static_cast<int>(instances->getMinCount())
+                                                                           : 1;
+            });
         }
     }
 
