@@ -17,8 +17,8 @@ struct alignas(16) GltfUBO {
     float heading;
     float scale;
     float opacity;
-    float padding;
-    float4 interpolation; // heading, scale, opacity, unused
+    float variant;
+    float4 interpolation; // heading, scale, opacity, variant
 };
 
 struct GltfVertex {
@@ -35,6 +35,10 @@ struct GltfVertex {
     float3 a_model [[attribute(4)]];      // mesh vertex, in mesh units
     float3 a_normal [[attribute(5)]];
     float4 a_color [[attribute(6)]];      // straight alpha
+#if !MLN_PLUGIN_PROPERTY_MODEL_VARIANT_IS_UNIFORM
+    float2 a_variant [[attribute(7)]];
+#endif
+    float4 a_variant_color [[attribute(8)]]; // the color in the first material variant, straight alpha
 };
 
 struct GltfVaryings {
@@ -57,6 +61,10 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
 #if !MLN_PLUGIN_PROPERTY_MODEL_OPACITY_IS_UNIFORM
     opacity = mix(in.a_opacity.x, in.a_opacity.y, u.interpolation.z);
 #endif
+    float variant = u.variant;
+#if !MLN_PLUGIN_PROPERTY_MODEL_VARIANT_IS_UNIFORM
+    variant = mix(in.a_variant.x, in.a_variant.y, u.interpolation.w);
+#endif
 
     float2 center = float2(in.a_position);
     // The projection reads z as meters and scales it by pixels-per-meter.
@@ -77,7 +85,9 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
                                      in.a_model.y * scale,
                                      1.0);
     out.normal = float3(-c * in.a_normal.x + s * in.a_normal.z, -s * in.a_normal.x - c * in.a_normal.z, in.a_normal.y);
-    out.color = float4(in.a_color.rgb, in.a_color.a * clamp(opacity, 0.0, 1.0));
+    // Blended while still linear, as the material colours are, before the fragment encodes them.
+    float4 color = mix(in.a_color, in.a_variant_color, clamp(variant, 0.0, 1.0));
+    out.color = float4(color.rgb, color.a * clamp(opacity, 0.0, 1.0));
     return out;
 }
 

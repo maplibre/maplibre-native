@@ -107,14 +107,17 @@ std::vector<uint8_t> meshGLB(const std::string& graph,
                    std::move(bin));
 }
 
+// The bytes of one laid-out vertex: anchor, mesh position, normal, color and variant color.
+constexpr size_t vertexStride = 60;
+
 // The mesh-space position (the `model` attribute) of vertex `index` of a laid-out bucket.
 const float* modelPosition(const mln_plugin_bucket_v1& bucket, size_t index) {
-    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 4);
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * vertexStride + 4);
 }
 
 // The mesh-space normal of vertex `index` of a laid-out bucket.
 const float* modelNormal(const mln_plugin_bucket_v1& bucket, size_t index) {
-    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 16);
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * vertexStride + 16);
 }
 
 // Whether create_resource refuses `glb`, leaving no handle.
@@ -278,7 +281,7 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     // Two in-tile points; the out-of-tile pair belongs to the neighbouring tiles.
     bucket = layOut(layer, {{0, 0}, {8191, 8191}, {8192, 0}, {-1, 0}}, {triangle}, instance);
     ASSERT_TRUE(bucket.vertex_stream_count == 1 && bucket.vertex_streams[0].vertex_count == 6);
-    ASSERT_TRUE(bucket.vertex_streams[0].stride == 44);
+    ASSERT_TRUE(bucket.vertex_streams[0].stride == vertexStride);
     ASSERT_TRUE(bucket.index_count == 6 && bucket.drawable_count == 1);
     for (size_t i = 0; i < bucket.index_count; ++i) ASSERT_TRUE(bucket.indices[i] < 6);
     ASSERT_TRUE(bucket.feature_vertex_ranges[0].feature_index == 3);
@@ -323,8 +326,8 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     for (size_t i = 0; i < bucket.feature_vertex_range_count; ++i) {
         const auto& range = bucket.feature_vertex_ranges[i];
         ASSERT_TRUE(range.feature_index == 100 + i && range.vertex_count == 3);
-        const float* color = reinterpret_cast<const float*>(bucket.vertex_streams[0].data + range.first_vertex * 44 +
-                                                            28);
+        const float* color = reinterpret_cast<const float*>(bucket.vertex_streams[0].data +
+                                                            range.first_vertex * vertexStride + 28);
         ASSERT_TRUE(color[0] == static_cast<float>((i % modelCount) / 100.0));
     }
     layer.destroy_layout(instance);
@@ -372,6 +375,73 @@ TEST(GltfLayer, AssetVariants) {
     ASSERT_TRUE(modelPosition(bucket, 1)[0] == 1.0f && modelPosition(bucket, 2)[1] == 1.0f);
     layer.destroy_layout(instance);
     layer.destroy_resource(nonIndexed);
+}
+
+namespace {
+// The variant color (the `a_variant_color` attribute) of vertex `index` of a laid-out bucket.
+const float* variantColor(const mln_plugin_bucket_v1& bucket, size_t index) {
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * vertexStride + 44);
+}
+
+// A triangle drawn with material 0, which `mapping`, a list of KHR_materials_variants mappings, replaces per variant.
+std::vector<uint8_t> variantTriangleGLB(const std::string& mapping) {
+    return makeGLB(R"({"asset":{"version":"2.0"},"extensionsUsed":["KHR_materials_variants"],)"
+                   R"("extensions":{"KHR_materials_variants":{"variants":[{"name":"dark"},{"name":"other"}]}},)"
+                   R"("scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+                   R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0,)"
+                   R"("extensions":{"KHR_materials_variants":{"mappings":[)" +
+                       mapping +
+                       R"(]}}}]}],)"
+                       R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,1,1,1]}},)"
+                       R"({"pbrMetallicRoughness":{"baseColorFactor":[0,0.25,0.5,1]}},)"
+                       R"({"pbrMetallicRoughness":{"baseColorFactor":[0.75,0,0,1]}}],)"
+                       R"("buffers":[{"byteLength":44}],)" +
+                       triangleViews + "," + triangleAccessors + "}",
+                   triangleBuffer());
+}
+} // namespace
+
+TEST(GltfLayer, MaterialVariants) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+    void* instance = nullptr;
+
+    // `model-variant` is a paint property with transitions, bound to the shader like the others.
+    const auto& property = layer.properties[layer.property_count - 1];
+    ASSERT_TRUE(std::string_view(property.name.data, property.name.size) == "model-variant" &&
+                property.type == MLN_PLUGIN_VALUE_FLOAT && !property.is_layout && property.supports_transitions &&
+                property.has_minimum && property.minimum == 0 && property.has_maximum && property.maximum == 1);
+
+    // Each vertex carries its material's color in the first variant next to its own color.
+    void* mapped = createModel(layer,
+                               variantTriangleGLB(R"({"material":2,"variants":[1]},{"material":1,"variants":[0]})"));
+    auto bucket = layOut(layer, {{0, 0}}, {mapped}, instance);
+    for (size_t vertex = 0; vertex < 3; ++vertex) {
+        const float* color = variantColor(bucket, vertex);
+        ASSERT_TRUE(color[0] == 0.0f && color[1] == 0.25f && color[2] == 0.5f && color[3] == 1.0f);
+        ASSERT_TRUE(reinterpret_cast<const float*>(bucket.vertex_streams[0].data + vertex * vertexStride + 28)[0] ==
+                    1.0f);
+    }
+    layer.destroy_layout(instance);
+    layer.destroy_resource(mapped);
+
+    // A primitive with no material in the first variant, or one out of range, keeps its own color there.
+    for (const char* mapping : {R"({"material":2,"variants":[1]})", R"({"material":9,"variants":[0]})"}) {
+        void* unmapped = createModel(layer, variantTriangleGLB(mapping));
+        bucket = layOut(layer, {{0, 0}}, {unmapped}, instance);
+        const float* color = variantColor(bucket, 0);
+        ASSERT_TRUE(color[0] == 1.0f && color[1] == 1.0f && color[2] == 1.0f && color[3] == 1.0f);
+        layer.destroy_layout(instance);
+        layer.destroy_resource(unmapped);
+    }
+
+    // A model without the extension draws the same color in both.
+    void* plain = createModel(layer, triangleGLB());
+    bucket = layOut(layer, {{0, 0}}, {plain}, instance);
+    const float* color = variantColor(bucket, 0);
+    ASSERT_TRUE(color[0] == 1.0f && color[1] == 0.5f && color[2] == 0.25f && color[3] == 1.0f);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(plain);
 }
 
 TEST(GltfLayer, NodeGraph) {
