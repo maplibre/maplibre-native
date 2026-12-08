@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <set>
+#include <string>
 
 #include <algorithm>
 #include <map>
@@ -995,4 +996,82 @@ TEST(TileCover, KeepNearestTilesMeasuresAcrossZoomsAndWraps) {
 
     ASSERT_EQ(tiles.size(), 1u);
     EXPECT_EQ(tiles[0], OverscaledTileID(1, 0, {1, 1, 0}));
+}
+
+namespace {
+
+// A provider with a DEM loaded whose tiles are all at sea level: the cover reads a height for every
+// node, finds it flat, and has to come out as it does with no provider at all.
+struct FlatElevation : util::TileElevationProvider {
+    std::optional<Range<double>> getTileElevationRange(const CanonicalTileID&) const override {
+        return Range<double>{0.0, 0.0};
+    }
+};
+
+} // namespace
+
+// Without an elevation provider the cover skips the elevation work, and in any mode other than
+// adaptive it skips the adaptive zoom function. Neither may change what is covered: the cover
+// has to match the one computed through a provider that finds every tile flat or has no DEM yet.
+TEST(TileCover, CoverWithoutElevationMatchesFlatProvidersAcrossPitchedViews) {
+    struct View {
+        LatLng center;
+        double zoom;
+        double bearing;
+        double pitch;
+    };
+    const std::array<View, 6> views{{
+        {{0.1, -0.1}, 8.0, 5.0, 0.0},
+        {{0.1, -0.1}, 8.0, 5.0, 40.0},
+        {{38.692, -120.095}, 12.0, 30.0, 62.0},
+        {{38.692, -120.095}, 11.0, 200.0, 75.0},
+        {{-33.9, 151.2}, 9.5, 310.0, 80.0},
+        {{60.0, 10.0}, 5.0, 0.0, 85.0},
+    }};
+    const CountingElevation noDem;
+    const FlatElevation flat;
+
+    for (const auto& view : views) {
+        Transform transform;
+        transform.resize({512, 512});
+        transform.setMaxPitch(85.0);
+        transform.jumpTo(CameraOptions()
+                             .withCenter(view.center)
+                             .withZoom(view.zoom)
+                             .withBearing(view.bearing)
+                             .withPitch(view.pitch));
+        const auto z = static_cast<uint8_t>(std::floor(view.zoom));
+
+        for (const auto mode : {TileLodMode::Default, TileLodMode::Distance, TileLodMode::Adaptive}) {
+            for (const size_t limit : {size_t{0}, size_t{60}}) {
+                // The options that reach the level of detail, or the tile ids, on top of the plain cover.
+                for (int variant = 0; variant < 4; variant++) {
+                    util::TileCoverParameters params{.transformState = transform.getState(), .tileLodMode = mode};
+                    params.tileLimit = limit;
+                    params.tileLimitOrigin = {{0.5, 0.5}};
+                    std::optional<uint8_t> overscaledZ;
+                    if (variant == 1) {
+                        params.roundZoom = true;
+                        overscaledZ = static_cast<uint8_t>(z + 1);
+                    } else if (variant == 2) {
+                        params.tileLodOrigin = std::array<double, 2>{{0.52, 0.48}};
+                    } else if (variant == 3) {
+                        params.minZoomReach = 2;
+                    }
+                    const std::string where = "pitch " + std::to_string(view.pitch) + " mode " +
+                                              std::to_string(static_cast<int>(mode)) + " limit " +
+                                              std::to_string(limit) + " variant " + std::to_string(variant);
+
+                    const auto bare = util::tileCover(params, z, zoomRange, overscaledZ);
+                    ASSERT_FALSE(bare.empty()) << where;
+
+                    params.elevationProvider = &noDem;
+                    EXPECT_EQ(bare, util::tileCover(params, z, zoomRange, overscaledZ)) << "no DEM, " << where;
+
+                    params.elevationProvider = &flat;
+                    EXPECT_EQ(bare, util::tileCover(params, z, zoomRange, overscaledZ)) << "flat DEM, " << where;
+                }
+            }
+        }
+    }
 }
