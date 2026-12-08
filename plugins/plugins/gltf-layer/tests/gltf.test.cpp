@@ -749,6 +749,55 @@ TEST(GltfLayer, ParseBudgets) {
     }
 }
 
+TEST(GltfLayer, TileBudget) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+
+    // A model whose triangles come back to vertices an earlier 16-bit segment already holds re-emits them: here
+    // every triangle emits three, so one copy emits far more vertices than the model has. The tile's bound counts
+    // what is emitted, and a copy that would cross it is not drawn at all.
+    constexpr uint32_t vertexCount = 3 * 65535;
+    constexpr uint32_t triangleCount = 360000;
+    std::vector<uint8_t> bin;
+    for (uint32_t i = 0; i < vertexCount; ++i) {
+        for (const float value : {static_cast<float>(i % 3 == 1), static_cast<float>(i % 3 == 2), 0.0f}) {
+            appendFloat(bin, value);
+        }
+    }
+    for (uint32_t triangle = 0; triangle < triangleCount; ++triangle) {
+        for (uint32_t corner = 0; corner < 3; ++corner) append32(bin, (3 * triangle + corner) % vertexCount);
+    }
+    const std::string accessors = R"("accessors":[{"bufferView":0,"componentType":5126,"count":)" +
+                                  std::to_string(vertexCount) + R"(,"type":"VEC3"},)" +
+                                  R"({"bufferView":1,"componentType":5125,"count":)" +
+                                  std::to_string(3 * triangleCount) + R"(,"type":"SCALAR"}])";
+    const std::string views = R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":)" +
+                              std::to_string(12 * vertexCount) + R"(},{"buffer":0,"byteOffset":)" +
+                              std::to_string(12 * vertexCount) + R"(,"byteLength":)" +
+                              std::to_string(12 * triangleCount) + "}]";
+    void* model = createModel(
+        layer, meshGLB(R"("scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)", accessors, views, bin));
+    void* instance = nullptr;
+    auto bucket = layOut(layer, {{0, 0}, {1, 1}}, {model}, instance);
+    ASSERT_EQ(bucket.vertex_stream_count, 0u);
+    ASSERT_EQ(bucket.index_count, 0u);
+    ASSERT_EQ(bucket.drawable_count, 0u);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
+
+    // A copy that fits is drawn whole, and the copies after the one that does not are not drawn: the bucket holds
+    // whole copies of the triangle only.
+    model = createModel(layer, triangleGLB());
+    std::vector<mln_plugin_tile_point_v1> many(400000);
+    for (size_t i = 0; i < many.size(); ++i) many[i] = {static_cast<int16_t>(i % 8000), static_cast<int16_t>(i / 8000)};
+    bucket = layOut(layer, many, {model}, instance);
+    ASSERT_EQ(bucket.vertex_streams[0].vertex_count % 3, 0u);
+    ASSERT_EQ(bucket.index_count, bucket.vertex_streams[0].vertex_count);
+    ASSERT_LE(bucket.vertex_streams[0].vertex_count, size_t{1} << 20);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
+}
+
 TEST(GltfLayer, AlphaModes) {
     ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
     const auto& layer = registered->layer_types[0];

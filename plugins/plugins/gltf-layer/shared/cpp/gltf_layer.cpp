@@ -689,12 +689,22 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
             anchor.y >= static_cast<int32_t>(layout.extent)) {
             continue;
         }
-        // A tile holds a bounded number of copies. Splitting segments can re-emit a few vertices, so the bound is
-        // approximate.
-        if (layout.vertices.size() + model.vertices.size() > maxTileVertices ||
-            layout.indices.size() + model.indices.size() > maxTileIndices) {
-            break;
-        }
+        // A tile holds a bounded number of copies. A copy emits exactly its model's indices, but its vertices depend
+        // on the segment splits below, which re-emit a vertex in every segment that uses it: up to three per triangle
+        // when the triangles are scattered across the vertices. So the vertices are bounded as they are emitted, and
+        // a copy that would cross the bound is removed whole, as if it had not been laid out.
+        if (layout.indices.size() + model.indices.size() > maxTileIndices) break;
+        const auto vertexMark = layout.vertices.size();
+        const auto indexMark = layout.indices.size();
+        const auto segmentMark = layout.segments.size();
+        const auto lastSegment = layout.segments.back();
+        const auto rollBack = [&] {
+            layout.vertices.resize(vertexMark);
+            layout.indices.resize(indexMark);
+            layout.segments.resize(segmentMark);
+            layout.segments.back() = lastSegment;
+        };
+        bool full = false;
         // Indices are 16-bit and relative to the segment, so a triangle that would overflow one starts a new
         // segment and the mesh vertices are re-emitted into it.
         std::unordered_map<uint32_t, uint16_t> localIndices;
@@ -702,6 +712,10 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
             size_t missing = 0;
             for (size_t corner = 0; corner < 3; ++corner) {
                 missing += localIndices.count(model.indices[triangle + corner]) == 0;
+            }
+            if (layout.vertices.size() + missing > maxTileVertices) {
+                full = true;
+                break;
             }
             if (layout.segments.back().vertex_length + missing > std::numeric_limits<uint16_t>::max()) {
                 startSegment(layout);
@@ -735,6 +749,10 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
                 layout.indices.push_back(found->second);
                 ++segment.index_length;
             }
+        }
+        if (full) {
+            rollBack();
+            break;
         }
     }
 
