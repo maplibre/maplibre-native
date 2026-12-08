@@ -24,6 +24,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <optional>
 #include <functional>
 #include <vector>
@@ -664,8 +665,11 @@ private:
     // single instanced draw instead of one draw per tile. Populated alongside the
     // per-tile textures above (which remain the source of truth for CPU elevation
     // and non-instanced sampling); a simple free-list recycles layer slots as tiles
-    // come and go. Cap the layer count to keep the array a bounded size.
-    static constexpr uint32_t maxDEMArrayLayers = 64;
+    // come and go. The array holds a layer per mesh tile of the largest cover the load mode can
+    // hold (twice its cap, see meshTileCap), and at least minDEMArrayLayers, so a mesh tile is not
+    // left without a layer, and so without depth. Set once, before the array is allocated.
+    static constexpr uint32_t minDEMArrayLayers = 64;
+    uint32_t maxDEMArrayLayers = minDEMArrayLayers;
     std::unique_ptr<gl::Texture2DArray> demTextureArray;
     std::map<UnwrappedTileID, uint32_t> demArrayLayer; // tile -> array layer index
     std::vector<uint32_t> demArrayFreeLayers;          // recycled layer slots
@@ -677,6 +681,8 @@ private:
     // its demTextureArray layer (see terrain_depth.vertex / TerrainDepthInstanceUBO). Rebuilt
     // when the tile set changes; the per-instance transform matrix is refreshed every frame in
     // updateInstancedDepthUBO (renderDepth), since it depends on the camera.
+    // The uniform block holds at most this many instances, so a larger tile set is drawn in
+    // several instanced drawables of up to this many each (one uniform buffer per drawable).
     static constexpr uint32_t maxDepthInstances = 64; // must match TERRAIN_MAX_INSTANCES in shader
     struct DepthInstance {
         OverscaledTileID tileID;
@@ -686,7 +692,8 @@ private:
     };
     std::vector<DepthInstance> depthInstances; // current tile set, index == a_instance / gl_InstanceID
     std::size_t depthInstanceSignature = 0;    // hash of the tile set the instanced drawable was built for
-    gfx::UniformBufferPtr depthInstanceUBO;    // TerrainDepthInstanceUBO[N], refreshed per frame
+    static constexpr std::string_view depthDrawableNamePrefix = "terrain-depth-instanced-";
+    std::vector<gfx::UniformBufferPtr> depthInstanceUBOs; // TerrainDepthInstanceUBO[64] per drawable, refreshed per frame
     void rebuildInstancedDepthDrawable(gfx::Context&, gfx::ShaderRegistry&);
     void updateInstancedDepthUBO(PaintParameters&);
 #endif
