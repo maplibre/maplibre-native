@@ -27,6 +27,38 @@ using namespace style;
 namespace {
 TileObserver nullObserver;
 const std::map<OverscaledTileID, std::unique_ptr<Tile>> emptyPrefetchedTiles;
+
+// The DEM tile each tile of the terrain mesh draws from: its own, or past the source's maxzoom its
+// ancestor at it (the mesh goes deeper than the DEM). A tile at the maxzoom takes the overscaled zoom
+// util::tileCover gives it. Nearest `origin` first when there is one, as a cover gives its tiles.
+// Tiles of the mesh shallower than the source's minzoom have none.
+std::vector<OverscaledTileID> demTilesOfMesh(const std::vector<UnwrappedTileID>& meshTiles,
+                                             const Range<uint8_t>& zoomRange,
+                                             const int32_t tileZoom,
+                                             const std::optional<std::array<double, 2>>& origin) {
+    std::unordered_set<UnwrappedTileID> seen;
+    std::vector<OverscaledTileID> tiles;
+    for (const auto& meshTile : meshTiles) {
+        if (meshTile.canonical.z < zoomRange.min) continue;
+        const auto z = std::min(meshTile.canonical.z, zoomRange.max);
+        const UnwrappedTileID demTile(meshTile.wrap, meshTile.canonical.scaledTo(z));
+        if (seen.insert(demTile).second) {
+            tiles.emplace_back(
+                z == zoomRange.max ? std::max<int32_t>(tileZoom, z) : z, demTile.wrap, demTile.canonical);
+        }
+    }
+    if (origin) {
+        const auto distance2 = [&](const OverscaledTileID& id) {
+            const double scale = static_cast<double>(1u << id.canonical.z);
+            const double dx = (id.canonical.x + 0.5) / scale + id.wrap - (*origin)[0];
+            const double dy = (id.canonical.y + 0.5) / scale - (*origin)[1];
+            return dx * dx + dy * dy;
+        };
+        std::ranges::stable_sort(
+            tiles, [&](const OverscaledTileID& a, const OverscaledTileID& b) { return distance2(a) < distance2(b); });
+    }
+    return tiles;
+}
 } // namespace
 
 TilePyramid::TilePyramid(const TaggedScheduler& threadPool_)
@@ -158,20 +190,21 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
             idealTiles = {idealTiles[0]};
         }
 
-        // Only the tiles the terrain mesh draws from, where the source is the terrain's DEM
+        // Where the source is the terrain's DEM: the tile each mesh tile draws from and no other. The
+        // source's own cover takes its zooms from a different range than the mesh's and in places
+        // picked the children of a mesh tile. Keeping only the mesh tiles and their ancestors then
+        // left that mesh tile with no DEM: drawn flat at sea level, under its neighbors' skirts.
         if (parameters.meshTiles && !parameters.meshTiles->empty()) {
+            idealTiles = demTilesOfMesh(*parameters.meshTiles, zoomRange, tileZoom, parameters.tileLodOrigin);
+            // The coarser tiles asked for first while panning: the DEM tiles' ancestors
             std::unordered_set<UnwrappedTileID> drawnFrom;
-            for (const auto& meshTile : *parameters.meshTiles) {
-                for (int32_t z = meshTile.canonical.z; z >= 0; --z) {
-                    // The tile itself and every ancestor, the zoom steps down to the root
-                    const UnwrappedTileID ancestor(meshTile.wrap, meshTile.canonical.scaledTo(static_cast<uint8_t>(z)));
+            for (const auto& demTile : idealTiles) {
+                for (int32_t z = demTile.canonical.z; z >= 0; --z) {
+                    const UnwrappedTileID ancestor(demTile.wrap, demTile.canonical.scaledTo(static_cast<uint8_t>(z)));
                     if (!drawnFrom.insert(ancestor).second) break;
                 }
             }
-            for (auto* cover : {&idealTiles, &panTiles}) {
-                std::erase_if(*cover,
-                              [&](const OverscaledTileID& id) { return !drawnFrom.contains(id.toUnwrapped()); });
-            }
+            std::erase_if(panTiles, [&](const OverscaledTileID& id) { return !drawnFrom.contains(id.toUnwrapped()); });
         }
 
         // The tile over each position the cover leaves out, at the cover's finest zoom.

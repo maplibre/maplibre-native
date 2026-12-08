@@ -11,6 +11,7 @@
 #include <mln/style/layer.hpp>
 #include <mln/style/style.hpp>
 #include <mln/style/types.hpp>
+#include <mln/tile/tile_id.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/run_loop.hpp>
 #include <mln/util/tile_cover.hpp>
@@ -49,7 +50,7 @@ constexpr double flatDEMMeters = 1000.0;
 
 // A vector source whose minzoom is deeper than the far field needs, beside the DEM. The
 // vector layer starts hidden, so the DEM can load before the source asks for anything.
-std::string deepSourceStyle(int demMinZoom, int demMaxZoom) {
+std::string deepSourceStyle(int demMinZoom, int demMaxZoom, int demTileSize = 64) {
     return R"STYLE({
   "version": 8,
   "sources": {
@@ -61,7 +62,8 @@ std::string deepSourceStyle(int demMinZoom, int demMaxZoom) {
            std::to_string(demMinZoom) + R"STYLE(,
       "maxzoom": )STYLE" +
            std::to_string(demMaxZoom) + R"STYLE(,
-      "tileSize": 64
+      "tileSize": )STYLE" +
+           std::to_string(demTileSize) + R"STYLE(
     },
     "parcels": {
       "type": "vector",
@@ -107,6 +109,8 @@ public:
         double pitch = 70.0;
         double zoom = 13.0;
         Size size{1200, 800};
+        int demTileSize = 64;
+        double bearing = 0.0;
     };
 
     explicit TerrainSourceCoverTest(const Options& options)
@@ -130,9 +134,13 @@ public:
             return res;
         };
         map.setTerrainLoadMode(options.mode);
-        map.getStyle().loadJSON(deepSourceStyle(options.demMinZoom, options.demMaxZoom));
+        map.getStyle().loadJSON(deepSourceStyle(options.demMinZoom, options.demMaxZoom, options.demTileSize));
         map.setBounds(BoundOptions().withMaxPitch(85.0));
-        map.jumpTo(CameraOptions().withCenter(LatLng{38.26, -120.68}).withZoom(options.zoom).withPitch(options.pitch));
+        map.jumpTo(CameraOptions()
+                       .withCenter(LatLng{38.26, -120.68})
+                       .withZoom(options.zoom)
+                       .withPitch(options.pitch)
+                       .withBearing(options.bearing));
     }
 
     void render(int frames) {
@@ -302,6 +310,65 @@ TEST(TerrainSourceCover, AFarPickOnDrawnGroundStillGetsItsHeight) {
     const LatLng onPlateau = test.map.latLngForPixel(farPixel, flatDEMMeters);
     EXPECT_NEAR(picked.latitude(), onPlateau.latitude(), 1e-4);
     EXPECT_NEAR(picked.longitude(), onPlateau.longitude(), 1e-4);
+}
+
+namespace {
+
+// Each frame records the tiles the terrain mesh draws.
+class MeshTiles {
+public:
+    MeshTiles() {
+        RenderTerrain::setMeshCoverFilterForTesting([this](const UnwrappedTileID& id) {
+            tiles.insert(id);
+            return true;
+        });
+    }
+    ~MeshTiles() { RenderTerrain::setMeshCoverFilterForTesting({}); }
+    std::set<UnwrappedTileID> tiles;
+};
+
+// Past the pitch threshold the mesh and the DEM source each pick their tiles' zooms, from different
+// zoom ranges: in places the DEM picked the children of a mesh tile. The source kept only the mesh
+// tiles and their ancestors, so it asked for no DEM tile there, and the mesh tile was drawn flat at
+// sea level under its neighbors. Their skirts hung into the gap as vertical streaks, and with no
+// skirts the sky showed through the ground. Each mesh tile now has its own DEM tile, or past the
+// DEM's maxzoom the ancestor at it. It takes a view deeper than the DEM goes, here z12.75 over a
+// DEM of 256 px tiles to z12, as at the Matterhorn over Mapzen's terrain tiles.
+void expectEveryMeshTileHasItsOwnDEMTile(const int demMaxZoom, const int demTileSize) {
+    for (const double bearing : {90.0, 135.0, 225.0, 270.0})
+        for (const double pitch : {62.0, 70.0}) {
+            TerrainSourceCoverTest test({.demMaxZoom = demMaxZoom,
+                                         .pitch = pitch,
+                                         .zoom = 12.75,
+                                         .size = {900, 1000},
+                                         .demTileSize = demTileSize,
+                                         .bearing = bearing});
+            test.settleDEM();
+            const MeshTiles mesh;
+            test.render(1);
+            ASSERT_FALSE(mesh.tiles.empty()) << "pitch " << pitch;
+
+            size_t without = 0;
+            for (const auto& tile : mesh.tiles) {
+                const auto z = static_cast<uint8_t>(std::min<int>(tile.canonical.z, demMaxZoom));
+                if (!test.demTiles.contains(tile.canonical.scaledTo(z))) {
+                    ADD_FAILURE() << "bearing " << bearing << " pitch " << pitch << ": no DEM tile for mesh tile "
+                                  << util::toString(tile.canonical);
+                    ++without;
+                }
+            }
+            std::printf("bearing %3.0f pitch %2.0f: %zu mesh tiles, %zu without their DEM tile\n",
+                        bearing,
+                        pitch,
+                        mesh.tiles.size(),
+                        without);
+        }
+}
+
+} // namespace
+
+TEST(TerrainSourceCover, EveryTileTheMeshDrawsHasItsOwnDEMTile) {
+    expectEveryMeshTileHasItsOwnDEMTile(12, 256);
 }
 
 // Without terrain there is no mesh to size the cap from, and the source keeps its whole cover.
