@@ -54,6 +54,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <iomanip>
@@ -672,6 +673,13 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
         tilesWithDrawables.clear();
     }
 
+#if MLN_RENDER_BACKEND_OPENGL
+    if (updateParameters && !demTextureArray) {
+        maxDEMArrayLayers = std::max<uint32_t>(
+            minDEMArrayLayers,
+            2 * static_cast<uint32_t>(terrainLoadBudget(updateParameters->terrainLoadMode).maxMeshTiles));
+    }
+#endif
     if (updateParameters) {
         hazeColor = updateParameters->terrainHazeColor;
         hazeRange = updateParameters->terrainHazeRange;
@@ -1006,7 +1014,8 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     // set and rebuild the single instanced depth drawable only when that set changes (its
     // transforms refresh every frame in updateInstancedDepthUBO). Tiles without a packed DEM
     // array layer (-1) are skipped - they briefly miss depth occlusion, the same tolerance the
-    // old ancestor/placeholder fallback had.
+    // old ancestor/placeholder fallback had. Every other tile is an instance; the list is drawn
+    // in chunks of maxDepthInstances.
     {
         std::vector<DepthInstance> instances;
         instances.reserve(meshTiles.size());
@@ -1014,7 +1023,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
         for (const auto& unwrapped : meshTiles) {
             const OverscaledTileID tileID(unwrapped.canonical.z, unwrapped.wrap, unwrapped.canonical);
             const auto lc = drawableDemLayer.find(tileID);
-            if (lc == drawableDemLayer.end() || lc->second < 0.0f || instances.size() >= maxDepthInstances) {
+            if (lc == drawableDemLayer.end() || lc->second < 0.0f) {
                 continue;
             }
             const auto cc = drawableDemCoords.find(tileID);
@@ -1835,19 +1844,20 @@ void RenderTerrain::freeDEMArrayLayer(const UnwrappedTileID& id) {
     }
 }
 
-// Build the single instanced depth drawable covering the current depthInstances: the shared
-// depth mesh drawn N times, with a_instance = [0..N-1] selecting each tile's slot in the
-// TerrainDepthInstanceUBO array (filled per frame in updateInstancedDepthUBO). No tile id is
-// set, so the terrain tweaker skips it; no gfx textures, since the DEM array is bound manually
-// in renderDepth. Called only when the tile set changes.
+// Build the instanced depth drawables covering the current depthInstances: the shared depth
+// mesh drawn N times, with a_instance = [0..N-1] selecting each tile's slot in the
+// TerrainDepthInstanceUBO array (filled per frame in updateInstancedDepthUBO). The uniform block
+// holds maxDepthInstances, so a larger set is split into chunks, one drawable per chunk, named
+// by chunk index. No tile id is set, so the terrain tweaker skips them; no gfx textures, since
+// the DEM array is bound manually in renderDepth. Called only when the tile set changes.
 void RenderTerrain::rebuildInstancedDepthDrawable(gfx::Context& context, gfx::ShaderRegistry& shaders) {
     auto* depthLg = static_cast<LayerGroup*>(depthLayerGroup.get());
     if (!depthLg) {
         return;
     }
     depthLg->clearDrawables();
-    const std::size_t n = depthInstances.size();
-    if (n == 0 || !demTextureArray || !demTextureArray->valid()) {
+    const std::size_t total = depthInstances.size();
+    if (total == 0 || !demTextureArray || !demTextureArray->valid()) {
         return;
     }
 
@@ -1859,43 +1869,47 @@ void RenderTerrain::rebuildInstancedDepthDrawable(gfx::Context& context, gfx::Sh
     if (!shader) {
         return;
     }
-    auto builder = context.createDrawableBuilder("terrain-depth-instanced");
-    if (!builder) {
-        return;
-    }
-    builder->setShader(shader);
-    builder->setRenderPass(RenderPass::Translucent);
-    builder->setDepthType(gfx::DepthMaskType::ReadWrite);
-    builder->setColorMode(gfx::ColorMode::unblended());
-    builder->setEnableDepth(true);
-    builder->setIs3D(true);
 
-    std::vector<uint8_t> vtx(depthMeshRef.vertices.size() * sizeof(int16_t));
-    std::memcpy(vtx.data(), depthMeshRef.vertices.data(), vtx.size());
-    builder->setRawVertices(std::move(vtx), depthMeshRef.vertexCount, gfx::AttributeDataType::Short4);
-
-    SegmentVector segs;
-    segs.emplace_back(0, 0, depthMeshRef.vertexCount, depthMeshRef.indexCount);
-    builder->setSegments(gfx::Triangles(), depthMeshRef.indices, segs.data(), segs.size());
-
-    // Per-instance index attribute (divisor 1). Its element count is the instance count the
-    // GL backend draws (drawInstanced uses instanceAttrs->getMinCount()).
-    auto instAttrs = context.createVertexAttributeArray();
-    if (const auto& a = instAttrs->set(shaders::idTerrainInstanceVertexAttribute)) {
-        for (std::size_t i = 0; i < n; ++i) {
-            a->set(i, static_cast<float>(i));
+    for (std::size_t first = 0, chunk = 0; first < total; first += maxDepthInstances, ++chunk) {
+        const std::size_t n = std::min<std::size_t>(maxDepthInstances, total - first);
+        auto builder = context.createDrawableBuilder(std::string(depthDrawableNamePrefix) + std::to_string(chunk));
+        if (!builder) {
+            return;
         }
-    }
-    builder->setInstanceAttributes(std::move(instAttrs));
+        builder->setShader(shader);
+        builder->setRenderPass(RenderPass::Translucent);
+        builder->setDepthType(gfx::DepthMaskType::ReadWrite);
+        builder->setColorMode(gfx::ColorMode::unblended());
+        builder->setEnableDepth(true);
+        builder->setIs3D(true);
 
-    builder->flush(context);
-    auto drawables = builder->clearDrawables();
-    if (!drawables.empty()) {
-        // Bind the packed DEM array as u_dem_array (slot idTerrainDEMArrayTexture); DrawableGL
-        // binds it in bindTextures() with the program active, using the shader sampler location.
-        static_cast<gl::DrawableGL&>(*drawables[0])
-            .setArrayTexture(demTextureArray.get(), shaders::idTerrainDEMArrayTexture);
-        depthLg->addDrawable(std::move(drawables[0]));
+        std::vector<uint8_t> vtx(depthMeshRef.vertices.size() * sizeof(int16_t));
+        std::memcpy(vtx.data(), depthMeshRef.vertices.data(), vtx.size());
+        builder->setRawVertices(std::move(vtx), depthMeshRef.vertexCount, gfx::AttributeDataType::Short4);
+
+        SegmentVector segs;
+        segs.emplace_back(0, 0, depthMeshRef.vertexCount, depthMeshRef.indexCount);
+        builder->setSegments(gfx::Triangles(), depthMeshRef.indices, segs.data(), segs.size());
+
+        // Per-instance index attribute (divisor 1). Its element count is the instance count the
+        // GL backend draws (drawInstanced uses instanceAttrs->getMinCount()).
+        auto instAttrs = context.createVertexAttributeArray();
+        if (const auto& a = instAttrs->set(shaders::idTerrainInstanceVertexAttribute)) {
+            for (std::size_t i = 0; i < n; ++i) {
+                a->set(i, static_cast<float>(i));
+            }
+        }
+        builder->setInstanceAttributes(std::move(instAttrs));
+
+        builder->flush(context);
+        auto drawables = builder->clearDrawables();
+        if (!drawables.empty()) {
+            // Bind the packed DEM array as u_dem_array (slot idTerrainDEMArrayTexture); DrawableGL
+            // binds it in bindTextures() with the program active, using the shader sampler location.
+            static_cast<gl::DrawableGL&>(*drawables[0])
+                .setArrayTexture(demTextureArray.get(), shaders::idTerrainDEMArrayTexture);
+            depthLg->addDrawable(std::move(drawables[0]));
+        }
     }
 }
 
@@ -1905,9 +1919,9 @@ void RenderTerrain::rebuildInstancedDepthDrawable(gfx::Context& context, gfx::Sh
 // as the array the shader indexes by a_instance.
 void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
     auto* depthLg = static_cast<LayerGroup*>(depthLayerGroup.get());
-    const std::size_t n = depthInstances.size();
+    const std::size_t total = depthInstances.size();
 
-    if (!depthLg || n == 0) {
+    if (!depthLg || total == 0) {
         return;
     }
     auto& context = parameters.context;
@@ -1915,26 +1929,33 @@ void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
     // The shader declares the block as a fixed array u_inst[TERRAIN_MAX_INSTANCES]
     // (== maxDepthInstances), so GLES requires the bound buffer/range to be at least
     // that full static size (sizeof(UBO) * maxDepthInstances). Allocate the whole block
-    // and fill only the first n entries; the rest stay zero-initialized. Sizing the
-    // buffer to n instead triggers "Bound buffer is too small" and the draw is dropped.
-    std::vector<shaders::TerrainDepthInstanceUBO> arr(maxDepthInstances);
-    for (std::size_t i = 0; i < n; ++i) {
-        const auto& inst = depthInstances[i];
-        mat4 m = parameters.matrixForTile(inst.tileID.toUnwrapped());
-#if !MLN_RENDER_BACKEND_OPENGL
-        matrix::remapClipZToUnitRange(m);
-#endif
-        arr[i].matrix = util::cast<float>(m);
-        arr[i].dem_coords = inst.demCoords;
-        arr[i].dem_layer = inst.demLayer;
-        arr[i].skirt_edges = inst.skirtEdges;
-        arr[i].pad2 = arr[i].pad3 = 0.0f;
-    }
+    // per chunk and fill only its used entries; the rest stay zero-initialized. Sizing the
+    // buffer to the count instead triggers "Bound buffer is too small" and the draw is dropped.
+    const std::size_t chunks = (total + maxDepthInstances - 1) / maxDepthInstances;
     const std::size_t bytes = sizeof(shaders::TerrainDepthInstanceUBO) * maxDepthInstances;
-    if (!depthInstanceUBO || depthInstanceUBO->getSize() < bytes) {
-        depthInstanceUBO = context.createUniformBuffer(arr.data(), bytes, false, true);
-    } else {
-        depthInstanceUBO->update(arr.data(), bytes);
+    depthInstanceUBOs.resize(chunks);
+    for (std::size_t chunk = 0; chunk < chunks; ++chunk) {
+        std::vector<shaders::TerrainDepthInstanceUBO> arr(maxDepthInstances);
+        const std::size_t first = chunk * maxDepthInstances;
+        const std::size_t n = std::min<std::size_t>(maxDepthInstances, total - first);
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto& inst = depthInstances[first + i];
+            mat4 m = parameters.matrixForTile(inst.tileID.toUnwrapped());
+#if !MLN_RENDER_BACKEND_OPENGL
+            matrix::remapClipZToUnitRange(m);
+#endif
+            arr[i].matrix = util::cast<float>(m);
+            arr[i].dem_coords = inst.demCoords;
+            arr[i].dem_layer = inst.demLayer;
+            arr[i].skirt_edges = inst.skirtEdges;
+            arr[i].pad2 = arr[i].pad3 = 0.0f;
+        }
+        auto& ubo = depthInstanceUBOs[chunk];
+        if (!ubo || ubo->getSize() < bytes) {
+            ubo = context.createUniformBuffer(arr.data(), bytes, false, true);
+        } else {
+            ubo->update(arr.data(), bytes);
+        }
     }
 
     // Shared evaluated props (unpack / exaggeration / skirt offset), same as the tweaker.
@@ -1951,8 +1972,17 @@ void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
                                                         .pad4 = 0.0f};
 
     depthLg->visitDrawables([&](gfx::Drawable& drawable) {
+        // The drawable's name ends in its chunk index (see rebuildInstancedDepthDrawable).
+        const auto& name = drawable.getName();
+        if (!name.starts_with(depthDrawableNamePrefix)) {
+            return;
+        }
+        const std::size_t chunk = std::strtoul(name.c_str() + depthDrawableNamePrefix.size(), nullptr, 10);
+        if (chunk >= depthInstanceUBOs.size()) {
+            return;
+        }
         auto& u = drawable.mutableUniformBuffers();
-        u.set(shaders::idTerrainDrawableUBO, depthInstanceUBO);
+        u.set(shaders::idTerrainDrawableUBO, depthInstanceUBOs[chunk]);
         u.createOrUpdate(shaders::idTerrainEvaluatedPropsUBO, &propsUBO, context);
     });
 }
