@@ -132,8 +132,7 @@ TEST(TileLoader, RevalidateExpiredNoContent) {
     cached.mustRevalidate = true;
     cached.expires = util::now() - Seconds(1);
     cached.etag = "empty";
-    cached.error = std::make_unique<Response::Error>(Response::Error::Reason::NotFound,
-                                                     "Cached resource is unusable");
+    cached.error = std::make_unique<Response::Error>(Response::Error::Reason::NotFound, "Cached resource is unusable");
     ASSERT_TRUE(source->respond(Resource::Kind::Tile, cached));
     EXPECT_EQ(tile.dataUpdates, 0u);
 
@@ -208,8 +207,7 @@ TEST(TileLoader, RevalidationWithNewDataClearsPriorNoContent) {
     cached.mustRevalidate = true;
     cached.expires = util::now() - Seconds(1);
     cached.etag = "empty";
-    cached.error = std::make_unique<Response::Error>(Response::Error::Reason::NotFound,
-                                                     "Cached resource is unusable");
+    cached.error = std::make_unique<Response::Error>(Response::Error::Reason::NotFound, "Cached resource is unusable");
     ASSERT_TRUE(source->respond(Resource::Kind::Tile, cached));
 
     Response newData;
