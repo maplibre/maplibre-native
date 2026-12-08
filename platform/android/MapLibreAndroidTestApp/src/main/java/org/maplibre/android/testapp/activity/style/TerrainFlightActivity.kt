@@ -43,6 +43,7 @@ class TerrainFlightActivity : AppCompatActivity() {
     private lateinit var mapView: MapView
     private lateinit var maplibreMap: MapLibreMap
     private var animator: ValueAnimator? = null
+    private var clampBeforeFlight: Boolean? = null
     // OpenFreeMap serves Noto glyphs, so the stats HUD text uses Noto Sans Regular.
     private val options = TerrainTestOptions(this, SOURCE_ID_TERRAIN, TERRAIN_EXAGGERATION, "Noto Sans Regular")
 
@@ -115,6 +116,9 @@ class TerrainFlightActivity : AppCompatActivity() {
 
     private fun startFlight() {
         animator?.cancel()
+        // The baked path assumes a sea-level center; the clamp would lift the camera off it.
+        clampBeforeFlight = options.centerClampedToGround
+        options.setCenterClamped(false)
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = FLIGHT_DURATION_MS
             repeatCount = ValueAnimator.INFINITE
@@ -322,8 +326,10 @@ class TerrainFlightActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
-        mapView.onStop()
         animator?.cancel()
+        clampBeforeFlight?.let { options.setCenterClamped(it) }
+        clampBeforeFlight = null
+        mapView.onStop()
     }
 
     public override fun onSaveInstanceState(outState: Bundle) {
