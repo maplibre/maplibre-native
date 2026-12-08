@@ -128,8 +128,22 @@ TEST(GroupByLayout, SourceLayersThatDifferOnlyInTheMiddleStayApart) {
     // hash slot; operator== must still keep them in separate groups.
     auto first = makeLine("first", roadFilter);
     auto second = makeLine("second", roadFilter);
-    first->setSourceLayer("transportation_aaaa_name");
-    second->setSourceLayer("transportation_bbbb_name");
+    first->setSourceLayer("transport_a_layer_name");
+    second->setSourceLayer("transport_b_layer_name");
+    const auto key = [](const LineLayer& layer) {
+        const auto& impl = *layer.baseImpl;
+        return LayoutGroupKey{.typeInfo = impl.getTypeInfo(),
+                              .source = impl.source,
+                              .sourceLayer = impl.sourceLayer,
+                              .minZoom = impl.minZoom,
+                              .maxZoom = impl.maxZoom,
+                              .visibility = impl.visibility,
+                              .filterExpression = impl.filter.expression ? impl.filter.expression->get() : nullptr,
+                              .filterHash = impl.filter.hash(),
+                              .impl = &impl};
+    };
+    ASSERT_EQ(std::hash<LayoutGroupKey>{}(key(*first)), std::hash<LayoutGroupKey>{}(key(*second)))
+        << "the names must share a hash slot, or operator== is not exercised";
 
     EXPECT_EQ(2u, groupCount({first.get(), second.get()}));
 }
