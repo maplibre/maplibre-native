@@ -473,6 +473,7 @@ public:
   MLNAnnotationTag _selectedAnnotationTag;
 
   BOOL _userLocationAnnotationIsSelected;
+  std::weak_ptr<const mln::TerrainElevationIndex> _userLocationTerrainBeforeFrame;
   // UIKit may update the puck repeatedly with the same camera, GPS fix and terrain.
   std::weak_ptr<const mln::TerrainElevationIndex> _userLocationVisibilityIndex;
   mln::mat4 _userLocationVisibilityMatrix;
@@ -1342,6 +1343,7 @@ public:
 
 - (void)updateViewsWithCurrentUpdateParameters {
   // Update UIKit elements, prior to rendering
+  [self updateUserLocationAnnotationView];
   [self updateAnnotationViews];
   [self updateCalloutView];
 }
@@ -6239,8 +6241,7 @@ static void *windowScreenContext = &windowScreenContext;
                    self.userLocation.location.horizontalAccuracy * 2,
                    self.userLocation.location.horizontalAccuracy * 2);
 
-    return CGRectIntersectsRect([self bounds], locationRect) &&
-           ![self isUserLocationOccludedByTerrain];
+    return CGRectIntersectsRect([self bounds], locationRect);
   }
 
   return NO;
@@ -7096,6 +7097,10 @@ static void *windowScreenContext = &windowScreenContext;
     return;
   }
 
+  if (self.userLocationAnnotationView) {
+    _userLocationTerrainBeforeFrame = _mbglMap->getTerrainElevationIndex();
+  }
+
   if ([self.delegate respondsToSelector:@selector(mapViewWillStartRenderingFrame:)]) {
     [self.delegate mapViewWillStartRenderingFrame:self];
   }
@@ -7107,9 +7112,15 @@ static void *windowScreenContext = &windowScreenContext;
     return;
   }
 
-  // The renderer publishes this frame's terrain mesh just before this callback. The last DEM
-  // tile can hide or reveal the puck even when the map immediately goes idle.
-  [self updateUserLocationAnnotationView];
+  if (self.userLocationAnnotationView) {
+    // Keep the normal pre-render update. Refresh once more if the renderer published a
+    // different mesh so the last DEM tile can hide or reveal the puck before the map idles.
+    const auto terrain = _mbglMap->getTerrainElevationIndex();
+    if (terrain.owner_before(_userLocationTerrainBeforeFrame) ||
+        _userLocationTerrainBeforeFrame.owner_before(terrain)) {
+      [self updateUserLocationAnnotationView];
+    }
+  }
 
   if (_isChangingAnnotationLayers) {
     _isChangingAnnotationLayers = NO;

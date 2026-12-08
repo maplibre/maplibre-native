@@ -8,6 +8,7 @@
 
 @interface MLNMapView (PuckUpdates)
 @property (nonatomic, readwrite) MLNUserLocation *userLocation;
+- (void)updateViewsWithCurrentUpdateParameters;
 - (void)updateUserLocationAnnotationViewAnimatedWithDuration:(NSTimeInterval)duration;
 @end
 
@@ -48,7 +49,12 @@
                       zoomLevel:12
                        animated:NO];
   self.map.userLocation = [[MLNUserLocation alloc] initWithMapView:self.map];
-  self.map.userLocation.location = [[CLLocation alloc] initWithLatitude:47.333 longitude:11.515];
+  self.map.userLocation.location =
+      [[CLLocation alloc] initWithCoordinate:CLLocationCoordinate2DMake(47.333, 11.515)
+                                    altitude:0
+                          horizontalAccuracy:5
+                            verticalAccuracy:-1
+                                   timestamp:[NSDate date]];
   self.puck = [[MLNAnimationRecordingPuck alloc] init];
   self.map.userLocationAnnotationView = self.puck;
   XCTAssertFalse(self.puck.hidden);
@@ -70,14 +76,28 @@
   XCTAssertGreaterThan(self.puck.movementDuration, 0);
 }
 
-- (void)testFinishingFrameUpdatesPuckWhenTerrainChangesWithoutAnotherFix {
+- (void)testOcclusionHidesPuckButDoesNotChangeViewportVisibility {
+  XCTAssertTrue(self.map.userLocationVisible);
+  self.map.anchorOccluded = YES;
+  [self.map updateUserLocationAnnotationViewAnimatedWithDuration:0];
+  XCTAssertTrue(self.puck.hidden);
+  XCTAssertTrue(self.map.userLocationVisible);
+  [self.map setCenterCoordinate:CLLocationCoordinate2DMake(47.333, 12) zoomLevel:12 animated:NO];
+  XCTAssertFalse(self.map.userLocationVisible);
+}
+
+- (void)testFlatMapUpdatesPuckBeforeRendering {
   mln::gfx::RenderingStats stats;
   self.map.anchorOccluded = YES;
+  [self.map updateViewsWithCurrentUpdateParameters];
+  XCTAssertTrue(self.puck.hidden);
+
+  [self.map mapViewWillStartRenderingFrame];
+  self.map.anchorOccluded = NO;
   [self.map mapViewDidFinishRenderingFrameFullyRendered:YES renderingStats:stats];
   XCTAssertTrue(self.puck.hidden);
 
-  self.map.anchorOccluded = NO;
-  [self.map mapViewDidFinishRenderingFrameFullyRendered:YES renderingStats:stats];
+  [self.map updateViewsWithCurrentUpdateParameters];
   XCTAssertFalse(self.puck.hidden);
 }
 @end
