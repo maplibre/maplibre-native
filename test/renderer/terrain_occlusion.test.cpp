@@ -2,6 +2,8 @@
 #include <mln/test/stub_file_source.hpp>
 #include <mln/test/map_adapter.hpp>
 
+#include <mln/gfx/backend_scope.hpp>
+#include <mln/gfx/context.hpp>
 #include <mln/gfx/headless_frontend.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
@@ -14,6 +16,7 @@
 #include <cmath>
 #include <string>
 #include <utility>
+#include <vector>
 
 using namespace mln;
 
@@ -218,4 +221,94 @@ TEST(TerrainOcclusion, ACircleBehindARidgeIsHidden) {
 
 TEST(TerrainOcclusion, AHeatmapBehindARidgeIsHidden) {
     expectOnlyTheNearPointIsDrawn(heatmapLayer);
+}
+
+// A wide view covers more mesh tiles than the 64 the OpenGL depth pass holds in one uniform block.
+// Icons stand in a grid behind the ridge (all hidden by it) and in a row in front of it (all drawn);
+// the tiles past the 64th used to lose their depth, so the icons on them showed through the ridge.
+TEST(TerrainOcclusion, IconsBehindARidgeAreHiddenWithMoreThan64MeshTiles) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    fileSource->tileResponse = [](const Resource& resource) {
+        Response res;
+        res.data = std::make_shared<std::string>(makeRidgeTile({static_cast<uint8_t>(resource.tileData->z),
+                                                                static_cast<uint32_t>(resource.tileData->x),
+                                                                static_cast<uint32_t>(resource.tileData->y)}));
+        return res;
+    };
+    constexpr uint32_t viewSize = 2000;
+    HeadlessFrontend frontend{{viewSize, viewSize}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+
+    std::vector<LatLng> behindPoints;
+    std::vector<LatLng> frontPoints;
+    std::string features;
+    const auto addPoint = [&](const LatLng& point) {
+        features += R"({"type":"Feature","properties":{},"geometry":{"type":"Point","coordinates":[)" +
+                    std::to_string(point.longitude()) + "," + std::to_string(point.latitude()) + "]}},";
+    };
+    for (int i = -4; i <= 4; ++i) {
+        for (int j = 0; j < 3; ++j) {
+            behindPoints.emplace_back(centreLat + (4600.0 + 700.0 * j) / metresPerDegreeLat, centreLon + 0.02 * i);
+            addPoint(behindPoints.back());
+        }
+        frontPoints.emplace_back(centreLat - 400.0 / metresPerDegreeLat, centreLon + 0.02 * i);
+        addPoint(frontPoints.back());
+    }
+    features.pop_back();
+    const std::string style = R"STYLE({"version": 8,
+      "sources": {
+        "dem": {"type": "raster-dem", "tiles": ["http://example.com/{z}-{x}-{y}.png"], "encoding": "mapbox",
+                "maxzoom": 12, "tileSize": 256},
+        "icons": {"type": "geojson", "data": {"type": "FeatureCollection", "features": [)STYLE" +
+                              features + R"STYLE(]}}},
+      "terrain": {"source": "dem", "exaggeration": 1.0},
+      "layers": [
+        {"id": "background", "type": "background", "paint": {"background-color": "white"}},
+        {"id": "icons", "type": "symbol", "source": "icons",
+         "layout": {"icon-image": "dot", "icon-allow-overlap": true, "icon-ignore-placement": true}}]})STYLE";
+    map.getStyle().loadJSON(style);
+    PremultipliedImage dot({12, 12});
+    for (uint32_t i = 0; i < 12 * 12; ++i) {
+        dot.data[i * 4 + 0] = 255;
+        dot.data[i * 4 + 1] = 0;
+        dot.data[i * 4 + 2] = 0;
+        dot.data[i * 4 + 3] = 255;
+    }
+    map.getStyle().addImage(std::make_unique<style::Image>("dot", std::move(dot), 1.0f));
+    map.jumpTo(
+        CameraOptions().withCenter(LatLng{centreLat, centreLon}).withZoom(11.0).withPitch(50.0).withBearing(0.0));
+
+    PremultipliedImage image;
+    for (int i = 0; i < 5; ++i) {
+        loop.runOnce();
+        image = frontend.render(map).image;
+    }
+    int meshTiles = 0;
+    {
+        gfx::BackendScope guard{*frontend.getBackend()};
+        meshTiles = frontend.getBackend()->getContext().renderingStats().numTerrainTiles;
+    }
+    ASSERT_GT(meshTiles, 64) << "the view must need more than one depth drawable's worth of tiles";
+
+    int frontDrawn = 0;
+    for (const auto& point : frontPoints) {
+        frontDrawn += redNear(image, map.pixelForLatLng(point), 4) ? 1 : 0;
+    }
+    int behindOnScreen = 0;
+    int behindDrawn = 0;
+    for (const auto& point : behindPoints) {
+        const auto pixel = map.pixelForLatLng(point);
+        if (pixel.x < 0 || pixel.y < 0 || pixel.x >= viewSize || pixel.y >= viewSize) {
+            continue;
+        }
+        ++behindOnScreen;
+        behindDrawn += redNear(image, pixel, 4) ? 1 : 0;
+    }
+    EXPECT_EQ(frontDrawn, static_cast<int>(frontPoints.size())) << "the icons in front of the ridge are drawn";
+    EXPECT_GT(behindOnScreen, 20);
+    EXPECT_EQ(behindDrawn, 0) << "icons behind the ridge are drawn through it, with " << meshTiles << " mesh tiles";
 }

@@ -1,6 +1,8 @@
 #include <mln/style/terrain.hpp>
 #include <mln/style/terrain_impl.hpp>
 #include <mln/style/terrain_observer.hpp>
+#include <mln/util/logging.hpp>
+#include <cmath>
 #include <utility>
 
 namespace mln {
@@ -8,7 +10,16 @@ namespace style {
 
 namespace {
 TerrainObserver nullObserver;
+
+// The spec's minimum is 0. A negative or non-finite value draws a blank map, so it is not taken.
+bool isValidExaggeration(float exaggeration) {
+    if (std::isfinite(exaggeration) && exaggeration >= 0.0f) {
+        return true;
+    }
+    Log::Warning(Event::Style, "terrain exaggeration must be a number of 0 or more");
+    return false;
 }
+} // namespace
 
 Terrain::Terrain(Immutable<Terrain::Impl> impl_)
     : impl(std::move(impl_)),
@@ -18,7 +29,7 @@ Terrain::Terrain()
     : Terrain(makeMutable<Impl>()) {}
 
 Terrain::Terrain(const std::string& sourceID, float exaggeration)
-    : Terrain(makeMutable<Impl>(sourceID, exaggeration)) {}
+    : Terrain(makeMutable<Impl>(sourceID, isValidExaggeration(exaggeration) ? exaggeration : 0.0f)) {}
 
 Terrain::~Terrain() = default;
 
@@ -46,6 +57,9 @@ float Terrain::getExaggeration() const {
 }
 
 void Terrain::setExaggeration(float exaggeration) {
+    if (!isValidExaggeration(exaggeration)) {
+        return;
+    }
     auto impl_ = mutableImpl();
     impl_->exaggeration = exaggeration;
     impl = std::move(impl_);
