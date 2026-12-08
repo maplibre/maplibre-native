@@ -58,6 +58,16 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
     opacity = mix(in.a_opacity.x, in.a_opacity.y, u.interpolation.z);
 #endif
 
+    GltfVaryings out;
+    // A feature hidden by its opacity must not write depth either, or it would hide the models behind it. Every
+    // vertex of a triangle belongs to one feature, so all three move past the far plane and the triangle is clipped.
+    if (opacity <= 0.0) {
+        out.position = float4(0.0, 0.0, 2.0, 1.0);
+        out.normal = float3(0.0);
+        out.color = float4(0.0);
+        return out;
+    }
+
     float2 center = float2(in.a_position);
     // The projection reads z as meters and scales it by pixels-per-meter.
     float pixelsPerMeter = u.view.z;
@@ -72,7 +82,6 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
     float s = sin(b);
     float2 ground = float2(-c * in.a_model.x + s * in.a_model.z, -s * in.a_model.x - c * in.a_model.z);
 
-    GltfVaryings out;
     out.position = u.matrix * float4(center + ground * tileUnitsPerMeshUnit,
                                      in.a_model.y * scale,
                                      1.0);
