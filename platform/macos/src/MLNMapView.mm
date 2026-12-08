@@ -788,7 +788,7 @@ public:
 
 - (void)setTerrainHazeColor:(nullable NSColor *)terrainHazeColor {
   _mbglMap->setTerrainHaze((terrainHazeColor ?: NSColor.clearColor).mgl_color,
-                         _mbglMap->getTerrainHazeRange());
+                           _mbglMap->getTerrainHazeRange());
 }
 
 - (NSColor *)terrainHazeColor {
