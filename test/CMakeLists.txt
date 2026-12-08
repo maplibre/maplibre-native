@@ -51,6 +51,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_line_drape.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_horizon_haze.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_runtime_layer.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_invalid_source.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/shader_registry.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/layer_min_zoom_tiles.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_cache_policy.test.cpp
@@ -271,6 +272,8 @@ if(MLN_WITH_PLUGINS)
     target_sources(mbgl-test PRIVATE
         plugin/api.test.cpp
         plugin/layout.test.cpp
+        plugin/layout_properties.test.cpp
+        tile/layout_resource_manager.test.cpp
         plugin/property_binding.test.cpp
         plugin/registry.test.cpp
         plugin/rendering.test.cpp

@@ -2,6 +2,9 @@
 #include <mln/map/transform.hpp>
 #include <mln/map/transform_state.hpp>
 #include <mln/renderer/buckets/symbol_bucket.hpp>
+#include <mln/renderer/render_tile.hpp>
+#include <mln/renderer/tile_render_data.hpp>
+#include <mln/tile/tile.hpp>
 #include <mln/style/variable_anchor_offset_collection.hpp>
 #include <mln/test/util.hpp>
 #include <mln/text/cross_tile_symbol_index.hpp>
@@ -499,4 +502,81 @@ TEST(CrossTileSymbolLayerIndex, offscreenSymbolsOnTerrain) {
     terrainIndex.addBucket(tileId, posMatrix, onTerrain, &summit);
     EXPECT_NE(onTerrain.symbolInstances.at(0).getCrossTileID(), SymbolInstance::invalidCrossTileID)
         << "on the terrain the label is on screen and keeps an ID";
+}
+
+namespace {
+
+class StubTile final : public Tile {
+public:
+    explicit StubTile(const OverscaledTileID& id_)
+        : Tile(Kind::Geometry, id_, "source") {}
+    std::unique_ptr<TileRenderData> createRenderData() override { return nullptr; }
+    void cancel() override {}
+    bool layerPropertiesUpdated(const Immutable<style::LayerProperties>&) override { return false; }
+};
+
+} // namespace
+
+// The view of offscreenSymbolsOnTerrain, with a `symbol-height-offset` that equals the summit height.
+// `symbol-height-anchor: ground` adds the offset to the terrain under the label, `absolute` measures it
+// from sea level and ignores the terrain.
+TEST(CrossTileSymbolLayerIndex, symbolHeightAnchorOnTerrain) {
+    Transform transform;
+    transform.resize({402, 874});
+    transform.jumpTo(CameraOptions()
+                         .withCenter(LatLng{50.808806, 15.098764})
+                         .withZoom(15.393)
+                         .withPitch(60.0)
+                         .withCenterAltitude(1213.7));
+    const TransformState& state = transform.getState();
+
+    const OverscaledTileID tileId(15, 0, 14, 8879, 5499);
+    StubTile tile(tileId);
+    RenderTile renderTile(tileId.toUnwrapped(), tile);
+    mat4 projMatrix;
+    state.getProjMatrix(projMatrix);
+    state.matrixFor(renderTile.matrix, tileId.toUnwrapped());
+    matrix::multiply(renderTile.matrix, projMatrix, renderTile.matrix);
+
+    // Whether the label keeps a cross-tile ID, i.e. is within the view, over ground `groundHeight` m high
+    const auto inView =
+        [&](float heightOffset, style::SymbolHeightAnchorType anchor, std::optional<float> groundHeight) {
+            const SymbolElevationFn ground = [&](const Point<float>&) {
+                return groundHeight.value_or(0.0f);
+            };
+            auto layout = makeMutable<style::SymbolLayoutProperties::PossiblyEvaluated>();
+            layout->get<style::SymbolHeightOffset>() = heightOffset;
+            layout->get<style::SymbolHeightAnchor>() = anchor;
+            std::vector<SymbolInstance> instances;
+            instances.push_back(makeSymbolInstance(1322, 538, u"Javorový vrch"));
+            SymbolBucket bucket{std::move(layout),
+                                {},
+                                16.0f,
+                                1.0f,
+                                0,
+                                false,
+                                false,
+                                "test",
+                                std::move(instances),
+                                {},
+                                1.0f,
+                                false,
+                                {},
+                                false /*iconsInText*/};
+            uint32_t maxCrossTileID = 0;
+            CrossTileSymbolLayerIndex index(maxCrossTileID);
+            bucket.registerAtCrossTileIndex(index, renderTile, groundHeight ? &ground : nullptr);
+            return bucket.symbolInstances.at(0).getCrossTileID() != SymbolInstance::invalidCrossTileID;
+        };
+
+    using style::SymbolHeightAnchorType;
+    constexpr auto Ground = SymbolHeightAnchorType::Ground;
+    constexpr auto Absolute = SymbolHeightAnchorType::Absolute;
+    EXPECT_FALSE(inView(0.0f, Ground, std::nullopt)) << "at sea level the anchor is off screen";
+    EXPECT_TRUE(inView(0.0f, Ground, 1268.0f)) << "ground follows the terrain";
+    EXPECT_FALSE(inView(0.0f, Absolute, 1268.0f)) << "absolute ignores the terrain";
+    EXPECT_TRUE(inView(1268.0f, Absolute, 1268.0f)) << "the offset is measured from sea level";
+    EXPECT_TRUE(inView(1268.0f, Ground, std::nullopt)) << "without terrain ground is sea level";
+    EXPECT_TRUE(inView(100.0f, Ground, 1168.0f)) << "ground adds the offset to the terrain height";
+    EXPECT_FALSE(inView(100.0f, Absolute, 1168.0f)) << "absolute does not add the terrain height";
 }

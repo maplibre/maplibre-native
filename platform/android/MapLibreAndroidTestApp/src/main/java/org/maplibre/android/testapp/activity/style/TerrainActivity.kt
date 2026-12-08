@@ -16,8 +16,8 @@ import org.maplibre.android.testapp.R
  * Test activity showcasing 3D terrain together with hillshade and color-relief
  * layers, driven by the Mapterhorn raster-dem tiles (https://mapterhorn.com).
  *
- * The terrain root property has no runtime styling API yet, so the whole style
- * is provided as JSON.
+ * The style is provided as JSON with a `terrain` root object. To set terrain at
+ * runtime, see [TerrainVectorMapActivity], which uses `Style.setTerrain`.
  */
 class TerrainActivity : AppCompatActivity() {
     private lateinit var mapView: MapView

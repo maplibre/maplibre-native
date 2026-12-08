@@ -29,6 +29,7 @@
 #include <mln/style/sources/tile_source_impl.hpp>
 #include <mln/style/transition_options.hpp>
 #include <mln/text/glyph_manager.hpp>
+#include <mln/tile/layout_resource_manager.hpp>
 #include <mln/tile/tile.hpp>
 #include <mln/util/instrumentation.hpp>
 #include <mln/util/math.hpp>
@@ -147,6 +148,7 @@ RenderOrchestrator::RenderOrchestrator(bool backgroundLayerAsColor_,
     : observer(&nullObserver()),
       glyphManager(std::make_unique<GlyphManager>(std::make_unique<LocalGlyphRasterizer>(localFontFamily_))),
       imageManager(ImageManager::create()),
+      layoutResourceManager(std::make_shared<LayoutResourceManager>()),
       lineAtlas(std::make_unique<LineAtlas>()),
       patternAtlas(std::make_unique<PatternAtlas>()),
       imageImpls(makeMutable<std::vector<Immutable<style::Image::Impl>>>()),
@@ -243,7 +245,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                   .tileLodMode = updateParameters->tileLodMode,
                                   .dynamicTextureAtlas = dynamicTextureAtlas,
                                   .globalState = globalState,
-                                  .captureRenderedFeatures = updateParameters->captureRenderedFeatures};
+                                  .captureRenderedFeatures = updateParameters->captureRenderedFeatures,
+                                  .layoutResourceManager = layoutResourceManager};
 
     glyphManager->setURL(updateParameters->glyphURL);
     glyphManager->setFontFaces(updateParameters->fontFaces);
@@ -275,13 +278,34 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         renderTerrain.reset();
     };
 
+    // A terrain whose source is missing or is not a raster-dem has no elevation to build from: as in
+    // gl-js, warn and draw the map flat, as if the style had no terrain. It takes effect once the
+    // source is there, which is how an app that sets the terrain before it adds the source ends up.
+    const auto terrainSourceImpl = [&](const auto& sources) -> const style::Source::Impl* {
+        const auto& id = (*updateParameters->terrain)->sourceID;
+        const auto it = std::ranges::find_if(*sources, [&](const auto& source) { return source->id == id; });
+        return it != sources->end() ? it->get() : nullptr;
+    };
+    bool terrainUsable = false;
     if (updateParameters->terrain) {
+        const auto* demImpl = terrainSourceImpl(updateParameters->sources);
+        terrainUsable = demImpl && demImpl->type == style::SourceType::RasterDEM;
+        const auto& id = (*updateParameters->terrain)->sourceID;
+        if (terrainUsable) {
+            unusableTerrainSource.clear();
+        } else if (unusableTerrainSource != id) {
+            unusableTerrainSource = id;
+            Log::Warning(Event::Render,
+                         demImpl ? "Terrain source \"" + id + "\" is not a raster-dem source, rendering without terrain"
+                                 : "Terrain source \"" + id + "\" not found, rendering without terrain");
+        }
+    } else {
+        unusableTerrainSource.clear();
+    }
+
+    if (terrainUsable) {
         const auto& terrainImpl = *updateParameters->terrain;
-        const auto sourceImpl = [&](const auto& sources) -> const style::Source::Impl* {
-            const auto it = std::ranges::find_if(
-                *sources, [&](const auto& source) { return source->id == terrainImpl->sourceID; });
-            return it != sources->end() ? it->get() : nullptr;
-        };
+        const auto sourceImpl = terrainSourceImpl;
         // Whether the DEM is no longer the one the terrain was built from. What the terrain holds comes
         // from the source's tiles, which depend on its tileset (tile URLs, encoding, zoom range, ...)
         // and on nothing else: a setter such as setVolatile makes a new impl with the same tileset,

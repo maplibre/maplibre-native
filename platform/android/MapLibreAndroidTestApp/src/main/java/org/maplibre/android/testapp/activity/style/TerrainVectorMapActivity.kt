@@ -62,6 +62,7 @@ class TerrainVectorMapActivity : AppCompatActivity() {
         options.onOptionsItemSelected(item) || super.onOptionsItemSelected(item)
 
     private fun addTerrain(style: Style) {
+        // # --8<-- [start:addTerrain]
         // The Mapterhorn TileJSON declares "encoding": "terrarium", which the
         // tileset parser picks up
         style.addSource(RasterDemSource(SOURCE_ID_HILLSHADE, DEM_TILEJSON))
@@ -81,6 +82,7 @@ class TerrainVectorMapActivity : AppCompatActivity() {
         }
 
         style.setTerrain(Terrain(source = SOURCE_ID_TERRAIN, exaggeration = 1.0f))
+        // # --8<-- [end:addTerrain]
     }
 
     companion object {

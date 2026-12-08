@@ -89,6 +89,8 @@ template std::optional<RasterResamplingType> Converter<RasterResamplingType>::op
 template std::optional<SymbolAnchorType> Converter<SymbolAnchorType>::operator()(const Convertible&, Error&) const;
 template std::optional<SymbolPlacementType> Converter<SymbolPlacementType>::operator()(const Convertible&,
                                                                                        Error&) const;
+template std::optional<SymbolHeightAnchorType> Converter<SymbolHeightAnchorType>::operator()(const Convertible&,
+                                                                                             Error&) const;
 template std::optional<SymbolZOrderType> Converter<SymbolZOrderType>::operator()(const Convertible&, Error&) const;
 template std::optional<TextJustifyType> Converter<TextJustifyType>::operator()(const Convertible&, Error&) const;
 template std::optional<TextTransformType> Converter<TextTransformType>::operator()(const Convertible&, Error&) const;

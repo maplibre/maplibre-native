@@ -687,7 +687,7 @@ struct TerrainTransitionTest {
 
     // Eases west onto the 2000 m plateau; `whileRunning` is called after every frame of the
     // transition. Returns once the transition has finished and a few more frames rendered.
-    // The transition runs on the clock, so it lasts about 40 frames of this machine instead of a
+    // The transition runs on the clock, so it lasts about 12 frames of this machine instead of a
     // fixed time: with slow frames (software GL) a 1.5 s ease ended within its first frame, and a
     // test that acts mid-transition never got the frame it acts on.
     template <typename Fn>
@@ -695,7 +695,7 @@ struct TerrainTransitionTest {
         const auto frameStart = Clock::now();
         renderFrame();
         const auto frameTime = std::chrono::duration_cast<Milliseconds>(Clock::now() - frameStart);
-        constexpr int framesPerTransition = 40;
+        constexpr int framesPerTransition = 12;
         const Milliseconds duration = std::max(Milliseconds(1500), frameTime * framesPerTransition);
 
         bool finished = false;
@@ -2044,7 +2044,7 @@ gfx::RenderingStats loadBudgetStats(const LoadBudgetScene& scene) {
     return stats;
 }
 
-// A terrain whose DEM source does not exist: the drape cover stays empty.
+// A terrain whose DEM source does not exist.
 const char* terrainWithoutDEMStyle = R"STYLE({
   "version": 8,
   "sources": {},
@@ -2097,16 +2097,15 @@ TEST(TerrainLoadBudget, DeferredDrapeTargetsAreCounted) {
         << "Quality has no budget to defer by";
 }
 
-// The retry for an empty drape cover is bounded, so a cover that never fills counts four
-// follow-up frames and no more.
-TEST(TerrainLoadBudget, AnEmptyDrapeCoverIsCountedUpToItsRetryBound) {
+// A terrain without a DEM source is no terrain: no drape cover to wait for, so no follow-up frames.
+TEST(TerrainLoadBudget, ATerrainWithoutADEMSourceWaitsForNoDrapeCover) {
     TerrainCameraTest test;
     test.map.getStyle().loadJSON(terrainWithoutDEMStyle);
     gfx::RenderingStats stats;
     for (int i = 0; i < 6; ++i) {
         stats = test.frontend.render(test.map).stats;
     }
-    EXPECT_EQ(4, stats.numTerrainCoverPendingFrames) << "after 6 stills of a terrain without a DEM source";
+    EXPECT_EQ(0, stats.numTerrainCoverPendingFrames) << "after 6 stills of a terrain without a DEM source";
 }
 
 // A DEM texture is made, once, for a loaded tile related to the mesh tile set (a mesh tile, an

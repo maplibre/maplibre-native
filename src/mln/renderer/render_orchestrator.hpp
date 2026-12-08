@@ -35,6 +35,7 @@ class RenderedQueryOptions;
 class SourceQueryOptions;
 class GlyphManager;
 class ImageManager;
+class LayoutResourceManager;
 class LineAtlas;
 class PatternAtlas;
 class CrossTileSymbolIndex;
@@ -219,6 +220,7 @@ private:
 
     std::shared_ptr<GlyphManager> glyphManager;
     std::shared_ptr<ImageManager> imageManager;
+    std::shared_ptr<LayoutResourceManager> layoutResourceManager;
     std::unique_ptr<LineAtlas> lineAtlas;
     std::unique_ptr<PatternAtlas> patternAtlas;
 
@@ -233,6 +235,8 @@ private:
     std::unordered_map<std::string, std::unique_ptr<RenderLayer>> renderLayers;
     RenderLight renderLight;
     std::unique_ptr<RenderTerrain> renderTerrain;
+    // The terrain source a warning was logged for, so it is not logged again every frame.
+    std::string unusableTerrainSource;
 
     CrossTileSymbolIndex crossTileSymbolIndex;
     PlacementController placementController;
