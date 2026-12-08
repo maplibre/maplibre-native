@@ -126,6 +126,9 @@ private:
     // The pool is the sole writer of RenderingStats::memTextures on this backend, so it
     // must always equal trackedStorage; log the first moment that stops being true.
     void checkStatsConsistency(const char* where);
+
+    // The pool's counters as one line of text, after `what`, for the two diagnostics above.
+    std::string statsDump(const char* what) const;
 };
 
 } // namespace gl
