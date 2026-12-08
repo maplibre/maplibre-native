@@ -279,7 +279,8 @@ TEST(TerrainOcclusion, IconsBehindARidgeAreHiddenWithMoreThan64MeshTiles) {
         dot.data[i * 4 + 3] = 255;
     }
     map.getStyle().addImage(std::make_unique<style::Image>("dot", std::move(dot), 1.0f));
-    map.jumpTo(CameraOptions().withCenter(LatLng{centreLat, centreLon}).withZoom(11.0).withPitch(50.0).withBearing(0.0));
+    map.jumpTo(
+        CameraOptions().withCenter(LatLng{centreLat, centreLon}).withZoom(11.0).withPitch(50.0).withBearing(0.0));
 
     PremultipliedImage image;
     for (int i = 0; i < 5; ++i) {

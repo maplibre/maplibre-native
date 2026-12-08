@@ -693,7 +693,8 @@ private:
     std::vector<DepthInstance> depthInstances; // current tile set, index == a_instance / gl_InstanceID
     std::size_t depthInstanceSignature = 0;    // hash of the tile set the instanced drawable was built for
     static constexpr std::string_view depthDrawableNamePrefix = "terrain-depth-instanced-";
-    std::vector<gfx::UniformBufferPtr> depthInstanceUBOs; // TerrainDepthInstanceUBO[64] per drawable, refreshed per frame
+    std::vector<gfx::UniformBufferPtr>
+        depthInstanceUBOs; // TerrainDepthInstanceUBO[64] per drawable, refreshed per frame
     void rebuildInstancedDepthDrawable(gfx::Context&, gfx::ShaderRegistry&);
     void updateInstancedDepthUBO(PaintParameters&);
 #endif

@@ -676,7 +676,8 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
 #if MLN_RENDER_BACKEND_OPENGL
     if (updateParameters && !demTextureArray) {
         maxDEMArrayLayers = std::max<uint32_t>(
-            minDEMArrayLayers, 2 * static_cast<uint32_t>(terrainLoadBudget(updateParameters->terrainLoadMode).maxMeshTiles));
+            minDEMArrayLayers,
+            2 * static_cast<uint32_t>(terrainLoadBudget(updateParameters->terrainLoadMode).maxMeshTiles));
     }
 #endif
     if (updateParameters) {
