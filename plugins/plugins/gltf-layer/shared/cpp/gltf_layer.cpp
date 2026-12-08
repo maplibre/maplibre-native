@@ -942,9 +942,11 @@ const mln_plugin_property_descriptor_v1 properties[] = {
     // per feature or a match on ["get", "kind"] for shared ones, so one layer draws several models. A feature
     // whose URL is empty or fails to load is not drawn.
     resourceProperty(str("model-url")),
-    // Colors for the model's materials, by glTF material name, as a JSON object:
-    // {"body": {"color": [1, 0, 0], "mix": 0.5}}. `color` is sRGB [r, g, b] or [r, g, b, a] from 0 to 1, and `mix`
-    // (default 1) is how far it replaces the material's base color. The materials it does not name keep their own
+    // Colors for the model's materials, by glTF material name: a string holding a JSON object, such as
+    // "{\"body\": {\"color\": [1, 0, 0], \"mix\": 0.5}}", not the object itself, which a style property cannot hold. A
+    // feature property with the JSON text, or a ["concat", ...] that builds it, works as well. `color` is sRGB
+    // [r, g, b] or [r, g, b, a] from 0 to 1, and `mix` (default 1) is how far it replaces the material's base color.
+    // An alpha below 1 draws the material translucent. The materials it does not name keep their own
     // colors, so an app can recolor parts of a model, for a theme or a state, without loading another file. It is
     // applied when the tile is laid out, so it does not transition.
     layoutStringProperty(str("model-material-colors")),
@@ -1037,7 +1039,9 @@ enum Pass : uint32_t {
     TranslucentDepthPass,
     TranslucentColorPass,
     // A model with `model-occlusion` false, drawn over everything beneath it. It cannot be depth tested, as the map's
-    // depth is what it ignores, so its back faces are culled instead of hidden by its front ones.
+    // depth is what it ignores, so its back faces are culled instead of hidden by its front ones. That orders a convex
+    // mesh only: where front faces overlap, as with a wheel in front of a car's body, they draw in mesh order. A
+    // double-sided material, which glTF draws from behind as well, is culled from behind like any other.
     OverlayPass,
 };
 constexpr mln_plugin_draw_pass_v1 passes[] = {
