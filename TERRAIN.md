@@ -299,6 +299,13 @@ Implemented:
 - Elevation for the non-draped layers: symbol (icon/SDF/text-and-icon), circle,
   heatmap, and fill-extrusion on all four backends, via the shared `get_elevation()`
   prelude helper and per-drawable DEM bindings
+- `symbol-height-offset` and `symbol-height-anchor` (gl-js 6.6.0): a symbol layer's
+  anchors are raised by the offset in meters. With the default `ground` anchor the
+  offset is added to the terrain height under the symbol, as in the shader, the
+  collision index and line labels; with `absolute` it is measured from sea level and
+  the DEM is not sampled for that layer (the occlusion test against the terrain still
+  applies). Constants and zoom expressions only; feature-dependent offsets are not
+  supported yet
 - Style parsing of the `terrain` root property (`source`, `exaggeration`) per the
   style spec, with exaggeration applied as styled (1.0 = true scale)
 - CPU elevation queries (`RenderTerrain::getElevation`) with DEM tile ancestor

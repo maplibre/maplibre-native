@@ -286,6 +286,15 @@ public:
     std::pair<uint32_t, bool> registerAtCrossTileIndex(CrossTileSymbolLayerIndex&,
                                                        const RenderTile&,
                                                        const SymbolElevationFn* getElevation) override;
+
+    /// Returns `matrix` translated up by `symbol-height-offset` meters, so that the anchors of this bucket's
+    /// symbols are projected at that height. Used for drawing, placement and collision alike.
+    mat4 elevatedMatrix(const mat4& matrix) const;
+
+    /// Whether `symbol-height-offset` is measured from the terrain surface (`symbol-height-anchor: ground`) rather
+    /// than from sea level.
+    bool heightAnchorGround() const;
+
     void place(Placement&, const BucketPlacementData&, std::set<uint32_t>&) override;
     void updateVertices(const Placement&,
                         bool updateOpacities,

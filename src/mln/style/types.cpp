@@ -84,6 +84,9 @@ MBGL_DEFINE_ENUM(SymbolAnchorType,
                   {SymbolAnchorType::BottomLeft, "bottom-left"},
                   {SymbolAnchorType::BottomRight, "bottom-right"}});
 
+MBGL_DEFINE_ENUM(SymbolHeightAnchorType,
+                 {{SymbolHeightAnchorType::Ground, "ground"}, {SymbolHeightAnchorType::Absolute, "absolute"}});
+
 MBGL_DEFINE_ENUM(SymbolZOrderType,
                  {{SymbolZOrderType::Auto, "auto"},
                   {SymbolZOrderType::ViewportY, "viewport-y"},

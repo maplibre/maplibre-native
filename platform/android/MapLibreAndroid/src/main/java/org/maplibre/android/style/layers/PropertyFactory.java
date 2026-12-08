@@ -2763,6 +2763,46 @@ The unit is in density-independent pixels only for SDF sprites that were created
   }
 
   /**
+   * Defines what [{@link PropertyFactory#symbolHeightOffset}](layers/#symbol-height-offset) is measured from.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<String> symbolHeightAnchor(@Property.SYMBOL_HEIGHT_ANCHOR String value) {
+    return new LayoutPropertyValue<>("symbol-height-anchor", value);
+  }
+
+  /**
+   * Defines what [{@link PropertyFactory#symbolHeightOffset}](layers/#symbol-height-offset) is measured from.
+   *
+   * @param value a String value
+   * @return property wrapper around String
+   */
+  public static PropertyValue<Expression> symbolHeightAnchor(Expression value) {
+    return new LayoutPropertyValue<>("symbol-height-anchor", value);
+  }
+
+  /**
+   * The height above the anchor, in meters, at which the symbol is placed. Use [{@link Property.SYMBOL_HEIGHT_ANCHOR}](layers/#symbol-height-anchor) to control what this height is measured from.
+   *
+   * @param value a Float value
+   * @return property wrapper around Float
+   */
+  public static PropertyValue<Float> symbolHeightOffset(Float value) {
+    return new LayoutPropertyValue<>("symbol-height-offset", value);
+  }
+
+  /**
+   * The height above the anchor, in meters, at which the symbol is placed. Use [{@link Property.SYMBOL_HEIGHT_ANCHOR}](layers/#symbol-height-anchor) to control what this height is measured from.
+   *
+   * @param value a Float value
+   * @return property wrapper around Float
+   */
+  public static PropertyValue<Expression> symbolHeightOffset(Expression value) {
+    return new LayoutPropertyValue<>("symbol-height-offset", value);
+  }
+
+  /**
    * Internal use only
    *
    * @param value a Boolean value
