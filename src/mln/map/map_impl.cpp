@@ -506,6 +506,16 @@ bool Map::Impl::setCenterAltitudeKeepingView(double altitudeMeters) {
 
 void Map::Impl::returnCenterToSeaLevel() {
     centerAwaitingSeaLevel = false;
+    // A center the clamp raised onto the ground goes back down where it is: same center, same zoom,
+    // the view the style has without terrain, and the one a later terrain clamps from again. Keeping
+    // the eye in place would shift the center along the line of sight and zoom out, and a terrain
+    // added again would anchor on different ground.
+    if (centerClampedToGround) {
+        if (transform.getState().getCenterAltitude() != 0.0) {
+            transform.jumpTo(CameraOptions().withCenterAltitude(0.0));
+        }
+        return;
+    }
     // Where the limits refuse the move that keeps the view, keep the centre and zoom instead, as
     // gl-js does (applyTerrainChange), rather than leave the centre up in the air.
     if (!setCenterAltitudeKeepingView(0.0) && transform.getState().getCenterAltitude() != 0.0) {
