@@ -2504,3 +2504,22 @@ TEST(TerrainDrape, AZoomGestureBakesAgainOnceItStops) {
     EXPECT_GT(p.targetsRendered(), beforeGesture) << "the drape was not baked once the zoom stopped";
     EXPECT_LE(p.targetsRendered() - beforeGesture, 40) << "baked more than once for the stop";
 }
+
+// A pinch held still draws frames with no zoom change; the drape waits for the gesture to end.
+TEST(TerrainDrape, AZoomGestureHeldStillDoesNotBake) {
+    PaintProbe p(paintStyleWith(R"(["step", ["zoom"], "#00ff00", 8.5, "#ff0000"])"), true, 8.1);
+    ASSERT_TRUE(isGreen(p.until(isGreen)));
+    for (int i = 0; i < 100; ++i) p.pump();
+    const int before = p.targetsRendered();
+    p.map.setGestureInProgress(true);
+    p.map.jumpTo(CameraOptions().withZoom(8.2));
+    p.pump();
+    for (int i = 0; i < 10; ++i) {
+        p.map.triggerRepaint();
+        p.pump();
+    }
+    EXPECT_EQ(p.targetsRendered(), before) << "the drape was baked while the gesture held still";
+    p.map.setGestureInProgress(false);
+    for (int i = 0; i < 3; ++i) p.pump();
+    EXPECT_GT(p.targetsRendered(), before) << "the drape was not baked once the gesture ended";
+}
