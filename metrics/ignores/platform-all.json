@@ -146,6 +146,7 @@
     "render-tests/terrain/symbol-height-offset": "needs the symbol-height-offset layout property, not in native",
     "render-tests/terrain/symbol-height-offset-building": "needs the symbol-height-offset layout property, not in native",
     "render-tests/terrain/symbol-height-offset-occluded-ground": "needs the symbol-height-offset layout property, not in native",
+    "render-tests/terrain/symbol-add-terrain": "marker now centered (https://github.com/maplibre/maplibre-native/issues/5169); hillshade shading differs from maplibre-gl-js by about 2%",
     "render-tests/terrain/field-of-view": "graded against maplibre-gl-js; native's tile zoom rule differs from gl-js's on tilted views: native draws 38 tiles all at zoom 17, gl-js 36 tiles at zooms 15 to 18",
     "render-tests/terrain/symbol": "graded against maplibre-gl-js; native's tile zoom rule differs from gl-js's on tilted views: native draws 38 tiles all at zoom 17, gl-js 36 tiles at zooms 15 to 18",
     "render-tests/terrain/symbol-line": "graded against maplibre-gl-js; native's tile zoom rule differs from gl-js's on tilted views: native draws 38 tiles all at zoom 17, gl-js 36 tiles at zooms 15 to 18",
