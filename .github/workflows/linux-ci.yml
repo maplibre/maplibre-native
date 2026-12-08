@@ -243,12 +243,13 @@ jobs:
           GCOV_PREFIX="$RUNNER_TEMP/gcov-main" ./mbgl-benchmark-runner-main --benchmark_filter="$filter" --benchmark_out=benchmark_main.json --benchmark_out_format=json > /dev/null
           GCOV_PREFIX="$RUNNER_TEMP/gcov-pr" ./mbgl-benchmark-runner --benchmark_filter="$filter" --benchmark_out=benchmark_pr.json --benchmark_out_format=json > /dev/null
           # compare.py builds OVERALL_GEOMEAN from every benchmark in each file, but prints only the rows
-          # both files share. A benchmark that exists only in the PR (new, or skipped on main) would
+          # both files share. A benchmark that exists only in the PR (new, or skipped on either side) would
           # move the geomean without appearing in the table, so keep the shared ones.
           python3 - <<'PY'
           import json
           main, pr = (json.load(open(f"benchmark_{n}.json")) for n in ("main", "pr"))
-          shared = {b["name"] for b in main["benchmarks"]} & {b["name"] for b in pr["benchmarks"]}
+          ran = lambda data: {b["name"] for b in data["benchmarks"] if not b.get("error_occurred") and not b.get("skipped")}
+          shared = ran(main) & ran(pr)
           for name, data in (("main", main), ("pr", pr)):
               data["benchmarks"] = [b for b in data["benchmarks"] if b["name"] in shared]
               json.dump(data, open(f"benchmark_{name}.json", "w"))
