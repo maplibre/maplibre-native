@@ -596,6 +596,8 @@ TEST(GltfLayer, MaterialColors) {
         {R"({"body":{"color":[2,-1,0],"mix":4}})", {1, 0, 0, 1}},
         // Other materials, unknown names and entries of another shape are ignored.
         {R"({"trim":{"color":[0,0,0]}})", body},
+        // An empty name matches no material, not every unnamed one.
+        {R"({"":{"color":[0,0,0]}})", body},
         {R"({"body":{"color":[0,0]}})", body},
         {R"({"body":{"color":[0,0,"0"]}})", body},
         {R"({"body":{"color":[0,0,0],"mix":"1"}})", body},

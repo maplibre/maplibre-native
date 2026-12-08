@@ -669,10 +669,13 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
         layout.materialColors = parseMaterialColors(source);
         layout.materialColorsSource = source;
     }
-    // The color of each of the model's materials that `model-material-colors` names.
-    std::vector<const MaterialColor*> materialColors(model.materials.size());
+    // The color of each of the model's materials that `model-material-colors` names, or nothing when it names none.
+    // An unnamed material is never named, so an entry for "" recolors nothing.
+    std::vector<const MaterialColor*> materialColors;
     if (!layout.materialColors.empty()) {
+        materialColors.resize(model.materials.size());
         for (size_t i = 0; i < model.materials.size(); ++i) {
+            if (model.materials[i].empty()) continue;
             const auto found = layout.materialColors.find(model.materials[i]);
             if (found != layout.materialColors.end()) materialColors[i] = &found->second;
         }
