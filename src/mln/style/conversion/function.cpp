@@ -159,6 +159,8 @@ template std::optional<PropertyExpression<std::vector<TextVariableAnchorType>>>
 convertFunctionToExpression<std::vector<TextVariableAnchorType>>(const Convertible&, Error&, bool);
 template std::optional<PropertyExpression<SymbolPlacementType>> convertFunctionToExpression<SymbolPlacementType>(
     const Convertible&, Error&, bool);
+template std::optional<PropertyExpression<SymbolHeightAnchorType>> convertFunctionToExpression<SymbolHeightAnchorType>(
+    const Convertible&, Error&, bool);
 template std::optional<PropertyExpression<SymbolZOrderType>> convertFunctionToExpression<SymbolZOrderType>(
     const Convertible&, Error&, bool);
 template std::optional<PropertyExpression<TextJustifyType>> convertFunctionToExpression<TextJustifyType>(
