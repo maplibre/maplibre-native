@@ -114,11 +114,22 @@ TEST(GroupByLayout, DifferentFiltersHashApart) {
                               .minZoom = impl.minZoom,
                               .maxZoom = impl.maxZoom,
                               .visibility = impl.visibility,
-                              .filterExpression = impl.filter.expression.value_or(nullptr),
+                              .filterExpression = impl.filter.expression ? impl.filter.expression->get() : nullptr,
                               .filterHash = impl.filter.hash(),
                               .impl = &impl};
     };
     const std::hash<LayoutGroupKey> hasher;
     EXPECT_EQ(hasher(key(*street)), hasher(key(*streetAgain)));
     EXPECT_NE(hasher(key(*street)), hasher(key(*motorway)));
+}
+
+TEST(GroupByLayout, SourceLayersThatDifferOnlyInTheMiddleStayApart) {
+    // The hash reads a name's length and its first and last eight bytes, so these two share a
+    // hash slot; operator== must still keep them in separate groups.
+    auto first = makeLine("first", roadFilter);
+    auto second = makeLine("second", roadFilter);
+    first->setSourceLayer("transportation_aaaa_name");
+    second->setSourceLayer("transportation_bbbb_name");
+
+    EXPECT_EQ(2u, groupCount({first.get(), second.get()}));
 }
