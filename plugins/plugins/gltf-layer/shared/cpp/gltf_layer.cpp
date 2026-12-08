@@ -244,6 +244,17 @@ void transformPoint(const Matrix& matrix, const double input[3], float output[3]
     }
 }
 
+// Whether the upper 3x3 of `matrix` mirrors, which turns a triangle inside out: its determinant is negative.
+bool mirrors(const Matrix& matrix) {
+    const auto at = [&](int row, int column) {
+        return matrix.value[column * 4 + row];
+    };
+    return at(0, 0) * (at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1)) +
+               at(0, 1) * (at(1, 2) * at(2, 0) - at(1, 0) * at(2, 2)) +
+               at(0, 2) * (at(1, 0) * at(2, 1) - at(1, 1) * at(2, 0)) <
+           0;
+}
+
 // The matrix normals transform by: the inverse transpose of the upper 3x3 of `matrix`, up to a positive factor,
 // which transformNormal normalizes away. That is the cofactor matrix, negated when the determinant is negative, so
 // a non-uniform scale keeps the normals perpendicular to their surface.
@@ -258,8 +269,7 @@ Matrix normalMatrix(const Matrix& matrix) {
             result.value[column * 4 + row] = at(r1, c1) * at(r2, c2) - at(r1, c2) * at(r2, c1);
         }
     }
-    const double determinant = at(0, 0) * result.value[0] + at(0, 1) * result.value[4] + at(0, 2) * result.value[8];
-    if (determinant < 0) {
+    if (mirrors(matrix)) {
         for (double& value : result.value) value = -value;
     }
     return result;
@@ -323,11 +333,13 @@ struct Parser {
 };
 
 // Appends a triangle primitive to the model. A primitive the plugin cannot draw is skipped; false rejects the whole
-// model, with `parser.error` saying why.
+// model, with `parser.error` saying why. `mirrored` is whether `transform` turns triangles inside out, which the
+// primitive undoes by swapping two corners of each.
 bool appendPrimitive(Parser& parser,
                      const tg3_primitive& primitive,
                      const Matrix& transform,
-                     const Matrix& normalTransform) {
+                     const Matrix& normalTransform,
+                     bool mirrored) {
     const auto& source = parser.source;
     auto& output = parser.output;
     // A mode of -1 is the default, which is triangles.
@@ -393,6 +405,7 @@ bool appendPrimitive(Parser& parser,
         }
         // An index past the vertices drops its own triangle only, so the triangles after it keep their corners.
         if (corners[0] >= positions.count || corners[1] >= positions.count || corners[2] >= positions.count) continue;
+        if (mirrored) std::swap(corners[1], corners[2]);
         for (const uint64_t corner : corners) output.indices.push_back(vertexOffset + static_cast<uint32_t>(corner));
     }
     return true;
@@ -409,9 +422,10 @@ bool appendNode(Parser& parser, int nodeIndex, const Matrix& parent, int depth) 
     const auto transform = multiply(parent, nodeMatrix(node));
     if (node.mesh >= 0 && static_cast<uint32_t>(node.mesh) < source.meshes_count) {
         const auto normalTransform = normalMatrix(transform);
+        const bool mirrored = mirrors(transform);
         const auto& mesh = source.meshes[node.mesh];
         for (uint32_t i = 0; i < mesh.primitives_count; ++i) {
-            if (!appendPrimitive(parser, mesh.primitives[i], transform, normalTransform)) return false;
+            if (!appendPrimitive(parser, mesh.primitives[i], transform, normalTransform, mirrored)) return false;
         }
     }
     for (uint32_t i = 0; i < node.children_count; ++i) {

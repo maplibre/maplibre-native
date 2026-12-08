@@ -457,6 +457,17 @@ TEST(GltfLayer, NodeGraph) {
     // Mirrored in x, (1, 1, 0) becomes (-1, 1, 0).
     EXPECT_NEAR(modelNormal(bucket, 3)[0], -normal, 1e-6);
     EXPECT_NEAR(modelNormal(bucket, 3)[1], normal, 1e-6);
+    // Mirroring also turns the triangle inside out, so two of its corners swap: both copies wind counterclockwise
+    // seen from +z, as the source triangle does, and cull alike.
+    ASSERT_EQ(bucket.index_count, 6u);
+    const auto windingZ = [&](size_t first) {
+        const float* a = modelPosition(bucket, bucket.indices[first]);
+        const float* b = modelPosition(bucket, bucket.indices[first + 1]);
+        const float* c = modelPosition(bucket, bucket.indices[first + 2]);
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    };
+    EXPECT_GT(windingZ(0), 0.0f);
+    EXPECT_GT(windingZ(3), 0.0f);
     layer.destroy_layout(instance);
     layer.destroy_resource(model);
 
