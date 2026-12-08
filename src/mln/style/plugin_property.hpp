@@ -61,6 +61,10 @@ public:
                               const plugin::PropertyDefinition&,
                               EvaluationStorage&,
                               const std::set<std::string>* availableImages = nullptr) const;
+    // For a context with more than the zoom and the feature, such as the tile ID and the global state.
+    mln_plugin_value evaluate(const expression::EvaluationContext&,
+                              const plugin::PropertyDefinition&,
+                              EvaluationStorage&) const;
 
     friend bool operator==(const PluginPropertyValue& lhs, const PluginPropertyValue& rhs) {
         return lhs.value == rhs.value;
@@ -69,9 +73,6 @@ public:
 
 private:
     friend class PluginTransitioningPropertyValue;
-    mln_plugin_value evaluate(const expression::EvaluationContext&,
-                              const plugin::PropertyDefinition&,
-                              EvaluationStorage&) const;
     TypedValue value;
 };
 

@@ -172,18 +172,21 @@ BufferResource BufferResource::shared() const {
 
 BufferResource& BufferResource::operator=(BufferResource&& other) noexcept {
     assert(&context == &other.context);
-    if (isValid()) {
-        context.threadSafeAccessRenderingStats([&](gfx::RenderingStats& stats) {
-            stats.numBuffers--;
-            stats.memBuffers -= size;
-        });
+    if (this == &other) {
+        return *this;
     }
+
+    // the current allocation may still be in use by a frame in flight
+    destroy(true);
 
     size = other.size;
     usage = other.usage;
+    version = other.version;
     persistent = other.persistent;
     bufferAllocation = std::move(other.bufferAllocation);
     bufferWindowSize = other.bufferWindowSize;
+    bufferWindowVersions = std::move(other.bufferWindowVersions);
+    other.bufferAllocation = nullptr;
     return *this;
 }
 
@@ -198,20 +201,21 @@ void BufferResource::update(const void* newData, std::size_t updateSize, std::si
 
     uint8_t* data = static_cast<uint8_t*>(bufferAllocation->mappedBuffer) + getVulkanBufferOffset() + offset;
 
-    if (memcmp(data, newData, updateSize) == 0) {
-        if (bufferWindowSize) {
-            bufferWindowVersions[context.getCurrentFrameResourceIndex()] = version;
+    const bool unchanged = memcmp(data, newData, updateSize) == 0;
+    if (unchanged) {
+        if (!bufferWindowSize || bufferWindowVersions[context.getCurrentFrameResourceIndex()] == version) {
+            return;
         }
-        return;
+    } else {
+        std::memcpy(data, newData, updateSize);
+
+        context.threadSafeAccessRenderingStats([&](gfx::RenderingStats& stats) {
+            stats.bufferUpdateBytes += updateSize;
+            stats.bufferUpdates++;
+            stats.bufferObjUpdates++;
+        });
     }
 
-    std::memcpy(data, newData, updateSize);
-
-    context.threadSafeAccessRenderingStats([&](gfx::RenderingStats& stats) {
-        stats.bufferUpdateBytes += updateSize;
-        stats.bufferUpdates++;
-        stats.bufferObjUpdates++;
-    });
     version++;
 
     if (version == std::numeric_limits<VersionType>::max()) {
