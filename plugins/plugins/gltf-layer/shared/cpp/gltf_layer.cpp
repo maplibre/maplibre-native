@@ -409,8 +409,17 @@ bool appendPrimitive(Parser& parser,
     int32_t material = -1;
     if (primitive.material >= 0 && static_cast<uint32_t>(primitive.material) < source.materials_count) {
         material = primitive.material;
-        const auto& factor = source.materials[material].pbr_metallic_roughness.base_color_factor;
+        const auto& gltfMaterial = source.materials[material];
+        const auto& factor = gltfMaterial.pbr_metallic_roughness.base_color_factor;
         std::copy(std::begin(factor), std::end(factor), color);
+        // The alpha of the base color counts for BLEND only: an OPAQUE material ignores it, as the spec has it, and
+        // a MASK one is either drawn or not, which with no textures to vary the alpha is decided here, once.
+        if (tg3_str_equals_cstr(gltfMaterial.alpha_mode, "MASK")) {
+            if (color[3] < gltfMaterial.alpha_cutoff) return true;
+            color[3] = 1.0;
+        } else if (!tg3_str_equals_cstr(gltfMaterial.alpha_mode, "BLEND")) {
+            color[3] = 1.0;
+        }
     }
     const auto vertexOffset = static_cast<uint32_t>(output.vertices.size());
     const auto discard = [&] {

@@ -630,6 +630,15 @@ TEST(GltfLayer, MaterialColors) {
 }
 
 namespace {
+// The triangle of triangleGLB with the material `material`, a glTF material object.
+std::vector<uint8_t> materialGLB(const std::string& material) {
+    return makeGLB(R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+                   R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],)"
+                   R"("materials":[)" +
+                       material + R"(],"buffers":[{"byteLength":44}],)" + triangleViews + "," + triangleAccessors + "}",
+                   triangleBuffer());
+}
+
 void appendFloat(std::vector<uint8_t>& out, float value) {
     const auto offset = out.size();
     out.resize(offset + sizeof(value));
@@ -730,4 +739,27 @@ TEST(GltfLayer, ParseBudgets) {
                                   R"({"buffer":0,"byteOffset":12044,"byteLength":6})";
         ASSERT_TRUE(rejected(layer, manyPrimitivesGLB(300, bin, positions, indices, views)));
     }
+}
+
+TEST(GltfLayer, AlphaModes) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+    // The alpha a laid-out triangle of `material` has.
+    const auto alpha = [&](const std::string& material) {
+        void* model = createModel(layer, materialGLB(material));
+        void* instance = nullptr;
+        const auto bucket = layOut(layer, {{0, 0}}, {model}, instance);
+        const float result = vertexColor(bucket, 0)[3];
+        layer.destroy_layout(instance);
+        layer.destroy_resource(model);
+        return result;
+    };
+    const std::string color = R"("pbrMetallicRoughness":{"baseColorFactor":[1,1,1,0.4]})";
+    // OPAQUE, the default, ignores the alpha of the base color, as glTF has it; BLEND keeps it; MASK draws the
+    // primitive opaque when the alpha reaches the cutoff, 0.5 by default, and not at all below it.
+    EXPECT_EQ(alpha("{" + color + "}"), 1.0f);
+    EXPECT_EQ(alpha("{" + color + R"(,"alphaMode":"OPAQUE"})"), 1.0f);
+    EXPECT_NEAR(alpha("{" + color + R"(,"alphaMode":"BLEND"})"), 0.4f, 1e-6);
+    EXPECT_EQ(alpha("{" + color + R"(,"alphaMode":"MASK","alphaCutoff":0.3})"), 1.0f);
+    ASSERT_TRUE(rejected(layer, materialGLB("{" + color + R"(,"alphaMode":"MASK"})")));
 }
