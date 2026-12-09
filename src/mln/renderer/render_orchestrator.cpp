@@ -473,6 +473,13 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         glyphManager->evict(fontStacks(*layerImpls));
     }
 
+    // A drape bakes a zoom-dependent layer once the camera stops, not on every frame of a gesture:
+    // as in maplibre-gl-js (RenderToTexture.prepareForRender), a zoom-only change waits while the
+    // zoom changes or the map is moving - a gesture held still or an animation - and bakes after.
+    const bool cameraMoving = zoomChanged || updateParameters->transformState.isChanging();
+    const bool drapeZoomSettled = terrainEnabled && drapeZoomPending && !cameraMoving;
+    drapeZoomPending = terrainEnabled && (zoomChanged || (drapeZoomPending && cameraMoving));
+
     // Update layers for class and zoom changes.
     std::unordered_set<std::string> constantsMaskChanged;
     for (RenderLayer& layer : orderedLayers) {
@@ -497,22 +504,25 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         const bool globalStateChangedAndMatters = globalStateChanged && !layerAddedOrChanged &&
                                                   (layer.getStyleDependencies() & Dependency::GlobalState);
 
+        if (drapeZoomSettled && (layer.getStyleDependencies() & Dependency::Zoom)) {
+            ++layer.paintRevision;
+        }
+
         if (layerAddedOrChanged || zoomChangedAndMatters || globalStateChangedAndMatters ||
             evaluationParameters.hasCrossfade || layer.hasTransition()) {
             const auto previousMask = layer.evaluatedProperties->constantsMask();
             const bool wasInTransition = layer.hasTransition();
             layer.evaluate(evaluationParameters);
-            // A drape over terrain bakes a layer once per revision of its style
-            // (RenderLayer::styleRevision), on the frame the style changed. That is the frame a
-            // paint transition starts on, so the drape kept the paint the transition started
-            // from: a raster basemap whose brightness the app changed kept its old look. The
-            // paint a raster layer's transition ends on is another revision. Only a raster
-            // layer's: a fill-pattern layer baked again on this frame comes out without its
-            // pattern (TerrainDrape.APatternDrapedDuringAZoomLevelFadeSettlesOnTheFinalScale),
-            // and every layer ends a transition 300 ms after it is added.
+            // A drape over terrain bakes a layer again when its drapeStamp changes. A raster
+            // layer's transition ends on a new style revision, as well as on the paint revision
+            // below.
             if (wasInTransition && !layer.hasTransition() &&
                 layer.baseImpl->getTypeInfo() == style::RasterLayer::Impl::staticTypeInfo()) {
                 ++layer.styleRevision;
+            }
+            // The evaluated paint moves on each frame of a transition, and ends on its final value.
+            if (wasInTransition) {
+                ++layer.paintRevision;
             }
             if (previousMask != layer.evaluatedProperties->constantsMask()) {
                 constantsMaskChanged.insert(id);
@@ -767,7 +777,9 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         }
         renderTreeParameters->symbolFadeChange = placementController.getPlacement()->symbolFadeChange(
             updateParameters->timePoint);
-        renderTreeParameters->needsRepaint = hasTransitions(updateParameters->timePoint);
+        // A gesture's end and an animation's frames bring the frame that bakes; only a stop needs one.
+        renderTreeParameters->needsRepaint = hasTransitions(updateParameters->timePoint) ||
+                                             (drapeZoomPending && !updateParameters->transformState.isChanging());
     } else {
         MLN_TRACE_ZONE(placement);
 
