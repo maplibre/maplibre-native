@@ -1,13 +1,13 @@
 # gltf render tests
 
-The layer has Metal and OpenGL shaders, and the tests run on both renderers (CI: `plugins-ci.yml`). The expected
-images are shared. In a Metal build:
+The layer has Metal, OpenGL and Vulkan shaders, and the tests run on each renderer (CI: `plugins-ci.yml`). The
+expected images are shared. In a Metal build:
 
 ```sh
 bazel test //plugins/plugins/gltf-layer:render-test --//:renderer=metal --//:plugins=true
 ```
 
-With CMake, `cmake --preset linux-opengl -DMLN_WITH_PLUGINS=ON` (or `macos-metal`), then
+With CMake, `cmake --preset linux-opengl -DMLN_WITH_PLUGINS=ON` (or `linux-vulkan`, `macos-metal`), then
 `cmake --build build-<preset> --target mln-gltf-layer-render-test` and `ctest --test-dir build-<preset>/plugins -R gltf`.
 
 On macOS the link may need ICU, which Homebrew keeps out of the default library path:

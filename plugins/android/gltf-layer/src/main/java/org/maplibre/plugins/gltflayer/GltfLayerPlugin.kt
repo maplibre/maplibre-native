@@ -14,7 +14,7 @@ object GltfLayerPlugin {
      * Registers the plugin's layer types. Call it after `MapLibre.getInstance()` and before loading a style that uses
      * them. Registering again succeeds.
      *
-     * @return `false` without registering when the active renderer is not one of the plugin's backends (opengl, metal).
+     * @return `false` without registering when the active renderer is not one of the plugin's backends (opengl, vulkan, metal).
      * @throws IllegalStateException when MapLibre rejects the plugin.
      */
     @JvmStatic
@@ -22,7 +22,7 @@ object GltfLayerPlugin {
         val engine = RenderingEngine.getCurrentType()
         val supported = when (engine) {
             RenderingEngine.Type.OPENGL -> true
-            RenderingEngine.Type.VULKAN -> false
+            RenderingEngine.Type.VULKAN -> true
             else -> false
         }
         if (!supported) return false

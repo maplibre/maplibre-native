@@ -1030,6 +1030,12 @@ const mln_plugin_shader_source_v1 shaderSources[] = {
      {},
      {}},
     {sizeof(mln_plugin_shader_source_v1),
+     MLN_PLUGIN_BACKEND_VULKAN,
+     str(gltfVulkanVertex),
+     str(gltfVulkanFragment),
+     {},
+     {}},
+    {sizeof(mln_plugin_shader_source_v1),
      MLN_PLUGIN_BACKEND_METAL,
      str(gltfMetalSource),
      {},
@@ -1113,7 +1119,7 @@ const mln_plugin_layer_type_v1 layerType = [] {
     mln_plugin_layer_type_v1 v{};
     v.struct_size = sizeof(v);
     v.layer_type = str("gltf");
-    v.backend_mask = MLN_PLUGIN_BACKEND_OPENGL | MLN_PLUGIN_BACKEND_METAL;
+    v.backend_mask = MLN_PLUGIN_BACKEND_OPENGL | MLN_PLUGIN_BACKEND_VULKAN | MLN_PLUGIN_BACKEND_METAL;
     v.properties = properties;
     v.property_count = std::size(properties);
     v.geometry_type_mask = MLN_PLUGIN_GEOMETRY_POINT;

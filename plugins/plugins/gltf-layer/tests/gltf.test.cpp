@@ -220,7 +220,7 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     ASSERT_TRUE(registered && registered->layer_type_count == 1);
     const auto& layer = registered->layer_types[0];
     ASSERT_TRUE(std::string_view(layer.layer_type.data, layer.layer_type.size) == "gltf");
-    constexpr uint32_t backends = MLN_PLUGIN_BACKEND_OPENGL | MLN_PLUGIN_BACKEND_METAL;
+    constexpr uint32_t backends = MLN_PLUGIN_BACKEND_OPENGL | MLN_PLUGIN_BACKEND_VULKAN | MLN_PLUGIN_BACKEND_METAL;
     ASSERT_TRUE(layer.backend_mask == backends && layer.enable_near_clipped_matrix);
     ASSERT_TRUE(layer.create_resource && layer.destroy_resource);
 
