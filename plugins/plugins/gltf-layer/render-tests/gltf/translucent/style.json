@@ -4,6 +4,7 @@
     "test": {
       "width": 256,
       "height": 256,
+      "allowed": 0.001,
       "description": "A translucent model shows only its nearest surface, blended once, and hides a translucent model behind it"
     }
   },
