@@ -40,6 +40,10 @@
 #include <thread>
 #include <vector>
 
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
+
 using namespace mln;
 
 namespace {
@@ -2381,6 +2385,24 @@ bool isBlue(const Rgb& c) {
     return c[2] > 200 && c[0] < 60 && c[1] < 60;
 }
 
+// APaintTransitionEndsOnTheNewPaint is skipped on Android since #5030
+// (https://github.com/maplibre/maplibre-native/pull/5030): on the Pixel 7 and 7a it sometimes reads
+// back a black or half-bright still. The cause is not found yet, see
+// https://github.com/maplibre/maplibre-native/issues/5174. AZoomGestureHeldStillDoesNotBake failed
+// on a Pixel 7 Pro in the first wait for the drawn fill, which every PaintProbe test starts with
+// (https://github.com/maplibre/maplibre-native/actions/runs/48218138202). The other PaintProbe
+// tests passed on the 7 Pro and the 7a in that run, so only this one is skipped, on these models.
+bool isPixel7() {
+#ifdef __ANDROID__
+    std::array<char, PROP_VALUE_MAX> value{};
+    __system_property_get("ro.product.model", value.data());
+    const std::string model = value.data();
+    return model == "Pixel 7" || model == "Pixel 7 Pro" || model == "Pixel 7a";
+#else
+    return false;
+#endif
+}
+
 struct PaintProbe {
     util::RunLoop loop;
     std::shared_ptr<StubFileSource> fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(),
@@ -2532,6 +2554,11 @@ TEST(TerrainDrape, AZoomGestureBakesAgainOnceItStops) {
 
 // A pinch held still draws frames with no zoom change; the drape waits for the gesture to end.
 TEST(TerrainDrape, AZoomGestureHeldStillDoesNotBake) {
+    if (isPixel7()) {
+        GTEST_SKIP() << "intermittent on Pixel 7 phones: the drape does not read back as drawn "
+                        "(https://github.com/maplibre/maplibre-native/pull/5030, "
+                        "https://github.com/maplibre/maplibre-native/issues/5174)";
+    }
     PaintProbe p(paintStyleWith(R"(["step", ["zoom"], "#00ff00", 8.5, "#ff0000"])"), true, 8.1);
     ASSERT_TRUE(isGreen(p.until(isGreen)));
     for (int i = 0; i < 100; ++i) p.pump();
