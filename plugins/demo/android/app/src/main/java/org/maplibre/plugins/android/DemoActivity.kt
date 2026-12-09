@@ -23,7 +23,7 @@ import org.maplibre.android.maps.Style
 /**
  * Shows the demo of the plugin named by the `plugin` extra: a title bar, the map, and the demo's controls under it.
  * `-e style <uri>` loads another style instead, without the demo's controls, and `-e renderer opengl|vulkan` picks the
- * renderer of the multi-backend flavor.
+ * renderer.
  */
 open class DemoActivity : Activity(), DemoScreen {
     private lateinit var mapView: MapView
@@ -37,7 +37,7 @@ open class DemoActivity : Activity(), DemoScreen {
 
     /** The renderer to initialize MapLibre with, or null for the SDK's default. */
     protected open val renderer: RenderingEngine.Type?
-        get() = if (BuildConfig.MULTI_BACKEND) Renderers.parse(intent.getStringExtra("renderer")) else null
+        get() = Renderers.parse(intent.getStringExtra("renderer"))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -219,8 +219,8 @@ open class DemoActivity : Activity(), DemoScreen {
 }
 
 /**
- * Runs a demo with OpenGL in a process of its own, declared by the multi-backend flavor's manifest. MapLibre keeps the
- * renderer it was initialized with for the lifetime of its process, so each renderer gets one.
+ * Runs a demo with OpenGL in a process of its own, declared in the manifest. MapLibre keeps the renderer it was
+ * initialized with for the lifetime of its process, so each renderer gets one.
  */
 class OpenGLDemoActivity : DemoActivity() {
     override val renderer get() = RenderingEngine.Type.OPENGL

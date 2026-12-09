@@ -16,19 +16,17 @@ import android.widget.TextView
 import org.maplibre.android.RenderingEngine
 
 /**
- * Lists the demos under the renderer they run with. The multi-backend flavor lets you pick OpenGL or Vulkan here; the
- * other flavors name the one they are built with. `am start -n .../.DemoActivity -e plugin <id>` opens a demo directly.
+ * Lists the demos under a picker of the renderer, OpenGL or Vulkan, they run with. The app uses the multi-backend SDK,
+ * which has both. `am start -n .../.DemoActivity -e plugin <id>` opens a demo directly.
  */
 class MainActivity : Activity() {
-    private var renderer = RenderingEngine.getCurrentType()
+    private lateinit var renderer: RenderingEngine.Type
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (BuildConfig.MULTI_BACKEND) {
-            renderer = savedInstanceState?.getString(RENDERER)?.let(Renderers::parse)
-                ?: Renderers.parse(intent.getStringExtra("renderer"))
-                ?: Renderers.default(this)
-        }
+        renderer = savedInstanceState?.getString(RENDERER)?.let(Renderers::parse)
+            ?: Renderers.parse(intent.getStringExtra("renderer"))
+            ?: Renderers.default(this)
         val demos = Demo.all
         val list = ListView(this)
         list.fitsSystemWindows = true
@@ -46,7 +44,7 @@ class MainActivity : Activity() {
         outState.putString(RENDERER, renderer.name)
     }
 
-    /** The renderer picker of the multi-backend flavor, or the name of the renderer the others are built with. */
+    /** The renderer picker. */
     private fun header(): View {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -60,28 +58,17 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, dp(6))
             },
         )
-        if (BuildConfig.MULTI_BACKEND) {
-            val types = RenderingEngine.Type.values().toList()
-            header.addView(
-                DemoSegments(this, types.map(Renderers::name), types.indexOf(renderer)) { renderer = types[it] },
-            )
-        } else {
-            header.addView(
-                TextView(this).apply {
-                    text = Renderers.name(renderer)
-                    setTextColor(Color.BLACK)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-                },
-            )
-        }
+        val types = RenderingEngine.Type.values().toList()
+        header.addView(
+            DemoSegments(this, types.map(Renderers::name), types.indexOf(renderer)) { renderer = types[it] },
+        )
         return header
     }
 
-    /** MapLibre keeps its renderer for the lifetime of its process, so the multi-backend flavor runs one per renderer. */
-    private fun demoActivity(): Class<out DemoActivity> = when {
-        !BuildConfig.MULTI_BACKEND -> DemoActivity::class.java
-        renderer == RenderingEngine.Type.OPENGL -> OpenGLDemoActivity::class.java
-        else -> VulkanDemoActivity::class.java
+    /** MapLibre keeps its renderer for the lifetime of its process, so each renderer runs in a process of its own. */
+    private fun demoActivity(): Class<out DemoActivity> = when (renderer) {
+        RenderingEngine.Type.OPENGL -> OpenGLDemoActivity::class.java
+        RenderingEngine.Type.VULKAN -> VulkanDemoActivity::class.java
     }
 
     private companion object {
