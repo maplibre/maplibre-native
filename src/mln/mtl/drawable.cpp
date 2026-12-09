@@ -252,7 +252,13 @@ void Drawable::draw(PaintParameters& parameters) const {
         }
         const auto depthMode = getEnableDepth() ? parameters.depthModeForSublayer(getSubLayerIndex(), getDepthType())
                                                 : gfx::DepthMode::disabled();
+        // The depth mode changes when a 3D layer below starts or stops being renderable (see opaquePassCutoff)
+        if (impl->depthStencilState &&
+            (depthMode.func != impl->depthMode.func || depthMode.mask != impl->depthMode.mask)) {
+            impl->depthStencilState.reset();
+        }
         if (!impl->depthStencilState) {
+            impl->depthMode = depthMode;
             if (enableStencil && !newStencilMode) {
                 newStencilMode = parameters.stencilModeForClipping(tileID->toUnwrapped());
             }
