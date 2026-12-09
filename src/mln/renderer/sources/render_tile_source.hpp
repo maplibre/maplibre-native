@@ -43,6 +43,7 @@ public:
     std::vector<Feature> querySourceFeatures(const SourceQueryOptions&, const GlobalStateMap*) const override;
 
     void setFeatureState(const std::optional<std::string>&, const std::string&, const FeatureState&) override;
+    uint64_t getFeatureStateVersion() const override { return featureState.getVersion(); }
 
     void getFeatureState(FeatureState& state, const std::optional<std::string>&, const std::string&) const override;
 

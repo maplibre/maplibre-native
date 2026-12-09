@@ -9,6 +9,10 @@
 #include <rapidjson/writer.h>
 #include <rapidjson/stringbuffer.h>
 
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+
 namespace mln {
 
 bool LayoutGroupKey::operator==(const LayoutGroupKey& other) const {
@@ -22,12 +26,12 @@ bool LayoutGroupKey::operator==(const LayoutGroupKey& other) const {
     if (source != other.source) return false;
     if (sourceLayer != other.sourceLayer) return false;
 
-    // Filter comparison - prefer pointer equality, then the content hash
+    // Filter comparison: the same expression object, or at least the same content hash. A hash
+    // match is not proof of equality, but every layer type that reads a filter compares it in
+    // hasLayoutDifference below, so comparing the expressions here too would walk both trees twice
+    // for every layer that joins a group.
     if (filterExpression != other.filterExpression) {
-        if (!filterExpression || !other.filterExpression) return false;
-        if (filterHash != other.filterHash) return false;
-        // Deep comparison if pointers differ
-        if (*filterExpression != *other.filterExpression) return false;
+        if (!filterExpression || !other.filterExpression || filterHash != other.filterHash) return false;
     }
 
     return !impl->hasLayoutDifference(*other.impl);
@@ -43,7 +47,7 @@ LayoutGroupKey createGroupKey(const style::Layer::Impl& impl) {
     key.minZoom = impl.minZoom;
     key.maxZoom = impl.maxZoom;
     key.visibility = impl.visibility;
-    key.filterExpression = impl.filter.expression.value_or(nullptr);
+    key.filterExpression = impl.filter.expression ? impl.filter.expression->get() : nullptr;
     key.filterHash = impl.filter.hash();
     key.impl = &impl;
     return key;
@@ -65,6 +69,37 @@ GroupMap groupLayers(const std::vector<Immutable<style::LayerProperties>>& layer
 
 } // namespace mln
 
+namespace {
+
+// A cheap hash for source and source layer names: their length and their first and last eight
+// bytes. Equal names hash equal, and names that only differ in the middle share a slot, which
+// operator== tells apart. Running a full string hash over both names of every layer was the
+// largest cost of grouping a real style.
+std::size_t hashName(std::string_view name) noexcept {
+    std::uint64_t head = 0;
+    std::uint64_t tail = 0;
+    if (name.size() >= sizeof(head)) {
+        std::memcpy(&head, name.data(), sizeof(head));
+        std::memcpy(&tail, name.data() + name.size() - sizeof(tail), sizeof(tail));
+    } else {
+        for (const char c : name) head = head * 131 + static_cast<unsigned char>(c);
+        tail = head;
+    }
+    std::size_t seed = name.size();
+    mln::util::hash_combine(seed, head);
+    mln::util::hash_combine(seed, tail);
+    return seed;
+}
+
+// std::hash<float> runs a byte hash over the value. 0.0 and -0.0 compare equal, so they hash alike.
+std::size_t hashZoom(float zoom) noexcept {
+    std::uint32_t bits = 0;
+    if (zoom != 0.0f) std::memcpy(&bits, &zoom, sizeof(bits));
+    return bits;
+}
+
+} // namespace
+
 // std::hash specialization (outside namespace)
 std::size_t std::hash<mln::LayoutGroupKey>::operator()(const mln::LayoutGroupKey& key) const noexcept {
     using mln::util::hash_combine;
@@ -73,10 +108,10 @@ std::size_t std::hash<mln::LayoutGroupKey>::operator()(const mln::LayoutGroupKey
 
     // Hash stable pointers, scalars and the filter's content hash (NOT layout)
     hash_combine(seed, reinterpret_cast<std::size_t>(key.typeInfo));
-    hash_combine(seed, std::hash<std::string>{}(key.source));
-    hash_combine(seed, std::hash<std::string>{}(key.sourceLayer));
-    hash_combine(seed, std::hash<float>{}(key.minZoom));
-    hash_combine(seed, std::hash<float>{}(key.maxZoom));
+    hash_combine(seed, hashName(key.source));
+    hash_combine(seed, hashName(key.sourceLayer));
+    hash_combine(seed, hashZoom(key.minZoom));
+    hash_combine(seed, hashZoom(key.maxZoom));
     hash_combine(seed, static_cast<bool>(key.visibility));
     // The filter's address differs between layers with equal filters, since every layer parses its
     // own; its content hash does not.

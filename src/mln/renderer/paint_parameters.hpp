@@ -116,6 +116,9 @@ public:
     /// Layer id -> revision of its style (RenderLayer::styleRevision), for drape targets to tell
     /// an app-animated layer (a line-gradient reveal) from unchanged content.
     const std::unordered_map<std::string, std::uintptr_t>* drapeLayerRevisions = nullptr;
+    /// Hash of the solid background color, which is the clear color of every drape target and so
+    /// part of what each bakes.
+    std::size_t drapeBackgroundHash = 0;
 
     RenderPass pass = RenderPass::Opaque;
     MapMode mapMode;

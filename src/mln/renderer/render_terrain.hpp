@@ -3,6 +3,7 @@
 #include <mln/map/mode.hpp>
 #include <mln/style/terrain_impl.hpp>
 #include <mln/util/immutable.hpp>
+#include <mln/util/image.hpp>
 #include <mln/tile/tile_id.hpp>
 #include <mln/util/color.hpp>
 #include <mln/util/constants.hpp>
@@ -439,9 +440,35 @@ public:
 
     /**
      * @brief Get the DEM texture and coordinate mapping covering the given tile,
-     * from the matching DEM tile or its closest available ancestor
+     * from the matching DEM tile or its closest available ancestor. A tile with no
+     * DEM tile of its own or above it, as when the DEM is more detailed than the tile's
+     * source, is covered by the DEM tiles loaded under it (see finerDEMTexture).
      */
-    std::optional<TerrainData> getTerrainData(const UnwrappedTileID&) const;
+    std::optional<TerrainData> getTerrainData(const UnwrappedTileID&, gfx::Context&);
+
+    /// A DEM tile and where it sits, for composeDEM
+    struct DEMPiece {
+        UnwrappedTileID id;
+        const DEMData* data;
+    };
+
+    /// Starts a DEM frame as update() does, with `tiles` as what the DEM source holds, so a test can
+    /// drive getTerrainData without a map. The data must outlive this object.
+    void startDEMFrameForTesting(gfx::Context&, std::vector<DEMPiece> tiles);
+
+    /**
+     * @brief The DEM image of `tileID` put together from DEM tiles deeper than it (`pieces`, in any
+     * order; a deeper one wins where they overlap) over `ancestor`, a shallower tile that
+     * covers it whole, or 0 m without one. Each texel of the tile takes the height at its middle as the
+     * mesh reads it, from the finer tile or else the ancestor: decoded, interpolated in metres and packed
+     * again, since the packed Terrain-RGB or Terrarium bytes cannot be averaged. Tiles of another size
+     * than `dim` are left out.
+     */
+    static PremultipliedImage composeDEM(const UnwrappedTileID& tileID,
+                                         int32_t dim,
+                                         Tileset::RasterEncoding encoding,
+                                         const std::vector<DEMPiece>& pieces,
+                                         const DEMPiece* ancestor);
 
     /**
      * @brief A 1x1 DEM texture of 0 m bound when no DEM tile is available, so shaders
@@ -564,6 +591,8 @@ private:
     // does) instead of every frame. depthDirty is set when depth drawables are added
     // or removed; lastDepthProjMatrix detects camera movement.
     bool depthDirty = true;
+    // Of maxCompositesMadePerFrame. Declared here to fill the padding after depthDirty.
+    uint32_t compositesMadeThisFrame = 0;
     std::optional<mat4> lastDepthProjMatrix;
     // The group the depth target currently holds; re-attached (and the pass re-run) only when
     // the target or the group is new, not on every frame
@@ -631,12 +660,44 @@ private:
         uint64_t lastUsed = 0;
         // DEMData::getBorderRevision() of the image the texture holds
         uint32_t borderRevision = 0;
+        // The DEM data the texture was made from. Only compared, never read: the source may have
+        // dropped the tile by the time a layer asks for the texture.
+        const DEMData* data = nullptr;
         // demUpdateCounter of the last frame an elevated layer (symbol, circle, heatmap,
         // fill-extrusion) bound this texture through getTerrainData. Mutable because that
         // lookup is const and runs after update(), in the frame's draw.
         mutable uint64_t sampledAt = 0;
     };
     std::map<UnwrappedTileID, DEMTextureEntry> demTextures;
+
+    // A DEM texture for a tile that is shallower than the DEM tiles loaded under it, put together
+    // from them (finerDEMTexture). An elevated layer binds one DEM texture per tile, so a tile whose
+    // source stops at zoom 12 over a DEM that goes on to zoom 13 has no texture of its own to bind.
+    struct DEMComposite {
+        std::shared_ptr<gfx::Texture2D> texture;
+        int32_t dim = 0;
+        // The DEM data it was made from (DEMTextureEntry::data), to tell when one of them changes
+        struct Source {
+            UnwrappedTileID id;
+            const DEMData* data;
+        };
+        std::vector<Source> sources;
+        // demUpdateCounter of the last frame an elevated layer bound it
+        uint64_t sampledAt = 0;
+    };
+    std::map<UnwrappedTileID, DEMComposite> demComposites;
+    // Empty outside tests (startDEMFrameForTesting)
+    std::vector<DEMPiece> demTilesForTesting;
+    // What every DEM frame starts with
+    void beginDEMFrame();
+    // The most put-together textures kept (about 1 MB each); the ones bound longest ago go first
+    static constexpr size_t maxDEMComposites = 32;
+    // How many are made in one frame (one is a few milliseconds of CPU and a 1 MB upload); the
+    // rest keep the texture they have, or the ancestor's, for a frame or two
+    static constexpr uint32_t maxCompositesMadePerFrame = 1;
+    DEMComposite* finerDEMTexture(const UnwrappedTileID& tileID,
+                                  gfx::Context& context,
+                                  const UnwrappedTileID* ancestorID);
     // Retention cap for demTextures (~1MB per 514x514 DEM texture); entries not
     // used in the current frame are evicted least-recently-used first beyond
     // this, preventing unbounded growth while browsing (previously reached 2GB+)
@@ -667,7 +728,7 @@ private:
     // and non-instanced sampling); a simple free-list recycles layer slots as tiles
     // come and go. The array holds a layer per mesh tile of the largest cover the load mode can
     // hold (twice its cap, see meshTileCap), and at least minDEMArrayLayers, so a mesh tile is not
-    // left without a layer, and so without depth. Set once, before the array is allocated.
+    // left without a layer, and so without depth. A switch to a larger load mode remakes the array.
     static constexpr uint32_t minDEMArrayLayers = 64;
     uint32_t maxDEMArrayLayers = minDEMArrayLayers;
     std::unique_ptr<gl::Texture2DArray> demTextureArray;

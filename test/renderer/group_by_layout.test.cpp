@@ -114,11 +114,36 @@ TEST(GroupByLayout, DifferentFiltersHashApart) {
                               .minZoom = impl.minZoom,
                               .maxZoom = impl.maxZoom,
                               .visibility = impl.visibility,
-                              .filterExpression = impl.filter.expression.value_or(nullptr),
+                              .filterExpression = impl.filter.expression ? impl.filter.expression->get() : nullptr,
                               .filterHash = impl.filter.hash(),
                               .impl = &impl};
     };
     const std::hash<LayoutGroupKey> hasher;
     EXPECT_EQ(hasher(key(*street)), hasher(key(*streetAgain)));
     EXPECT_NE(hasher(key(*street)), hasher(key(*motorway)));
+}
+
+TEST(GroupByLayout, SourceLayersThatDifferOnlyInTheMiddleStayApart) {
+    // The hash reads a name's length and its first and last eight bytes, so these two share a
+    // hash slot; operator== must still keep them in separate groups.
+    auto first = makeLine("first", roadFilter);
+    auto second = makeLine("second", roadFilter);
+    first->setSourceLayer("transport_a_layer_name");
+    second->setSourceLayer("transport_b_layer_name");
+    const auto key = [](const LineLayer& layer) {
+        const auto& impl = *layer.baseImpl;
+        return LayoutGroupKey{.typeInfo = impl.getTypeInfo(),
+                              .source = impl.source,
+                              .sourceLayer = impl.sourceLayer,
+                              .minZoom = impl.minZoom,
+                              .maxZoom = impl.maxZoom,
+                              .visibility = impl.visibility,
+                              .filterExpression = impl.filter.expression ? impl.filter.expression->get() : nullptr,
+                              .filterHash = impl.filter.hash(),
+                              .impl = &impl};
+    };
+    ASSERT_EQ(std::hash<LayoutGroupKey>{}(key(*first)), std::hash<LayoutGroupKey>{}(key(*second)))
+        << "the names must share a hash slot, or operator== is not exercised";
+
+    EXPECT_EQ(2u, groupCount({first.get(), second.get()}));
 }
