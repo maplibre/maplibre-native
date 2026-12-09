@@ -8,6 +8,8 @@ export interface Plugin {
   sources: string[];
   /** The directories of the plugin that are on the include path. */
   includeDirectories: string[];
+  /** The include directories, relative to the repository, of the repository's libraries that the plugin uses. */
+  libraryDirectories: string[];
 }
 
 // A template module in templates/<platform>: where the file of a plugin's wrapper goes relative to plugins/<platform>,

@@ -16,7 +16,10 @@ import type { Plugin, Template } from './templates/values.ts';
 const root = join(import.meta.dirname, '..');
 const repository = join(root, '..');
 const backendNames = ['opengl', 'vulkan', 'metal'];
-const manifestKeys = ['description', 'backends'];
+const manifestKeys = ['description', 'backends', 'libraries'];
+// The header-only libraries of the repository that a plugin may use, by their include directory. Bazel takes them from
+// the plugin's deps and CMake from mbgl-core, which carries them; the Android wrapper adds them to its include path.
+const libraries: Record<string, string> = { rapidjson: 'vendor/rapidjson/include' };
 // Build outputs in the generated directories, which are neither generated nor stale.
 const ignored = new Set(['build', '.cxx', '.gradle']);
 
@@ -32,6 +35,7 @@ type Files = Map<string, string>;
 interface Manifest {
   description?: string;
   backends?: string[];
+  libraries?: string[];
 }
 
 function fail(message: string): never {
@@ -50,12 +54,17 @@ function readPlugin(id: string, directory: string): Plugin {
   if (!backends.length || !backends.every((backend) => backendNames.includes(backend))) {
     fail(`${where}: backends must be a non-empty subset of ${backendNames.join(', ')}`);
   }
+  const used = manifest.libraries ?? [];
+  if (!used.every((library) => library in libraries)) {
+    fail(`${where}: libraries must be a subset of ${Object.keys(libraries).join(', ')}`);
+  }
   // The rest follows from the directory layout.
   return {
     id,
     backends,
     sources: readdirSync(join(directory, 'shared/cpp')).filter((name) => name.endsWith('.cpp')).sort(),
     includeDirectories: ['shared/include', 'shared/cpp', 'vendor'].filter((name) => existsSync(join(directory, name))),
+    libraryDirectories: used.map((library) => libraries[library]),
   };
 }
 

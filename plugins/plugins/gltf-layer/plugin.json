@@ -1,4 +1,5 @@
 {
   "description": "3D glTF models drawn at the points of a source as the plugin layer type gltf",
-  "backends": ["opengl", "metal"]
+  "backends": ["opengl", "metal"],
+  "libraries": ["rapidjson"]
 }

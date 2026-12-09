@@ -6,11 +6,14 @@ A plugin is a directory in `plugins/plugins` with its platform-independent code,
 ```json
 {
   "description": "What the plugin does",
-  "backends": ["vulkan", "metal"]
+  "backends": ["vulkan", "metal"],
+  "libraries": ["rapidjson"]
 }
 ```
 
-`backends` (default: all) is optional. Everything else follows from the directory name `<id>`: the code is
+`backends` (default: all) and `libraries` (default: none) are optional. `libraries` names the header-only libraries of
+the repository that the plugin uses, which the Android wrapper adds to its include path; Bazel needs them in the
+plugin's `deps` as well, and CMake gets them from mbgl-core. Everything else follows from the directory name `<id>`: the code is
 `shared/cpp/*.cpp` with the header `shared/include/<id with underscores>.hpp` and the function
 `mln_<id with underscores>_register`.
 
