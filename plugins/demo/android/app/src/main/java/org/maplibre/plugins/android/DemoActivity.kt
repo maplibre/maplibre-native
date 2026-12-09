@@ -35,9 +35,9 @@ open class DemoActivity : Activity(), DemoScreen {
 
     override val context: Context get() = this
 
-    /** The renderer to initialize MapLibre with, or null for the SDK's default. */
+    /** The renderer to initialize MapLibre with, or null for the SDK's default, as for one the device cannot run. */
     protected open val renderer: RenderingEngine.Type?
-        get() = Renderers.parse(intent.getStringExtra("renderer"))
+        get() = Renderers.parse(intent.getStringExtra("renderer"))?.takeIf { it in Renderers.available(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

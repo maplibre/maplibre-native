@@ -24,9 +24,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        renderer = savedInstanceState?.getString(RENDERER)?.let(Renderers::parse)
+        val requested = savedInstanceState?.getString(RENDERER)?.let(Renderers::parse)
             ?: Renderers.parse(intent.getStringExtra("renderer"))
-            ?: Renderers.default(this)
+        renderer = requested?.takeIf { it in Renderers.available(this) } ?: Renderers.default(this)
         val demos = Demo.all
         val list = ListView(this)
         list.fitsSystemWindows = true
@@ -58,7 +58,8 @@ class MainActivity : Activity() {
                 setPadding(0, 0, 0, dp(6))
             },
         )
-        val types = RenderingEngine.Type.values().toList()
+        // Only the renderers the device can run: a demo forces the one picked, which skips the SDK's own fallback.
+        val types = Renderers.available(this)
         header.addView(
             DemoSegments(this, types.map(Renderers::name), types.indexOf(renderer)) { renderer = types[it] },
         )
@@ -94,14 +95,16 @@ object Renderers {
 
     /** The renderer the multi-backend SDK picks when none is requested: Vulkan when the device supports it. */
     fun default(context: Context): RenderingEngine.Type =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+        if (isVulkanSupported(context)) RenderingEngine.Type.VULKAN else RenderingEngine.Type.OPENGL
+
+    /** The renderers the device can run: OpenGL, and Vulkan when the device supports the version the SDK requires. */
+    fun available(context: Context): List<RenderingEngine.Type> =
+        listOfNotNull(RenderingEngine.Type.OPENGL, RenderingEngine.Type.VULKAN.takeIf { isVulkanSupported(context) })
+
+    private fun isVulkanSupported(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
             context.packageManager.hasSystemFeature(
                 PackageManager.FEATURE_VULKAN_HARDWARE_VERSION,
                 REQUIRED_VULKAN_VERSION,
             )
-        ) {
-            RenderingEngine.Type.VULKAN
-        } else {
-            RenderingEngine.Type.OPENGL
-        }
 }
