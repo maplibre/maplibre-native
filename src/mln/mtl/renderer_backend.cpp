@@ -32,6 +32,8 @@
 #include <mln/shaders/mtl/widevector.hpp>
 
 #include <cassert>
+#include <memory>
+#include <stdexcept>
 #include <string>
 
 namespace mln {
@@ -61,6 +63,23 @@ PremultipliedImage RendererBackend::readFramebuffer(const Size& size) {
     return PremultipliedImage(size);
 }
 
+namespace {
+
+/// Registers the shader group of one built-in shader; throws if the registry already has one by its name.
+void registerShaderGroup(gfx::ShaderRegistry& registry,
+                         const ProgramParameters& programParameters,
+                         shaders::BuiltIn shaderID,
+                         const ShaderGroup::Sources& sources) {
+    using namespace std::string_literals;
+    auto group = std::make_shared<ShaderGroup>(programParameters, shaderID, sources);
+    if (!registry.registerShaderGroup(std::move(group), sources.name)) {
+        assert(!"duplicate shader group");
+        throw std::runtime_error("Failed to register "s + sources.name + " with shader registry!");
+    }
+}
+
+} // namespace
+
 /// @brief Register a list of types with a shader registry instance
 /// @tparam ...ShaderID Pack of BuiltIn:: shader IDs
 /// @param registry A shader registry instance
@@ -70,20 +89,9 @@ void registerTypes(gfx::ShaderRegistry& registry, const ProgramParameters& progr
     /// The following fold expression will create a shader for every type
     /// in the parameter pack and register it with the shader registry.
 
-    /// Registration calls are wrapped in a lambda that throws on registration
-    /// failure, we shouldn't expect registration to fail unless the shader
-    /// registry instance provided already has conflicting programs present.
-    (
-        [&]() {
-            using namespace std::string_literals;
-            using ShaderClass = shaders::ShaderSource<ShaderID, gfx::Backend::Type::Metal>;
-            auto group = std::make_shared<ShaderGroup<ShaderID>>(programParameters);
-            if (!registry.registerShaderGroup(std::move(group), ShaderClass::name)) {
-                assert(!"duplicate shader group");
-                throw std::runtime_error("Failed to register "s + ShaderClass::name + " with shader registry!");
-            }
-        }(),
-        ...);
+    /// Registration throws on registration failure, we shouldn't expect registration to fail
+    /// unless the shader registry instance provided already has conflicting programs present.
+    (registerShaderGroup(registry, programParameters, ShaderID, ShaderGroup::sourcesOf<ShaderID>()), ...);
 }
 
 void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramParameters& programParameters) {
