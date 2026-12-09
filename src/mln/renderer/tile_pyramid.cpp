@@ -330,7 +330,13 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
 
     auto previouslyRenderedTiles = std::move(renderedTiles);
 
+    // One function renders for both passes below, so that updateRenderables is compiled once. The
+    // pan pass only retains its tiles.
+    bool renderPass = false;
     auto renderTileFn = [&](const UnwrappedTileID& tileID, Tile& tile) {
+        if (!renderPass) {
+            return;
+        }
         addRenderTile(tileID, tile);
         previouslyRenderedTiles.erase(tileID); // Still rendering this tile, no need for special fading logic.
         tile.markRenderedIdeal();
@@ -339,17 +345,17 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
     renderedTiles.clear();
 
     if (!panTiles.empty()) {
-        algorithm::updateRenderables(
-            getTileFn,
-            createTileFn,
-            retainTileFn,
-            [](const UnwrappedTileID&, Tile&) {},
-            panTiles,
-            emptyPrefetchedTiles,
-            zoomRange,
-            maxParentTileOverscaleFactor);
+        algorithm::updateRenderables(getTileFn,
+                                     createTileFn,
+                                     retainTileFn,
+                                     renderTileFn,
+                                     panTiles,
+                                     emptyPrefetchedTiles,
+                                     zoomRange,
+                                     maxParentTileOverscaleFactor);
     }
 
+    renderPass = true;
     algorithm::updateRenderables(getTileFn,
                                  createTileFn,
                                  retainTileFn,
