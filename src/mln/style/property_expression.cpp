@@ -4,6 +4,7 @@
 #include <mln/util/convert.hpp>
 
 #include <mln/gfx/gpu_expression.hpp>
+#include <mln/style/expression/interpolate.hpp>
 
 namespace mln {
 namespace style {
@@ -11,8 +12,15 @@ namespace style {
 namespace {
 
 using namespace expression;
+
+bool interpolatesInRGB(const ZoomCurvePtr& zoomCurve) {
+    return !zoomCurve.is<const Interpolate*>() ||
+           zoomCurve.get<const Interpolate*>()->getColorSpace() == ColorSpace::RGB;
+}
+
 bool checkGPUCapable(const Expression& expression, const ZoomCurvePtr& zoomCurve) {
     return (expression.dependencies == Dependency::Zoom) && !zoomCurve.is<std::nullptr_t>() &&
+           interpolatesInRGB(zoomCurve) &&
            (expression.getType().is<type::NumberType>() || expression.getType().is<type::ColorType>());
 }
 
@@ -51,16 +59,7 @@ PropertyExpressionBase::PropertyExpressionBase(PropertyExpressionBase&& other)
       isRuntimeConstant_(other.isRuntimeConstant_),
       isGPUCapable_(other.isGPUCapable_) {}
 
-PropertyExpressionBase::PropertyExpressionBase(const PropertyExpressionBase& other)
-    : expression(other.expression),
-      capturedGlobalState(other.capturedGlobalState),
-      globalStateRefs(other.globalStateRefs),
-      zoomCurve(other.zoomCurve),
-      useIntegerZoom_(other.useIntegerZoom_),
-      isZoomConstant_(other.isZoomConstant_),
-      isFeatureConstant_(other.isFeatureConstant_),
-      isRuntimeConstant_(other.isRuntimeConstant_),
-      isGPUCapable_(other.isGPUCapable_) {}
+PropertyExpressionBase::PropertyExpressionBase(const PropertyExpressionBase& other) = default;
 
 PropertyExpressionBase& PropertyExpressionBase::operator=(PropertyExpressionBase&& other) {
     expression = std::move(other.expression);
@@ -75,18 +74,7 @@ PropertyExpressionBase& PropertyExpressionBase::operator=(PropertyExpressionBase
     return *this;
 }
 
-PropertyExpressionBase& PropertyExpressionBase::operator=(const PropertyExpressionBase& other) {
-    expression = other.expression;
-    capturedGlobalState = other.capturedGlobalState;
-    globalStateRefs = other.globalStateRefs;
-    zoomCurve = other.zoomCurve;
-    useIntegerZoom_ = other.useIntegerZoom_;
-    isZoomConstant_ = other.isZoomConstant_;
-    isFeatureConstant_ = other.isFeatureConstant_;
-    isRuntimeConstant_ = other.isRuntimeConstant_;
-    isGPUCapable_ = other.isGPUCapable_;
-    return *this;
-}
+PropertyExpressionBase& PropertyExpressionBase::operator=(const PropertyExpressionBase& other) = default;
 
 gfx::UniqueGPUExpression PropertyExpressionBase::getGPUExpression(bool intZoom) const {
     return isGPUCapable_ ? gfx::GPUExpression::create(*expression, zoomCurve, useIntegerZoom_ || intZoom)

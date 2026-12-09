@@ -7,6 +7,7 @@
     <string name="description_map_fragment_support">Showcase SupportMapFragment</string>
     <string name="description_map_fragment_backstack">Showcase using a Map Fragment with a fragment backstack</string>
     <string name="description_long_running_maps">Showcase a long running scenario</string>
+    <string name="description_disappearing_route">Trim a GeoJSON route line as a simulated location moves</string>
     <string name="description_multimap">Activity with multiple maps on screen</string>
     <string name="description_press_for_marker">Add marker to map on long press</string>
     <string name="description_add_makers_by_json_api">Use JSON API to add markers</string>
@@ -79,6 +80,7 @@
     <string name="description_observer_activity">Use map observers to log map event information</string>
     <string name="description_textureview_debug">Use TextureView to render the map</string>
     <string name="description_textureview_resize">Resize a map rendered on a TextureView</string>
+    <string name="description_textureview_dialog">Show a map rendered on a TextureView in a dialog</string>
     <string name="description_textureview_animate">Animate a map rendered on a TextureView</string>
     <string name="description_textureview_transparent">Enable a transparent surface on TextureView</string>
     <string name="description_surfaceview_resize">Resize a map rendered on a SurfaceView</string>

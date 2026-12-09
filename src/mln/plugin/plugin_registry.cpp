@@ -1,4 +1,5 @@
 #include <mln/plugin/plugin_registry.hpp>
+#include <mln/plugin/plugin_conversion.hpp>
 #include <mln/plugin/plugin_style_layer_factory.hpp>
 #include <mln/layermanager/layer_manager.hpp>
 
@@ -20,6 +21,8 @@ std::string copyString(const mln_plugin_string& value) {
 
 Value copyValue(const mln_plugin_value& value) {
     switch (value.type) {
+        case MLN_PLUGIN_VALUE_BOOLEAN:
+            return Value{value.data.boolean_value != 0};
         case MLN_PLUGIN_VALUE_FLOAT:
             return Value{static_cast<double>(value.data.float_value)};
         case MLN_PLUGIN_VALUE_FLOAT2:
@@ -30,8 +33,11 @@ Value copyValue(const mln_plugin_value& value) {
                                                   static_cast<double>(value.data.color_value.g),
                                                   static_cast<double>(value.data.color_value.b),
                                                   static_cast<double>(value.data.color_value.a)}};
+        case MLN_PLUGIN_VALUE_IMAGE:
         case MLN_PLUGIN_VALUE_STRING:
             return Value{copyString(value.data.string_value)};
+        case MLN_PLUGIN_VALUE_RESOURCE:
+            return Value{copyString(value.data.resource_value.url)};
     }
     return {};
 }
@@ -54,43 +60,21 @@ bool validVertexType(mln_plugin_vertex_attribute_type type) {
     return type >= MLN_PLUGIN_VERTEX_INT16 && type <= MLN_PLUGIN_VERTEX_UINT8_X4_NORMALIZED;
 }
 
-uint32_t propertyEncodingSize(mln_plugin_property_encoding_v1 encoding) {
-    switch (encoding) {
-        case MLN_PLUGIN_PROPERTY_ENCODING_FLOAT:
-        case MLN_PLUGIN_PROPERTY_ENCODING_ENUM_FLOAT:
-            return 4;
-        case MLN_PLUGIN_PROPERTY_ENCODING_FLOAT2:
-            return 8;
-        case MLN_PLUGIN_PROPERTY_ENCODING_COLOR:
-            return 16;
-    }
-    return 0;
-}
-
 uint32_t propertyEncodingAlignment(mln_plugin_property_encoding_v1 encoding) {
     switch (encoding) {
         case MLN_PLUGIN_PROPERTY_ENCODING_FLOAT:
+        case MLN_PLUGIN_PROPERTY_ENCODING_BOOLEAN_FLOAT:
         case MLN_PLUGIN_PROPERTY_ENCODING_ENUM_FLOAT:
             return alignof(float);
         case MLN_PLUGIN_PROPERTY_ENCODING_FLOAT2:
             return 2 * alignof(float);
+        case MLN_PLUGIN_PROPERTY_ENCODING_IMAGE_FROM:
+        case MLN_PLUGIN_PROPERTY_ENCODING_IMAGE_TO:
         case MLN_PLUGIN_PROPERTY_ENCODING_COLOR:
+        case MLN_PLUGIN_PROPERTY_ENCODING_COLOR_RGBA8:
             return 4 * alignof(float);
     }
     return 0;
-}
-
-mln_plugin_vertex_attribute_type propertyAttributeType(mln_plugin_property_encoding_v1 encoding) {
-    switch (encoding) {
-        case MLN_PLUGIN_PROPERTY_ENCODING_FLOAT:
-        case MLN_PLUGIN_PROPERTY_ENCODING_ENUM_FLOAT:
-            return MLN_PLUGIN_VERTEX_FLOAT;
-        case MLN_PLUGIN_PROPERTY_ENCODING_FLOAT2:
-            return MLN_PLUGIN_VERTEX_FLOAT_X2;
-        case MLN_PLUGIN_PROPERTY_ENCODING_COLOR:
-            return MLN_PLUGIN_VERTEX_FLOAT_X4;
-    }
-    return static_cast<mln_plugin_vertex_attribute_type>(0);
 }
 
 bool appendShaders(const std::string& pluginID,
@@ -111,7 +95,19 @@ bool appendShaders(const std::string& pluginID,
             error = "plugin shader descriptor is malformed";
             return false;
         }
+        constexpr uint32_t instancingBackends = MLN_PLUGIN_BACKEND_VULKAN | MLN_PLUGIN_BACKEND_METAL;
+        if (input.tile_pattern_texture > 1 ||
+            (input.tile_pattern_texture && (backendMask & ~instancingBackends) != 0)) {
+            error = "tile pattern textures currently require the Vulkan or Metal backend";
+            return false;
+        }
+        if (input.instanced > 1 || (input.instanced && (backendMask & ~instancingBackends) != 0)) {
+            error = "plugin instancing currently requires the Vulkan or Metal backend";
+            return false;
+        }
         ShaderDefinition shader;
+        shader.instanced = input.instanced;
+        shader.tilePatternTexture = input.tile_pattern_texture;
         shader.pluginID = pluginID;
         shader.id = copyString(input.shader_id);
         if (!shaderIDs.emplace(shader.id).second) {
@@ -230,7 +226,7 @@ bool appendShaders(const std::string& pluginID,
             error = "plugin shader property binding array is missing";
             return false;
         }
-        std::set<std::string> boundProperties;
+        std::set<std::pair<std::string, int>> boundProperties;
         std::set<uint32_t> boundPaintAttributes;
         std::map<uint32_t, std::vector<std::pair<uint32_t, uint32_t>>> hostUniformRanges;
         for (size_t bindingIndex = 0; bindingIndex < input.property_binding_count; ++bindingIndex) {
@@ -243,9 +239,7 @@ bool appendShaders(const std::string& pluginID,
             const auto encodingSize = propertyEncodingSize(binding.encoding);
             const auto encodingAlignment = propertyEncodingAlignment(binding.encoding);
             const bool packed = binding.minimum_attribute_id == binding.maximum_attribute_id;
-            const auto attributeType = packed ? (encodingSize == 4 ? MLN_PLUGIN_VERTEX_FLOAT_X2
-                                                                   : MLN_PLUGIN_VERTEX_FLOAT_X4)
-                                              : propertyAttributeType(binding.encoding);
+            const auto attributeType = propertyAttributeType(binding.encoding, packed);
             const auto uniform = std::find_if(
                 shader.uniformBlocks.begin(), shader.uniformBlocks.end(), [&](const auto& candidate) {
                     return candidate.id == binding.uniform_id;
@@ -262,7 +256,10 @@ bool appendShaders(const std::string& pluginID,
                 shader.attributes.begin(), shader.attributes.end(), [&](const auto& candidate) {
                     return candidate.id == binding.maximum_attribute_id;
                 });
-            if (propertyName.empty() || !encodingSize || !boundProperties.emplace(propertyName).second ||
+            if (propertyName.empty() || !encodingSize ||
+                !boundProperties
+                     .emplace(propertyName, binding.encoding == MLN_PLUGIN_PROPERTY_ENCODING_IMAGE_TO ? 1 : 0)
+                     .second ||
                 (packed && encodingSize > 8) || !boundPaintAttributes.emplace(binding.minimum_attribute_id).second ||
                 (!packed && !boundPaintAttributes.emplace(binding.maximum_attribute_id).second) ||
                 uniform == shader.uniformBlocks.end() || interpolationUniform == shader.uniformBlocks.end() ||
@@ -326,17 +323,39 @@ bool appendProperties(const mln_plugin_property_descriptor_v1* properties,
         if (property.struct_size < sizeof(mln_plugin_property_descriptor_v1) || !validString(property.name) ||
             property.default_value.struct_size < sizeof(mln_plugin_value) ||
             property.default_value.type != property.type ||
-            (property.type == MLN_PLUGIN_VALUE_STRING &&
+            ((property.type == MLN_PLUGIN_VALUE_STRING || property.type == MLN_PLUGIN_VALUE_IMAGE) &&
              !validOptionalString(property.default_value.data.string_value)) ||
+            (property.type == MLN_PLUGIN_VALUE_RESOURCE &&
+             !validOptionalString(property.default_value.data.resource_value.url)) ||
             (property.expression_capabilities & ~validExpressionCapabilities) != 0) {
             error = "plugin property descriptor is malformed";
             return false;
         }
+        if (property.is_layout > 1 ||
+            (property.is_layout && (property.supports_transitions ||
+                                    (property.expression_capabilities & MLN_PLUGIN_EXPRESSION_FEATURE_STATE)))) {
+            error = "plugin layout properties cannot depend on feature state or transition";
+            return false;
+        }
+        if (property.type == MLN_PLUGIN_VALUE_IMAGE &&
+            (property.expression_capabilities & MLN_PLUGIN_EXPRESSION_FEATURE_STATE)) {
+            error = "plugin image properties cannot depend on feature state";
+            return false;
+        }
+        if (property.type == MLN_PLUGIN_VALUE_RESOURCE && !property.is_layout) {
+            error = "plugin resource properties must be layout properties";
+            return false;
+        }
         const bool transitionableType = property.type == MLN_PLUGIN_VALUE_FLOAT ||
                                         property.type == MLN_PLUGIN_VALUE_FLOAT2 ||
-                                        property.type == MLN_PLUGIN_VALUE_COLOR;
+                                        property.type == MLN_PLUGIN_VALUE_COLOR ||
+                                        property.type == MLN_PLUGIN_VALUE_IMAGE;
         if (property.supports_transitions && !transitionableType) {
-            error = "plugin transitions require an interpolatable paint property";
+            error = "plugin transitions require an interpolatable paint property or image";
+            return false;
+        }
+        if (property.type == MLN_PLUGIN_VALUE_BOOLEAN && property.default_value.data.boolean_value > 1) {
+            error = "plugin boolean default must be 0 or 1";
             return false;
         }
         auto defaultValue = copyValue(property.default_value);
@@ -397,7 +416,8 @@ bool appendProperties(const mln_plugin_property_descriptor_v1* properties,
                                property.supports_transitions != 0,
                                property.has_minimum ? std::optional<float>{property.minimum} : std::nullopt,
                                property.has_maximum ? std::optional<float>{property.maximum} : std::nullopt,
-                               std::move(enumValues)});
+                               std::move(enumValues),
+                               property.is_layout != 0});
     }
     return true;
 }
@@ -459,7 +479,31 @@ mln_plugin_status PluginRegistry::registerPlugin(const mln_plugin_descriptor_v1&
         copiedLayerType.queryFeature = layerType.query_feature;
         copiedLayerType.queryRadius = layerType.get_query_radius;
         copiedLayerType.updateUniformBlock = layerType.update_uniform_block;
-        copiedLayerType.enableStencilOverlapDedup = layerType.enable_stencil_overlap_dedup != 0;
+        if (layerType.is_3d > 1 || layerType.enable_near_clipped_matrix > 1 || layerType.draw_pass_count > 32 ||
+            (layerType.draw_pass_count && !layerType.draw_passes)) {
+            error = "plugin rendering descriptor is malformed";
+            return MLN_PLUGIN_STATUS_INVALID_ARGUMENT;
+        }
+        copiedLayerType.is3D = layerType.is_3d;
+        copiedLayerType.evaluateLayer = layerType.evaluate_layer;
+        for (size_t passIndex = 0; passIndex < layerType.draw_pass_count; ++passIndex) {
+            const auto& pass = layerType.draw_passes[passIndex];
+            if (pass.struct_size < sizeof(pass) || pass.depth_test > 1 || pass.depth_write > 1 ||
+                pass.color_write > 1 || pass.blend > 1 || pass.stencil_dedup > 1 ||
+                (pass.depth_write && !pass.depth_test) || (pass.stencil_dedup && !layerType.is_3d) ||
+                (pass.cull != MLN_PLUGIN_CULL_NONE && pass.cull != MLN_PLUGIN_CULL_BACK_CCW)) {
+                error = "plugin draw pass is malformed";
+                return MLN_PLUGIN_STATUS_INVALID_ARGUMENT;
+            }
+            copiedLayerType.drawPasses.push_back({bool(pass.depth_test),
+                                                  bool(pass.depth_write),
+                                                  bool(pass.color_write),
+                                                  bool(pass.blend),
+                                                  bool(pass.stencil_dedup),
+                                                  pass.cull});
+        }
+        copiedLayerType.explicitDrawPasses = !copiedLayerType.drawPasses.empty();
+        if (copiedLayerType.drawPasses.empty()) copiedLayerType.drawPasses.emplace_back();
         copiedLayerType.enableNearClippedMatrix = layerType.enable_near_clipped_matrix != 0;
         copiedLayerType.shouldAnimate = layerType.should_animate;
         if (!appendShaders(pluginID,
@@ -481,16 +525,34 @@ mln_plugin_status PluginRegistry::registerPlugin(const mln_plugin_descriptor_v1&
             return error.find("duplicate") != std::string::npos ? MLN_PLUGIN_STATUS_CONFLICT
                                                                 : MLN_PLUGIN_STATUS_INVALID_ARGUMENT;
         }
+        const bool usesResources = std::any_of(
+            copiedLayerType.properties.begin(), copiedLayerType.properties.end(), [](const auto& property) {
+                return property.type == MLN_PLUGIN_VALUE_RESOURCE;
+            });
+        const bool bothCallbacks = layerType.create_resource && layerType.destroy_resource;
+        const bool anyCallback = layerType.create_resource || layerType.destroy_resource;
+        if (usesResources ? !bothCallbacks : anyCallback) {
+            error = "plugin resource callbacks are required by, and only by, a layer type with resource properties";
+            return MLN_PLUGIN_STATUS_INVALID_ARGUMENT;
+        }
+        copiedLayerType.createResource = layerType.create_resource;
+        copiedLayerType.destroyResource = layerType.destroy_resource;
         for (const auto& shader : copiedLayerType.shaders) {
             for (const auto& binding : shader.propertyBindings) {
                 const auto* property = copiedLayerType.findProperty(binding.propertyName);
-                const bool encodingMatches = property != nullptr &&
-                                             ((property->type == MLN_PLUGIN_VALUE_FLOAT &&
+                const bool encodingMatches = property != nullptr && !property->isLayout &&
+                                             ((property->type == MLN_PLUGIN_VALUE_IMAGE && shader.tilePatternTexture &&
+                                               (binding.encoding == MLN_PLUGIN_PROPERTY_ENCODING_IMAGE_FROM ||
+                                                binding.encoding == MLN_PLUGIN_PROPERTY_ENCODING_IMAGE_TO)) ||
+                                              (property->type == MLN_PLUGIN_VALUE_BOOLEAN &&
+                                               binding.encoding == MLN_PLUGIN_PROPERTY_ENCODING_BOOLEAN_FLOAT) ||
+                                              (property->type == MLN_PLUGIN_VALUE_FLOAT &&
                                                binding.encoding == MLN_PLUGIN_PROPERTY_ENCODING_FLOAT) ||
                                               (property->type == MLN_PLUGIN_VALUE_FLOAT2 &&
                                                binding.encoding == MLN_PLUGIN_PROPERTY_ENCODING_FLOAT2) ||
                                               (property->type == MLN_PLUGIN_VALUE_COLOR &&
-                                               binding.encoding == MLN_PLUGIN_PROPERTY_ENCODING_COLOR) ||
+                                               (binding.encoding == MLN_PLUGIN_PROPERTY_ENCODING_COLOR ||
+                                                binding.encoding == MLN_PLUGIN_PROPERTY_ENCODING_COLOR_RGBA8)) ||
                                               (property->type == MLN_PLUGIN_VALUE_STRING &&
                                                !property->enumValues.empty() &&
                                                binding.encoding == MLN_PLUGIN_PROPERTY_ENCODING_ENUM_FLOAT));
@@ -503,7 +565,8 @@ mln_plugin_status PluginRegistry::registerPlugin(const mln_plugin_descriptor_v1&
         for (const auto& property : copiedLayerType.properties) {
             const auto dataDependencies = MLN_PLUGIN_EXPRESSION_FEATURE | MLN_PLUGIN_EXPRESSION_COMPOSITE |
                                           MLN_PLUGIN_EXPRESSION_FEATURE_STATE;
-            if ((property.expressionCapabilities & dataDependencies) == 0) continue;
+            // Layout properties are evaluated for each feature at layout time, without a shader binding.
+            if (property.isLayout || (property.expressionCapabilities & dataDependencies) == 0) continue;
             const bool bound = std::any_of(
                 copiedLayerType.shaders.begin(), copiedLayerType.shaders.end(), [&](const auto& shader) {
                     return std::any_of(shader.propertyBindings.begin(),
@@ -574,9 +637,13 @@ bool PluginRegistry::valueMatches(mln_plugin_value_type type, const Value& value
         return value.getDouble() || value.getInt() || value.getUint();
     };
     switch (type) {
+        case MLN_PLUGIN_VALUE_BOOLEAN:
+            return value.getBool() != nullptr;
         case MLN_PLUGIN_VALUE_FLOAT:
             return numeric();
+        case MLN_PLUGIN_VALUE_IMAGE:
         case MLN_PLUGIN_VALUE_STRING:
+        case MLN_PLUGIN_VALUE_RESOURCE:
             return value.getString() != nullptr;
         case MLN_PLUGIN_VALUE_FLOAT2:
         case MLN_PLUGIN_VALUE_COLOR: {

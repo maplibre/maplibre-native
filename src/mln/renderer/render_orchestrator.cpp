@@ -23,6 +23,7 @@
 #include <mln/style/source_impl.hpp>
 #include <mln/style/transition_options.hpp>
 #include <mln/text/glyph_manager.hpp>
+#include <mln/tile/layout_resource_manager.hpp>
 #include <mln/tile/tile.hpp>
 #include <mln/util/instrumentation.hpp>
 #include <mln/util/math.hpp>
@@ -75,7 +76,7 @@ std::set<std::string> diffGlobalStateKeys(const GlobalStateMap& previous, const 
         }
     }
     for (const auto& entry : previous) {
-        if (current.find(entry.first) == current.end()) {
+        if (!current.contains(entry.first)) {
             keys.insert(entry.first);
         }
     }
@@ -138,6 +139,7 @@ RenderOrchestrator::RenderOrchestrator(bool backgroundLayerAsColor_,
     : observer(&nullObserver()),
       glyphManager(std::make_unique<GlyphManager>(std::make_unique<LocalGlyphRasterizer>(localFontFamily_))),
       imageManager(ImageManager::create()),
+      layoutResourceManager(std::make_shared<LayoutResourceManager>()),
       lineAtlas(std::make_unique<LineAtlas>()),
       patternAtlas(std::make_unique<PatternAtlas>()),
       imageImpls(makeMutable<std::vector<Immutable<style::Image::Impl>>>()),
@@ -234,7 +236,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                   .tileLodMode = updateParameters->tileLodMode,
                                   .dynamicTextureAtlas = dynamicTextureAtlas,
                                   .globalState = globalState,
-                                  .captureRenderedFeatures = updateParameters->captureRenderedFeatures};
+                                  .captureRenderedFeatures = updateParameters->captureRenderedFeatures,
+                                  .layoutResourceManager = layoutResourceManager};
 
     glyphManager->setURL(updateParameters->glyphURL);
     glyphManager->setFontFaces(updateParameters->fontFaces);
@@ -344,7 +347,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         evaluationParameters.hasCrossfade = layer.hasCrossfade();
 
         // Only re-evaluate on change of zoom if the style has some reference to it
-        using Dependency = expression::Dependency;
+        using expression::Dependency;
         const bool zoomChangedAndMatters = zoomChanged && !layerAddedOrChanged &&
                                            (layer.getStyleDependencies() & Dependency::Zoom);
 
@@ -1054,10 +1057,12 @@ void RenderOrchestrator::updateLayers(gfx::ShaderRegistry& shaders,
 
             // don't use insert to eliminate the double-lookup because it doesn't
             // guarantee that the source isn't moved when the item is not inserted.
-            if (const auto hit = allFeatures.find({sourceId, layerId}); hit != allFeatures.end()) {
+            if (const auto hit = allFeatures.find({.sourceID = sourceId, .layerID = layerId});
+                hit != allFeatures.end()) {
                 RenderLayer::Stats::merge(hit->second, renderLayer.stats.renderedFeatures);
             } else {
-                allFeatures.insert({{sourceId, layerId}, std::move(renderLayer.stats.renderedFeatures)});
+                allFeatures.insert(
+                    {{.sourceID = sourceId, .layerID = layerId}, std::move(renderLayer.stats.renderedFeatures)});
             }
             renderLayer.stats.renderedFeatures.clear();
         }

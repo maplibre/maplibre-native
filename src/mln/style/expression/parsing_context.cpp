@@ -127,6 +127,7 @@ constexpr const auto expressionRegistry = mapbox::eternal::hash_map<mapbox::eter
      {"interpolate", parseInterpolate},
      {"interpolate-hcl", parseInterpolate},
      {"interpolate-lab", parseInterpolate},
+     {"interpolate-oklch", parseInterpolate},
      {"length", Length::parse},
      {"let", Let::parse},
      {"literal", Literal::parse},
@@ -287,7 +288,7 @@ std::string ParsingContext::getCombinedErrors() const {
     std::string combinedError;
     for (const ParsingError& parsingError : *errors) {
         if (!combinedError.empty()) {
-            combinedError += "\n";
+            combinedError += '\n';
         }
         if (!parsingError.key.empty()) {
             combinedError += parsingError.key + ": ";

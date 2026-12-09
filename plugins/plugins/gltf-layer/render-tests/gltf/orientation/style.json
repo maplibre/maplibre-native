@@ -1,0 +1,58 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 256,
+      "height": 256,
+      "description": "Seen from above at heading 0, the marker's front left corner, at glTF +X and +Z, points north-west"
+    }
+  },
+  "center": [
+    0,
+    0
+  ],
+  "zoom": 19,
+  "pitch": 0,
+  "bearing": 0,
+  "sources": {
+    "markers": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {},
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                0,
+                0
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#eef2f5"
+      }
+    },
+    {
+      "id": "markers",
+      "type": "gltf",
+      "source": "markers",
+      "layout": {
+        "model-url": "asset://plugins/plugins/gltf-layer/render-tests/assets/marker.glb"
+      },
+      "paint": {
+        "model-scale": 10
+      }
+    }
+  ]
+}

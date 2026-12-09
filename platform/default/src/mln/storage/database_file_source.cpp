@@ -10,6 +10,7 @@
 #include <mln/util/constants.hpp>
 #include <mln/util/logging.hpp>
 #include <mln/util/platform.hpp>
+#include <mln/util/string.hpp>
 #include <mln/util/thread.hpp>
 
 #include <map>
@@ -18,11 +19,28 @@
 namespace mln {
 class DatabaseFileSourceThread {
 public:
-    DatabaseFileSourceThread(std::shared_ptr<FileSource> onlineFileSource_, const std::string& cachePath)
+    DatabaseFileSourceThread(std::shared_ptr<FileSource> onlineFileSource_,
+                             const std::string& cachePath,
+                             uint64_t maximumAmbientCacheSize)
         : db(std::make_unique<OfflineDatabase>(cachePath, onlineFileSource_->getResourceOptions().tileServerOptions())),
-          onlineFileSource(std::move(onlineFileSource_)) {}
+          onlineFileSource(std::move(onlineFileSource_)) {
+        if (maximumAmbientCacheSize != util::DEFAULT_MAX_CACHE_SIZE) {
+            if (auto error = db->setMaximumAmbientCacheSize(maximumAmbientCacheSize)) {
+                Log::Error(
+                    Event::Database,
+                    "Failed to apply maximum ambient cache size to " + util::toString(error) + " for " + cachePath);
+            }
+        }
+    }
 
     void request(const Resource& resource, const ActorRef<FileSourceRequest>& req) {
+        // A request cancelled while it waited in this thread's queue has no
+        // one left to answer. Skip the database read (and the access-time
+        // write that comes with it) instead of doing it for nothing.
+        if (req.expired()) {
+            return;
+        }
+
         std::optional<Response> offlineResponse = (resource.storagePolicy != Resource::StoragePolicy::Volatile)
                                                       ? db->get(resource)
                                                       : std::nullopt;
@@ -166,7 +184,8 @@ public:
               util::makeThreadPrioritySetter(platform::EXPERIMENTAL_THREAD_PRIORITY_DATABASE),
               "DatabaseFileSource",
               std::move(onlineFileSource),
-              resourceOptions_.cachePath())),
+              resourceOptions_.cachePath(),
+              resourceOptions_.maximumCacheSize())),
           resourceOptions(resourceOptions_.clone()),
           clientOptions(clientOptions_.clone()) {}
 
@@ -177,7 +196,7 @@ public:
 
     void setResourceOptions(ResourceOptions options) {
         std::scoped_lock lock(resourceOptionsMutex);
-        resourceOptions = options;
+        resourceOptions = std::move(options);
     }
 
     ResourceOptions getResourceOptions() {
@@ -187,7 +206,7 @@ public:
 
     void setClientOptions(ClientOptions options) {
         std::scoped_lock lock(clientOptionsMutex);
-        clientOptions = options;
+        clientOptions = std::move(options);
     }
 
     ClientOptions getClientOptions() {
