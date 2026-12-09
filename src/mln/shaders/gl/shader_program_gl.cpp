@@ -6,6 +6,7 @@
 #include <mln/platform/gl_functions.hpp>
 #include <mln/shaders/program_parameters.hpp>
 #include <mln/shaders/shader_manifest.hpp>
+#include <mln/util/logging.hpp>
 
 #include <algorithm>
 #include <cstring>
@@ -181,15 +182,17 @@ std::shared_ptr<ShaderProgramGL> ShaderProgramGL::create(
                 continue;
             }
             const GLint location = MBGL_CHECK_ERROR(glGetAttribLocation(program, name.data()));
-            // The linker picks the location of every attribute but the first, so the attribute is found by its name:
-            // a driver need not number the attributes in the order of attributesInfo, and a shader whose attributes
-            // depend on its defines, such as a plugin's, leaves some of them out.
+            // The attribute is found by its name, not by its location. A shader may leave the locations to the linker,
+            // as a plugin's does for every attribute but the first, and a driver need not number them in the order of
+            // attributesInfo. A shader whose attributes depend on its defines, such as a plugin's, also leaves some
+            // of them out of attributesInfo.
             const std::string_view attributeName(name.data());
             const auto info = std::find_if(attributesInfo.begin(), attributesInfo.end(), [&](const auto& attribute) {
                 return attribute.name == attributeName;
             });
-            assert(info != attributesInfo.end());
             if (info == attributesInfo.end()) {
+                // A plugin's shader that reads an attribute its descriptor does not name: no vertex data is bound.
+                Log::Error(Event::Shader, "Shader attribute '" + std::string(attributeName) + "' is not described");
                 continue;
             }
             addAttr(attrs, info->id, location, length, size, glType);
