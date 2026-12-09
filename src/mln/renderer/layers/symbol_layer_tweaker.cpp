@@ -179,7 +179,7 @@ void SymbolLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
         // With `symbol-height-anchor: absolute` the height offset is measured from sea level, so the symbol
         // does not follow the terrain; the occlusion test below still uses it.
         if (terrainEnabled && bucket->heightAnchorGround()) {
-            terrainData = parameters.terrain->getTerrainData(tileID);
+            terrainData = parameters.terrain->getTerrainData(tileID, context);
         }
         if (parameters.terrain) {
             drawable.setTexture(
