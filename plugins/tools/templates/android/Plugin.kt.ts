@@ -28,23 +28,17 @@ object ${androidClass(id)} {
      */
     @JvmStatic
     fun register(): Boolean {
-        val engine = RenderingEngine.getCurrentType()
-        val supported = when (engine) {
+        val supported = when (RenderingEngine.getCurrentType()) {
             RenderingEngine.Type.OPENGL -> ${backends.includes('opengl')}
             RenderingEngine.Type.VULKAN -> ${backends.includes('vulkan')}
             else -> false
         }
         if (!supported) return false
-        val library = if (BuildConfig.MULTI_BACKEND && engine == RenderingEngine.Type.OPENGL) {
-            "libmaplibre-opengl.so"
-        } else {
-            "libmaplibre.so"
-        }
-        registerNative(library)
+        registerNative()
         return true
     }
 
     @JvmStatic
-    private external fun registerNative(libraryName: String)
+    private external fun registerNative()
 }
 `;

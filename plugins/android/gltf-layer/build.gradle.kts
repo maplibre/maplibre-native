@@ -20,22 +20,13 @@ android {
             }
         }
         externalNativeBuild.cmake.arguments += "-DANDROID_STL=c++_static"
-    }
-
-    flavorDimensions += "renderer"
-    productFlavors {
-        listOf("opengl", "vulkan", "multiBackend").forEach { renderer ->
-            // Select the SDK flavor that exports the plugin API.
-            create("${renderer}WithPluginApi") {
-                dimension = "renderer"
-                buildConfigField("boolean", "MULTI_BACKEND", (renderer == "multiBackend").toString())
-            }
-        }
+        // The plugin compiles against the SDK's C header only, which every SDK flavor with the plugin API ships, and
+        // finds the renderer library at runtime, so one build works with whichever of them the app uses.
+        missingDimensionStrategy("renderer", "multiBackendWithPluginApi")
     }
 
     buildFeatures {
         prefab = true
-        buildConfig = true
     }
     externalNativeBuild {
         cmake {
