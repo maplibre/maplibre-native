@@ -1413,6 +1413,16 @@ std::optional<RenderTerrain::TerrainData> RenderTerrain::getTerrainData(const Un
     }
 
     if (!entry || !entry->texture) {
+        // A tile on or under a mesh tile drawn on its ground placeholder stands on that placeholder,
+        // as the mesh does
+        for (const auto& [meshTile, placeholder] : groundPlaceholders) {
+            if (placeholder.texture && (meshTile == tileID || tileID.isChildOf(meshTile))) {
+                const auto mapping = demTileMapping(tileID.canonical, meshTile.canonical);
+                return TerrainData{.demTexture = placeholder.texture,
+                                   .demCoords = {{mapping[0], mapping[1], mapping[2], 0.0f}},
+                                   .demDim = static_cast<float>(placeholderGrid)};
+            }
+        }
         return std::nullopt;
     }
     // The layer is about to draw with this texture: keep it out of the next update()'s eviction
@@ -1670,7 +1680,8 @@ using EdgeHeights = std::array<std::array<float, 5>, 5>;
 
 // The placeholder DEM image of a tile: placeholderGrid pixels a side behind the 2-texel border
 // get_elevation reads, so texel t holds the height at (t - 1.5) / placeholderGrid across the tile.
-// The heights are the Coons patch of the edges, each linear between its five points: it meets
+// The heights are the Coons patch of the edges, each linear between its five points and carried on
+// past its ends for the texels outside the tile, which get_elevation mixes in at the edges: it meets
 // every edge, and is flat when they are.
 PremultipliedImage placeholderImage(const EdgeHeights& edges, int grid, Tileset::RasterEncoding encoding) {
     const auto along = [](const std::array<float, 5>& points, double t) {
@@ -1691,9 +1702,9 @@ PremultipliedImage placeholderImage(const EdgeHeights& edges, int grid, Tileset:
     const auto size = static_cast<uint32_t>(grid + 4);
     PremultipliedImage image(Size{size, size});
     for (uint32_t ty = 0; ty < size; ++ty) {
-        const double v = std::clamp((ty - 1.5) / grid, 0.0, 1.0);
+        const double v = (ty - 1.5) / grid;
         for (uint32_t tx = 0; tx < size; ++tx) {
-            const double u = std::clamp((tx - 1.5) / grid, 0.0, 1.0);
+            const double u = (tx - 1.5) / grid;
             const double height = (1 - v) * along(north, u) + v * along(south, u) + (1 - u) * along(west, v) +
                                   u * along(east, v) -
                                   ((1 - u) * (1 - v) * edges[0][0] + u * (1 - v) * edges[4][0] +
@@ -1873,9 +1884,8 @@ void RenderTerrain::updateGroundPlaceholders() {
 double RenderTerrain::nearbyDEMHeight(const UnwrappedTileID& tileID) const {
     if (demSource && demSource->baseImpl->type == style::SourceType::RasterDEM) {
         constexpr int nearbyLevels = 3;
-        const auto minZoom = static_cast<uint8_t>(std::max(0, static_cast<int>(tileID.canonical.z) - nearbyLevels));
         if (const auto range = static_cast<const RenderRasterDEMSource*>(demSource)->getNearbyElevationRange(
-                tileID.canonical, minZoom)) {
+                tileID.canonical, nearbyLevels)) {
             return (static_cast<double>(range->min) + range->max) / 2.0;
         }
     }
