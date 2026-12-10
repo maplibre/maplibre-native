@@ -184,7 +184,11 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
             }
 
             if (panZoom < idealZoom) {
-                panTiles = util::tileCover(tileCoverParameters, panZoom, zoomRange);
+                // The prefetch cover is that many zooms coarser, so it asks for that many fewer.
+                util::TileCoverParameters panCoverParameters = tileCoverParameters;
+                panCoverParameters.requestedCenterZoom = *tileCoverParameters.requestedCenterZoom -
+                                                         (tileZoom - panZoom);
+                panTiles = util::tileCover(panCoverParameters, panZoom, zoomRange);
             }
         }
 

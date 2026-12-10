@@ -88,3 +88,45 @@ TEST(Map, PrefetchTiles) {
     map.setPrefetchZoomDelta(0);
     checkTilesForZoom(13, {14, 14, 14, 14, 14, 14, 14, 14, 14});
 }
+
+// The adaptive tile rule takes the zoom each cover asks for at the map center. The prefetch cover asks
+// for prefetchZoomDelta zooms fewer than the ideal one; given the ideal cover's zoom it loaded the
+// same full-zoom tiles a second time instead of the coarse ones.
+TEST(Map, PrefetchTilesInAdaptiveMode) {
+    util::RunLoop runLoop;
+    std::shared_ptr<StubFileSource> fileSource = std::make_shared<StubFileSource>();
+
+    util::Timer emergencyShutoff;
+    emergencyShutoff.start(10s, 0s, [&] {
+        runLoop.stop();
+        FAIL() << "Did not stop rendering";
+    });
+
+    StubMapObserver observer;
+    observer.didFinishLoadingMapCallback = [&]() {
+        runLoop.stop();
+    };
+
+    HeadlessFrontend frontend{{512, 512}, 1};
+    MapAdapter map(
+        frontend, observer, fileSource, MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
+    map.setTileLodMode(TileLodMode::Adaptive);
+
+    std::vector<int> tiles;
+    fileSource->response = [&](const Resource& res) -> std::optional<Response> {
+        static std::string tile = util::read_file("test/fixtures/map/prefetch/tile.png");
+        tiles.push_back(std::stoi(res.url));
+        Response response;
+        response.data = std::make_shared<std::string>(tile);
+        return response;
+    };
+
+    map.getStyle().loadJSON(util::read_file("test/fixtures/map/prefetch/style.json"));
+    map.jumpTo(CameraOptions().withCenter(LatLng{40.726989, -73.992857}).withZoom(12)); // Manhattan
+    runLoop.run();
+
+    // The ideal cover is at zoom 13, the prefetch cover 4 zooms coarser.
+    ASSERT_FALSE(tiles.empty());
+    EXPECT_EQ(13, *std::max_element(tiles.begin(), tiles.end()));
+    EXPECT_EQ(9, *std::min_element(tiles.begin(), tiles.end()));
+}
