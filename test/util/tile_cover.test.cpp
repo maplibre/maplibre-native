@@ -1114,3 +1114,55 @@ TEST(TileCover, AdaptiveCoverPerZoomIsPinned) {
         EXPECT_EQ(c.perZoom, got) << "pitch " << c.pitch << " roundZoom " << c.roundZoom;
     }
 }
+
+// GL JS measures the adaptive rule's camera distances from the map centre at its own height. Native
+// measured them from where the view's centre ray meets sea level, which over high ground lies well
+// beyond the centre, so the camera seemed farther away and the cover went a zoom finer than GL JS's
+// (render test terrain/field-of-view-number: zoom 18 where GL JS draws 17). The same view over a
+// plateau, with the centre on it, has to give the same cover at any plateau height.
+TEST(TileCover, AdaptiveCoverDoesNotDependOnTheCentreHeight) {
+    struct View {
+        LatLng center;
+        double zoom;
+        double bearing;
+        double pitch;
+    };
+    // The far edge is left out: the far plane is placed from sea level, so how far a raised
+    // ground reaches does depend on its height. These views end before it.
+    const std::array<View, 2> views{{
+        {{31.556437, 35.372566}, 16.25, 81.6, 60.0},
+        {{31.59598, 35.33178}, 12.5, 20.0, 55.0},
+    }};
+    const auto coverAt = [](const View& view, double height) {
+        Transform transform;
+        transform.resize({512, 512});
+        transform.setMaxPitch(85.0);
+        transform.jumpTo(CameraOptions()
+                             .withCenter(view.center)
+                             .withZoom(view.zoom)
+                             .withBearing(view.bearing)
+                             .withPitch(view.pitch)
+                             .withCenterAltitude(height));
+        const PlateauElevation plateau(height);
+        util::TileCoverParameters params{.transformState = transform.getState(),
+                                         .tileLodMode = TileLodMode::Adaptive,
+                                         .roundZoom = true,
+                                         .elevationProvider = &plateau};
+        // A raster source with 256 px tiles, as in the render tests.
+        const auto z = static_cast<uint8_t>(util::coveringZoomLevel(view.zoom, style::SourceType::Raster, 256));
+        std::vector<UnwrappedTileID> cover;
+        for (const auto& id : util::tileCover(params, z, Range<uint8_t>{0, 22}, z)) {
+            cover.push_back(id.toUnwrapped());
+        }
+        std::sort(cover.begin(), cover.end());
+        return cover;
+    };
+    for (const auto& view : views) {
+        const auto low = coverAt(view, 1.0);
+        ASSERT_FALSE(low.empty());
+        for (const double height : {900.0, 3000.0}) {
+            EXPECT_EQ(low, coverAt(view, height))
+                << "zoom " << view.zoom << " pitch " << view.pitch << " plateau " << height << " m";
+        }
+    }
+}
