@@ -397,9 +397,10 @@ TEST(TerrainExaggeration, ALargeExaggerationDrawsInSeconds) {
     map.jumpTo(CameraOptions().withCenter(LatLng{centreLat, centreLon}).withZoom(13.0).withPitch(60.0));
 
     const auto start = std::chrono::steady_clock::now();
-    const auto image = frontend.render(map).image;
+    const auto result = frontend.render(map);
     const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     std::printf("exaggeration 1000: %.1f s to the frame\n", seconds);
-    EXPECT_TRUE(image.valid());
+    EXPECT_TRUE(result.image.valid());
+    EXPECT_GT(result.stats.numDEMTexturesCreated, 0) << "the terrain was drawn";
     EXPECT_LT(seconds, 30.0);
 }
