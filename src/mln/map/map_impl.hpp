@@ -223,6 +223,9 @@ public:
     /// The renderer's terrain heights, copied for this side (onTerrainElevationIndexChanged); null
     /// without terrain. Map's terrain projection reads it so it never waits on the renderer.
     std::shared_ptr<const TerrainElevationIndex> terrainElevationIndex;
+    /// The lowest ground the terrain mesh draws, where it is below sea level, else 0: where the far
+    /// plane reaches down to (TransformState::setLowestGround).
+    double lowestDrawnGround() const;
     bool debugAboveGroundLog = false;
 };
 

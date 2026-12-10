@@ -13,6 +13,7 @@
 #include <mln/util/action_journal_impl.hpp>
 #include <mln/gfx/rendering_stats.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 namespace mln {
@@ -167,12 +168,15 @@ void Map::Impl::onUpdate() {
 
     renderedCenterAltitude = transform.getState().getCenterAltitude();
 
+    TransformState transformState = transform.getState();
+    transformState.setLowestGround(lowestDrawnGround());
+
     UpdateParameters params = {.styleLoaded = style->impl->isLoaded(),
                                .mode = mode,
                                .pixelRatio = pixelRatio,
                                .debugOptions = debugOptions,
                                .timePoint = timePoint,
-                               .transformState = transform.getState(),
+                               .transformState = transformState,
                                .glyphURL = style->impl->getGlyphURL(),
                                .fontFaces = style->impl->getFontFaces(),
                                .spriteLoaded = style->impl->areSpritesLoaded(),
@@ -548,7 +552,19 @@ void Map::Impl::settleCenterAwaitingSeaLevel() {
 }
 
 void Map::Impl::onTerrainElevationIndexChanged(std::shared_ptr<const TerrainElevationIndex> index) {
+    const double lowestBefore = lowestDrawnGround();
     terrainElevationIndex = std::move(index);
+    // The far plane reaches down to the new lowest ground in the next frame
+    if (lowestDrawnGround() != lowestBefore) {
+        onUpdate();
+    }
+}
+
+double Map::Impl::lowestDrawnGround() const {
+    if (!style->impl->getTerrain() || !terrainElevationIndex) {
+        return 0.0;
+    }
+    return std::min(terrainElevationIndex->getLowestDrawnElevation().value_or(0.0), 0.0);
 }
 
 double Map::Impl::eyeClearCenterAltitude() const {

@@ -36,6 +36,8 @@ public:
         std::vector<float> heights;
         /// Highest of `heights`, unexaggerated
         float maxHeight = 0.0f;
+        /// Lowest of `heights`, unexaggerated
+        float minHeight = 0.0f;
 
         float get(int32_t x, int32_t y) const {
             return heights[static_cast<size_t>(y + 1) * (dim + 2) + static_cast<size_t>(x + 1)];
@@ -68,6 +70,10 @@ public:
     /// Exaggerated height in metres of the highest point in any of the tiles; where the terrain
     /// pick can start its march (pickTerrainSurface).
     double getMaxElevation() const { return maxElevation; }
+    /// Exaggerated height in metres of the lowest point of the DEM tiles the terrain mesh draws from
+    /// (each mesh tile's own, or the ancestor it reads); nullopt without a mesh tile on one. Below sea
+    /// level, the far plane has to reach down to it (TransformState::setLowestGround).
+    std::optional<double> getLowestDrawnElevation() const { return lowestDrawnElevation; }
     const std::vector<Tile>& getTiles() const { return tiles; }
     const std::vector<UnwrappedTileID>& getMeshTiles() const { return meshTiles; }
 
@@ -99,6 +105,7 @@ private:
     std::vector<MeshLevel> meshLevels;
     float exaggeration;
     double maxElevation = 0.0;
+    std::optional<double> lowestDrawnElevation;
 };
 
 /// Coordinate of the terrain surface under a screen pixel (y-down view pixels, as rendered-feature
