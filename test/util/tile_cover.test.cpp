@@ -1115,12 +1115,12 @@ TEST(TileCover, AdaptiveCoverPerZoomIsPinned) {
     }
 }
 
-// GL JS measures the adaptive rule's camera distances from the map centre at its own height. Native
+// GL JS measures the adaptive rule's camera distances from the map center at its own height. Native
 // measured them from where the view's centre ray meets sea level, which over high ground lies well
-// beyond the centre, so the camera seemed farther away and the cover went a zoom finer than GL JS's
+// beyond the center, so the camera seemed farther away and the cover went a zoom finer than GL JS's
 // (render test terrain/field-of-view-number: zoom 18 where GL JS draws 17). The same view over a
-// plateau, with the centre on it, has to give the same cover at any plateau height.
-TEST(TileCover, AdaptiveCoverDoesNotDependOnTheCentreHeight) {
+// plateau, with the center on it, has to give the same cover at any plateau height.
+TEST(TileCover, AdaptiveCoverDoesNotDependOnTheCenterHeight) {
     struct View {
         LatLng center;
         double zoom;
