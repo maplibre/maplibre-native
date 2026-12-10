@@ -183,44 +183,64 @@ double hillsOverABasinMeters(double, double y) {
     return 200.0 + t * (-400.0 - 200.0);
 }
 
+// Rows from the top of `image` with a pixel the ground does not cover
+uint32_t clearRowsAtTheTop(const PremultipliedImage& image) {
+    uint32_t rows = 0;
+    for (uint32_t y = 0; y < image.size.height; ++y) {
+        bool clear = false;
+        for (uint32_t x = 0; x < image.size.width; ++x) {
+            clear = clear || image.data[(y * image.size.width + x) * 4 + 3] < 255;
+        }
+        if (!clear) break;
+        ++rows;
+    }
+    return rows;
+}
+
+// Looking north from the hills over the basin, in a map of the given mode: the rows at the top of the
+// view that are not ground.
+uint32_t clearRowsOverTheBasin(MapMode mode) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    fileSource->tileResponse = [&](const Resource& resource) {
+        Response res;
+        if (resource.url.find("/dem/") == std::string::npos) {
+            res.noContent = true; // no imagery: the background colors the ground
+        } else {
+            res.data = std::make_shared<std::string>(demTile(tileOf(resource.url), hillsOverABasinMeters));
+        }
+        return res;
+    };
+    HeadlessFrontend frontend({viewSize, viewSize}, 1);
+    MapAdapter map(
+        frontend, MapObserver::nullObserver(), fileSource, MapOptions().withMapMode(mode).withSize(frontend.getSize()));
+    map.setCenterClampedToGround(true);
+    map.getStyle().loadJSON(groundStyle);
+    // The top edge of the view short of the horizon, on the basin floor
+    map.jumpTo(CameraOptions().withCenter(center).withZoom(13.0).withPitch(60.0));
+
+    const PremultipliedImage image = mode == MapMode::Static ? frontend.render(map).image
+                                                             : settledFrame(loop, frontend);
+    EXPECT_TRUE(image.valid()) << "the frame did not settle";
+    EXPECT_GT(map.getCameraOptions().centerAltitude.value_or(0.0), 0.0) << "the center has to be on the hills";
+    if (!image.valid()) {
+        return viewSize;
+    }
+    const uint32_t rows = clearRowsAtTheTop(image);
+    std::printf("%u rows at the top of the view are not ground\n", rows);
+    return rows;
+}
+
 } // namespace
 
 // Looking north from the hills over a basin below sea level, the basin floor fills the top of the
 // view. The far plane was measured to sea level, so the farthest of that floor lay past it and was cut
 // away, and the top of the view stayed clear. It reaches down to the lowest ground the mesh draws.
 TEST(TerrainGround, GroundBelowSeaLevelIsDrawnToTheTopOfTheView) {
-    util::RunLoop loop;
-    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
-    fileSource->tileResponse = [&](const Resource& resource) -> std::optional<Response> {
-        if (resource.url.find("/dem/") == std::string::npos) {
-            return std::nullopt; // no imagery: the background colors the ground
-        }
-        Response res;
-        res.data = std::make_shared<std::string>(demTile(tileOf(resource.url), hillsOverABasinMeters));
-        return res;
-    };
-    HeadlessFrontend frontend({viewSize, viewSize}, 1);
-    MapAdapter map(frontend,
-                   MapObserver::nullObserver(),
-                   fileSource,
-                   MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
-    map.setCenterClampedToGround(true);
-    map.getStyle().loadJSON(groundStyle);
-    // The top edge of the view short of the horizon, on the basin floor
-    map.jumpTo(CameraOptions().withCenter(center).withZoom(13.0).withPitch(60.0));
+    EXPECT_EQ(clearRowsOverTheBasin(MapMode::Continuous), 0u);
+}
 
-    const PremultipliedImage image = settledFrame(loop, frontend);
-    ASSERT_TRUE(image.valid()) << "the frame did not settle";
-    ASSERT_GT(map.getCameraOptions().centerAltitude.value_or(0.0), 0.0) << "the center has to be on the hills";
-
-    // Rows from the top with a pixel the ground does not cover
-    uint32_t clearRows = 0;
-    for (uint32_t y = 0; y < viewSize; ++y) {
-        bool clear = false;
-        for (uint32_t x = 0; x < viewSize; ++x) clear = clear || image.data[(y * viewSize + x) * 4 + 3] < 255;
-        if (!clear) break;
-        ++clearRows;
-    }
-    std::printf("%u rows at the top of the view are not ground\n", clearRows);
-    EXPECT_EQ(clearRows, 0u);
+// A still image is drawn again once the heights it loaded lower the far plane.
+TEST(TerrainGround, GroundBelowSeaLevelIsDrawnToTheTopOfAStillImage) {
+    EXPECT_EQ(clearRowsOverTheBasin(MapMode::Static), 0u);
 }

@@ -122,6 +122,9 @@ public:
     /// from the moved one.
     double renderedCenterAltitude = 0.0;
     double frameCenterAltitude = 0.0;
+    /// The same for the lowest ground the far plane reaches down to (lowestDrawnGround)
+    double renderedLowestGround = 0.0;
+    double frameLowestGround = 0.0;
     int stillFramesForCenterClamp = 0;
 
     double tileLodMinRadius = 3;

@@ -169,7 +169,8 @@ void Map::Impl::onUpdate() {
     renderedCenterAltitude = transform.getState().getCenterAltitude();
 
     TransformState transformState = transform.getState();
-    transformState.setLowestGround(lowestDrawnGround());
+    renderedLowestGround = lowestDrawnGround();
+    transformState.setLowestGround(renderedLowestGround);
 
     UpdateParameters params = {.styleLoaded = style->impl->isLoaded(),
                                .mode = mode,
@@ -306,6 +307,7 @@ void Map::Impl::onResourceError(std::exception_ptr error) {
 
 void Map::Impl::onWillStartRenderingFrame() {
     frameCenterAltitude = renderedCenterAltitude;
+    frameLowestGround = renderedLowestGround;
 
     if (mode == MapMode::Continuous) {
         observer.onWillStartRenderingFrame();
@@ -352,7 +354,9 @@ void Map::Impl::onDidFinishRenderingFrame(RenderMode renderMode,
         constexpr double centerMovedMeters = 0.5;
         const bool centerMoved = std::abs(transform.getState().getCenterAltitude() - frameCenterAltitude) >=
                                  centerMovedMeters;
-        if (centerMoved && stillFramesForCenterClamp < maxStillFramesForCenterClamp) {
+        // The frame was drawn under a far plane that the terrain heights it loaded have since lowered
+        const bool groundLowered = lowestDrawnGround() != frameLowestGround;
+        if ((centerMoved || groundLowered) && stillFramesForCenterClamp < maxStillFramesForCenterClamp) {
             ++stillFramesForCenterClamp;
             onUpdate();
         } else {
