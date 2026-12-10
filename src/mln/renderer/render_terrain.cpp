@@ -1793,11 +1793,17 @@ void RenderTerrain::updateGroundPlaceholders() {
     };
 
     // The loaded ground just outside each tile's edges, and its mean
-    std::unordered_map<UnwrappedTileID, std::array<std::array<std::optional<float>, 5>, 5>> found;
-    std::unordered_map<UnwrappedTileID, double> means;
-    std::vector<UnwrappedTileID> waiting;
-    for (const auto& [id, placeholder] : groundPlaceholders) {
-        auto& edges = found[id];
+    struct Waiting {
+        UnwrappedTileID id;
+        GroundPlaceholder* placeholder;
+        std::array<std::array<std::optional<float>, 5>, 5> ground{};
+        std::optional<double> mean;
+    };
+    std::vector<Waiting> waiting;
+    waiting.reserve(groundPlaceholders.size());
+    for (auto& [id, placeholder] : groundPlaceholders) {
+        Waiting& tile = waiting.emplace_back(
+            Waiting{.id = id, .placeholder = &placeholder, .ground = {}, .mean = std::nullopt});
         double sum = 0.0;
         int count = 0;
         for (int x = 0; x <= 4; ++x) {
@@ -1805,24 +1811,26 @@ void RenderTerrain::updateGroundPlaceholders() {
                 if (!onTheEdge(x, y)) {
                     continue;
                 }
-                edges[x][y] = groundAt(justOutside(id, x, y));
-                if (edges[x][y]) {
-                    sum += *edges[x][y];
+                tile.ground[x][y] = groundAt(justOutside(id, x, y));
+                if (tile.ground[x][y]) {
+                    sum += *tile.ground[x][y];
                     ++count;
                 }
             }
         }
         if (count > 0) {
-            means.emplace(id, sum / count);
-        } else {
-            waiting.push_back(id);
+            tile.mean = sum / count;
         }
     }
     // A tile with none around takes the mean of the waiting tiles around it that have one, a ring of
     // tiles at a time, so a stretch of waiting tiles stands at the height of the ground at its edge
-    while (!waiting.empty()) {
-        std::unordered_map<UnwrappedTileID, double> ring;
-        for (const auto& id : waiting) {
+    for (bool spread = true; spread;) {
+        spread = false;
+        std::vector<std::pair<Waiting*, double>> ring;
+        for (auto& tile : waiting) {
+            if (tile.mean) {
+                continue;
+            }
             double sum = 0.0;
             int count = 0;
             for (int x = 0; x <= 4; ++x) {
@@ -1830,10 +1838,10 @@ void RenderTerrain::updateGroundPlaceholders() {
                     if (!onTheEdge(x, y)) {
                         continue;
                     }
-                    const auto point = justOutside(id, x, y);
-                    for (const auto& [other, mean] : means) {
-                        if (tileContains(other, point)) {
-                            sum += mean;
+                    const auto point = justOutside(tile.id, x, y);
+                    for (const auto& other : waiting) {
+                        if (other.mean && tileContains(other.id, point)) {
+                            sum += *other.mean;
                             ++count;
                             break;
                         }
@@ -1841,32 +1849,28 @@ void RenderTerrain::updateGroundPlaceholders() {
                 }
             }
             if (count > 0) {
-                ring.emplace(id, sum / count);
+                ring.emplace_back(&tile, sum / count);
             }
         }
-        if (ring.empty()) {
-            break;
+        for (const auto& [tile, mean] : ring) {
+            tile->mean = mean;
+            spread = true;
         }
-        std::erase_if(waiting, [&](const UnwrappedTileID& id) { return ring.contains(id); });
-        means.merge(ring);
-    }
-    for (const auto& id : waiting) {
-        means.emplace(id, nearbyDEMHeight(id));
     }
 
     // Each edge point with no loaded ground stands at the tile's mean
-    for (auto& [id, placeholder] : groundPlaceholders) {
+    for (auto& tile : waiting) {
+        const auto mean = static_cast<float>(tile.mean ? *tile.mean : nearbyDEMHeight(tile.id));
         EdgeHeights edges{};
-        const auto& ground = found[id];
-        const auto mean = static_cast<float>(means[id]);
         for (int x = 0; x <= 4; ++x) {
             for (int y = 0; y <= 4; ++y) {
-                edges[x][y] = ground[x][y].value_or(mean);
+                edges[x][y] = tile.ground[x][y].value_or(mean);
             }
         }
         // Packed under the unpack vector in force, so a new encoding (see getPlaceholderDEMTexture)
         // changes the texels too
         auto image = std::make_shared<PremultipliedImage>(placeholderImage(edges, placeholderGrid, demEncoding));
+        auto& placeholder = *tile.placeholder;
         if (!std::equal(placeholder.image.begin(),
                         placeholder.image.end(),
                         image->data.get(),
