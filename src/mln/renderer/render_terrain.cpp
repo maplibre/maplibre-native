@@ -10,6 +10,7 @@
 #include <mln/renderer/render_orchestrator.hpp>
 #include <mln/renderer/render_target.hpp>
 #include <mln/renderer/dem_elevation_provider.hpp>
+#include <mln/renderer/sources/render_raster_dem_source.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/change_request.hpp>
 #include <mln/renderer/layer_group.hpp>
@@ -988,13 +989,15 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
                 }
             }
             if (!demTexture) {
-                // No DEM at all yet: render the mesh flat with the placeholder
-                // DEM so the draped map still shows (a briefly flat area is
-                // less jarring than a hole in the terrain)
-                demTexture = getPlaceholderDEMTexture(context);
+                // No DEM at all yet: render the mesh on a coarse surface spanning the ground around
+                // it (updateGroundPlaceholders, after this loop), so the draped map still shows (a
+                // briefly smooth area is less jarring than a hole in the terrain, or than sky where
+                // the ground stands)
+                demTexture = groundPlaceholderTexture(context, unwrapped);
                 if (!demTexture) {
                     continue;
                 }
+                demCoords[3] = static_cast<float>(placeholderGrid);
             } else {
                 ancestorEntry->lastUsed = demUpdateCounter;
                 demTier = 1;
@@ -1070,6 +1073,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
 #endif
         }
     }
+    updateGroundPlaceholders();
 
     // Debug-only, off by default: gate the whole above-ground check (per-frame free-camera +
     // elevation sampling) on the flag so it costs nothing unless explicitly enabled.
@@ -1409,6 +1413,16 @@ std::optional<RenderTerrain::TerrainData> RenderTerrain::getTerrainData(const Un
     }
 
     if (!entry || !entry->texture) {
+        // A tile on or under a mesh tile drawn on its ground placeholder stands on that placeholder,
+        // as the mesh does
+        for (const auto& [meshTile, placeholder] : groundPlaceholders) {
+            if (placeholder.texture && (meshTile == tileID || tileID.isChildOf(meshTile))) {
+                const auto mapping = demTileMapping(tileID.canonical, meshTile.canonical);
+                return TerrainData{.demTexture = placeholder.texture,
+                                   .demCoords = {{mapping[0], mapping[1], mapping[2], 0.0f}},
+                                   .demDim = static_cast<float>(placeholderGrid)};
+            }
+        }
         return std::nullopt;
     }
     // The layer is about to draw with this texture: keep it out of the next update()'s eviction
@@ -1427,30 +1441,6 @@ std::optional<RenderTerrain::TerrainData> RenderTerrain::getTerrainData(const Un
 
 namespace {
 
-// The 1x1 DEM image of 0 m. dem_texel decodes a texel as R * u0 + G * u1 + B * u2 - u3 with the
-// unpack vector of the source's encoding, so a zero texel is -u3 (-10,000 m for Mapbox, -32,768 m
-// for Terrarium), not sea level.
-PremultipliedImage flatDEMImage(Tileset::RasterEncoding encoding) {
-    PremultipliedImage image(Size{1, 1});
-    if (encoding == Tileset::RasterEncoding::Terrarium) {
-        // 128 * 256 - 32768
-        image.data[0] = 128;
-        image.data[1] = 0;
-        image.data[2] = 0;
-    } else {
-        // 1 * 6553.6 + 134 * 25.6 + 160 * 0.1 - 10000
-        image.data[0] = 1;
-        image.data[1] = 134;
-        image.data[2] = 160;
-    }
-    image.data[3] = 255;
-    return image;
-}
-
-} // namespace
-
-namespace {
-
 // The packed bytes of `metres` under the unpack vector of `encoding`: Terrain-RGB and Terrarium both
 // hold a 24-bit integer in R, G and B, which decodes to integer * scale - offset.
 std::array<uint8_t, 3> packHeight(double metres, Tileset::RasterEncoding encoding) {
@@ -1461,6 +1451,17 @@ std::array<uint8_t, 3> packHeight(double metres, Tileset::RasterEncoding encodin
     return {static_cast<uint8_t>(value >> 16),
             static_cast<uint8_t>((value >> 8) & 0xff),
             static_cast<uint8_t>(value & 0xff)};
+}
+
+// The 1x1 DEM image of 0 m. dem_texel decodes a texel as R * u0 + G * u1 + B * u2 - u3 with the
+// unpack vector of the source's encoding, so a zero texel is -u3 (-10,000 m for Mapbox, -32,768 m
+// for Terrarium), not sea level: 0 m packs to 1, 134, 160 for Mapbox and to 128, 0, 0 for Terrarium.
+PremultipliedImage flatDEMImage(Tileset::RasterEncoding encoding) {
+    PremultipliedImage image(Size{1, 1});
+    const auto texel = packHeight(0.0, encoding);
+    std::copy(texel.begin(), texel.end(), image.data.get());
+    image.data[3] = 255;
+    return image;
 }
 
 } // namespace
@@ -1669,6 +1670,230 @@ const std::shared_ptr<gfx::Texture2D>& RenderTerrain::getPlaceholderDEMTexture(g
 #endif
     }
     return placeholderDEMTexture;
+}
+
+namespace {
+
+// The ground at five points along each edge of a tile, corners included, [x][y] from the north-west
+// corner in quarters of the tile; the middle points are unused
+using EdgeHeights = std::array<std::array<float, 5>, 5>;
+
+// The placeholder DEM image of a tile: placeholderGrid pixels a side behind the 2-texel border
+// get_elevation reads, so texel t holds the height at (t - 1.5) / placeholderGrid across the tile.
+// The heights are the Coons patch of the edges, each linear between its five points and carried on
+// past its ends for the texels outside the tile, which get_elevation mixes in at the edges: it meets
+// every edge, and is flat when they are.
+PremultipliedImage placeholderImage(const EdgeHeights& edges, int grid, Tileset::RasterEncoding encoding) {
+    const auto along = [](const std::array<float, 5>& points, double t) {
+        const double s = t * 4.0;
+        const int k = std::min(static_cast<int>(s), 3);
+        return points[k] + (points[k + 1] - points[k]) * (s - k);
+    };
+    std::array<float, 5> north;
+    std::array<float, 5> south;
+    std::array<float, 5> west;
+    std::array<float, 5> east;
+    for (size_t k = 0; k < 5; ++k) {
+        north[k] = edges[k][0];
+        south[k] = edges[k][4];
+        west[k] = edges[0][k];
+        east[k] = edges[4][k];
+    }
+    const auto size = static_cast<uint32_t>(grid + 4);
+    PremultipliedImage image(Size{size, size});
+    for (uint32_t ty = 0; ty < size; ++ty) {
+        const double v = (ty - 1.5) / grid;
+        for (uint32_t tx = 0; tx < size; ++tx) {
+            const double u = (tx - 1.5) / grid;
+            const double height = (1 - v) * along(north, u) + v * along(south, u) + (1 - u) * along(west, v) +
+                                  u * along(east, v) -
+                                  ((1 - u) * (1 - v) * edges[0][0] + u * (1 - v) * edges[4][0] +
+                                   (1 - u) * v * edges[0][4] + u * v * edges[4][4]);
+            const auto texel = packHeight(height, encoding);
+            uint8_t* px = image.data.get() + (ty * size + tx) * 4;
+            std::copy(texel.begin(), texel.end(), px);
+            px[3] = 255;
+        }
+    }
+    return image;
+}
+
+// The world point (0 to 1 across the world) just outside a tile's edge at [x][y] of EdgeHeights
+Point<double> justOutside(const UnwrappedTileID& tileID, int x, int y) {
+    constexpr double outside = 1.0 / 512.0; // of the tile's width
+    const double tiles = std::exp2(tileID.canonical.z);
+    const auto at = [&](int k) {
+        return k == 0 ? -outside : k == 4 ? 1.0 + outside : k / 4.0;
+    };
+    return {(tileID.canonical.x + tileID.wrap * tiles + at(x)) / tiles, (tileID.canonical.y + at(y)) / tiles};
+}
+
+bool onTheEdge(int x, int y) {
+    return x == 0 || x == 4 || y == 0 || y == 4;
+}
+
+bool tileContains(const UnwrappedTileID& tileID, const Point<double>& world) {
+    const double tiles = std::exp2(tileID.canonical.z);
+    return std::floor(world.x * tiles) == tileID.canonical.x + tileID.wrap * tiles &&
+           std::floor(world.y * tiles) == tileID.canonical.y;
+}
+
+} // namespace
+
+const std::shared_ptr<gfx::Texture2D>& RenderTerrain::groundPlaceholderTexture(gfx::Context& context,
+                                                                               const UnwrappedTileID& tileID) {
+    auto& placeholder = groundPlaceholders[tileID];
+    if (!placeholder.texture) {
+        auto image = std::make_shared<PremultipliedImage>(placeholderImage({}, placeholderGrid, demEncoding));
+        placeholder.image.assign(image->data.get(), image->data.get() + image->bytes());
+        placeholder.texture = context.createTexture2D();
+        placeholder.texture->setImage(std::move(image));
+        placeholder.texture->setSamplerConfiguration({.filter = gfx::TextureFilterType::Nearest,
+                                                      .wrapU = gfx::TextureWrapType::Clamp,
+                                                      .wrapV = gfx::TextureWrapType::Clamp});
+    }
+    return placeholder.texture;
+}
+
+void RenderTerrain::updateGroundPlaceholders() {
+    std::erase_if(groundPlaceholders, [&](const auto& placeholder) {
+        const auto& id = placeholder.first;
+        const auto drawn = tilesWithDrawables.find(OverscaledTileID(id.canonical.z, id.wrap, id.canonical));
+        return drawn == tilesWithDrawables.end() || drawn->second.tier != 0;
+    });
+    if (groundPlaceholders.empty()) {
+        return;
+    }
+
+    // This frame's loaded DEM, read at a point from the deepest tile that covers it
+    std::unordered_map<UnwrappedTileID, const DEMData*> loaded;
+    int maxZoom = -1;
+    for (const auto& tile : loadedDEMTiles(demSource)) {
+        loaded.emplace(tile.id, tile.data);
+        maxZoom = std::max(maxZoom, static_cast<int>(tile.id.canonical.z));
+    }
+    const auto groundAt = [&](const Point<double>& world) -> std::optional<float> {
+        for (int z = maxZoom; z >= 0; --z) {
+            const double tiles = std::exp2(z);
+            const double x = std::floor(world.x * tiles);
+            const double y = std::floor(world.y * tiles);
+            if (y < 0.0 || y >= tiles) {
+                return std::nullopt;
+            }
+            const auto found = loaded.find(
+                UnwrappedTileID(static_cast<uint8_t>(z), static_cast<int64_t>(x), static_cast<int64_t>(y)));
+            if (found != loaded.end()) {
+                return sampleDEM(*found->second,
+                                 {.scale = 1.0f, .dx = 0.0f, .dy = 0.0f},
+                                 static_cast<float>((world.x * tiles - x) * util::EXTENT),
+                                 static_cast<float>((world.y * tiles - y) * util::EXTENT));
+            }
+        }
+        return std::nullopt;
+    };
+
+    // The loaded ground just outside each tile's edges, and its mean
+    struct Waiting {
+        UnwrappedTileID id;
+        GroundPlaceholder* placeholder;
+        std::array<std::array<std::optional<float>, 5>, 5> ground{};
+        std::optional<double> mean;
+    };
+    std::vector<Waiting> waiting;
+    waiting.reserve(groundPlaceholders.size());
+    for (auto& [id, placeholder] : groundPlaceholders) {
+        Waiting& tile = waiting.emplace_back(
+            Waiting{.id = id, .placeholder = &placeholder, .ground = {}, .mean = std::nullopt});
+        double sum = 0.0;
+        int count = 0;
+        for (int x = 0; x <= 4; ++x) {
+            for (int y = 0; y <= 4; ++y) {
+                if (!onTheEdge(x, y)) {
+                    continue;
+                }
+                tile.ground[x][y] = groundAt(justOutside(id, x, y));
+                if (tile.ground[x][y]) {
+                    sum += *tile.ground[x][y];
+                    ++count;
+                }
+            }
+        }
+        if (count > 0) {
+            tile.mean = sum / count;
+        }
+    }
+    // A tile with none around takes the mean of the waiting tiles around it that have one, a ring of
+    // tiles at a time, so a stretch of waiting tiles stands at the height of the ground at its edge
+    for (bool spread = true; spread;) {
+        spread = false;
+        std::vector<std::pair<Waiting*, double>> ring;
+        for (auto& tile : waiting) {
+            if (tile.mean) {
+                continue;
+            }
+            double sum = 0.0;
+            int count = 0;
+            for (int x = 0; x <= 4; ++x) {
+                for (int y = 0; y <= 4; ++y) {
+                    if (!onTheEdge(x, y)) {
+                        continue;
+                    }
+                    const auto point = justOutside(tile.id, x, y);
+                    for (const auto& other : waiting) {
+                        if (other.mean && tileContains(other.id, point)) {
+                            sum += *other.mean;
+                            ++count;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (count > 0) {
+                ring.emplace_back(&tile, sum / count);
+            }
+        }
+        for (const auto& [tile, mean] : ring) {
+            tile->mean = mean;
+            spread = true;
+        }
+    }
+
+    // Each edge point with no loaded ground stands at the tile's mean
+    for (auto& tile : waiting) {
+        const auto mean = static_cast<float>(tile.mean ? *tile.mean : nearbyDEMHeight(tile.id));
+        EdgeHeights edges{};
+        for (int x = 0; x <= 4; ++x) {
+            for (int y = 0; y <= 4; ++y) {
+                edges[x][y] = tile.ground[x][y].value_or(mean);
+            }
+        }
+        // Packed under the unpack vector in force, so a new encoding (see getPlaceholderDEMTexture)
+        // changes the texels too
+        auto image = std::make_shared<PremultipliedImage>(placeholderImage(edges, placeholderGrid, demEncoding));
+        auto& placeholder = *tile.placeholder;
+        if (!std::equal(placeholder.image.begin(),
+                        placeholder.image.end(),
+                        image->data.get(),
+                        image->data.get() + image->bytes())) {
+            placeholder.image.assign(image->data.get(), image->data.get() + image->bytes());
+            placeholder.texture->setImage(std::move(image));
+#if MLN_RENDER_BACKEND_OPENGL
+            // OpenGL uploads at once; the other backends do it when the texture is next bound
+            placeholder.texture->upload();
+#endif
+        }
+    }
+}
+
+double RenderTerrain::nearbyDEMHeight(const UnwrappedTileID& tileID) const {
+    if (demSource && demSource->baseImpl->type == style::SourceType::RasterDEM) {
+        constexpr int nearbyLevels = 3;
+        if (const auto range = static_cast<const RenderRasterDEMSource*>(demSource)->getNearbyElevationRange(
+                tileID.canonical, nearbyLevels)) {
+            return (static_cast<double>(range->min) + range->max) / 2.0;
+        }
+    }
+    return 0.0;
 }
 
 void RenderTerrain::renderDepth(RenderOrchestrator& orchestrator,

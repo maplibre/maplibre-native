@@ -765,6 +765,32 @@ private:
     // The encoding the placeholder's texel is for
     Tileset::RasterEncoding placeholderDEMEncoding = Tileset::RasterEncoding::Mapbox;
 
+    /// The DEM texture a mesh tile with no DEM of its own or of an ancestor is drawn on: a coarse
+    /// surface that updateGroundPlaceholders spans across the ground around the tile. Drawn at sea
+    /// level, a far tile of hilly ground still on its way left the sky showing above it. The texture
+    /// changes in place as the ground around does, so the tile's drawable keeps it until the tile's
+    /// own or an ancestor's DEM arrives.
+    const std::shared_ptr<gfx::Texture2D>& groundPlaceholderTexture(gfx::Context&, const UnwrappedTileID&);
+    /// Drops the placeholders of tiles no longer drawn on one, and spans each other across the
+    /// loaded DEM at five points along each of its edges, so it meets the ground drawn there. An
+    /// edge point with none stands at the mean of the tile's others; a tile with none at all at the
+    /// mean of the waiting tiles around it that have a height, so a stretch of waiting tiles stands
+    /// at the height of the ground at its edge; otherwise at nearbyDEMHeight.
+    void updateGroundPlaceholders();
+    /// The middle of the range of the loaded DEM inside a tile's ancestors up to three zoom levels
+    /// above it, or 0. Not further: the z0 range spans every place the map has been, so a view
+    /// reached by a jump from the Alps would stand at 2.6 km, over the camera.
+    double nearbyDEMHeight(const UnwrappedTileID&) const;
+    /// Pixels a side of a placeholder DEM, which rides in the tile's dem coordinates for get_elevation
+    static constexpr int placeholderGrid = 8;
+    struct GroundPlaceholder {
+        std::shared_ptr<gfx::Texture2D> texture;
+        /// The texture's image, to tell when it changes
+        std::vector<uint8_t> image;
+    };
+    /// By mesh tile, for the tiles drawn on one
+    std::unordered_map<UnwrappedTileID, GroundPlaceholder> groundPlaceholders;
+
     // Layer index (terrain renders early in 3D pass, use negative index)
     static constexpr int32_t TERRAIN_LAYER_INDEX = -1000;
 
