@@ -13,6 +13,7 @@
 #include <mln/util/action_journal_impl.hpp>
 #include <mln/gfx/rendering_stats.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 namespace mln {
@@ -167,12 +168,16 @@ void Map::Impl::onUpdate() {
 
     renderedCenterAltitude = transform.getState().getCenterAltitude();
 
+    TransformState transformState = transform.getState();
+    renderedLowestGround = lowestDrawnGround();
+    transformState.setLowestGround(renderedLowestGround);
+
     UpdateParameters params = {.styleLoaded = style->impl->isLoaded(),
                                .mode = mode,
                                .pixelRatio = pixelRatio,
                                .debugOptions = debugOptions,
                                .timePoint = timePoint,
-                               .transformState = transform.getState(),
+                               .transformState = transformState,
                                .glyphURL = style->impl->getGlyphURL(),
                                .fontFaces = style->impl->getFontFaces(),
                                .spriteLoaded = style->impl->areSpritesLoaded(),
@@ -302,6 +307,7 @@ void Map::Impl::onResourceError(std::exception_ptr error) {
 
 void Map::Impl::onWillStartRenderingFrame() {
     frameCenterAltitude = renderedCenterAltitude;
+    frameLowestGround = renderedLowestGround;
 
     if (mode == MapMode::Continuous) {
         observer.onWillStartRenderingFrame();
@@ -348,7 +354,9 @@ void Map::Impl::onDidFinishRenderingFrame(RenderMode renderMode,
         constexpr double centerMovedMeters = 0.5;
         const bool centerMoved = std::abs(transform.getState().getCenterAltitude() - frameCenterAltitude) >=
                                  centerMovedMeters;
-        if (centerMoved && stillFramesForCenterClamp < maxStillFramesForCenterClamp) {
+        // The frame was drawn under a far plane that the terrain heights it loaded have since lowered
+        const bool groundLowered = lowestDrawnGround() != frameLowestGround;
+        if ((centerMoved || groundLowered) && stillFramesForCenterClamp < maxStillFramesForCenterClamp) {
             ++stillFramesForCenterClamp;
             onUpdate();
         } else {
@@ -548,7 +556,19 @@ void Map::Impl::settleCenterAwaitingSeaLevel() {
 }
 
 void Map::Impl::onTerrainElevationIndexChanged(std::shared_ptr<const TerrainElevationIndex> index) {
+    const double lowestBefore = lowestDrawnGround();
     terrainElevationIndex = std::move(index);
+    // The far plane reaches down to the new lowest ground in the next frame
+    if (lowestDrawnGround() != lowestBefore) {
+        onUpdate();
+    }
+}
+
+double Map::Impl::lowestDrawnGround() const {
+    if (!style->impl->getTerrain() || !terrainElevationIndex) {
+        return 0.0;
+    }
+    return std::min(terrainElevationIndex->getLowestDrawnElevation().value_or(0.0), 0.0);
 }
 
 double Map::Impl::eyeClearCenterAltitude() const {
