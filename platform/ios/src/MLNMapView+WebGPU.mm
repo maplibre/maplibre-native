@@ -559,6 +559,7 @@ mln::Size MLNMapViewWebGPUImpl::getFramebufferSize() const { return getSize(); }
 UIView* MLNMapViewWebGPUImpl::getView() { return impl->webGPUView; }
 
 void MLNMapViewWebGPUImpl::setOpaque(const bool opaque) {
+  viewOpaque = opaque;
   impl->webGPUView.opaque = opaque;
   impl->webGPUView.layer.opaque = opaque;
 }

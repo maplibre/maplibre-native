@@ -707,11 +707,11 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                 color = Color::black();
             } else if (!backend.contextIsShared()) {
                 // Over terrain the background colors the ground, not the sky: it is the clear color of
-                // every drape target, so ground whose tiles have not come shows it, and the view is
-                // clear above the horizon and wherever no terrain is drawn. As in GL JS, which draws
-                // the background into the terrain's textures only.
-                const auto* terrain = orchestrator.getRenderTerrain();
-                color = terrain && terrain->isEnabled() ? Color() : renderTreeParameters.backgroundColor;
+                // every drape target, so ground whose tiles have not come shows it, and where what is
+                // behind the view shows, the view is clear above the horizon and wherever no terrain is
+                // drawn. As in GL JS, which draws the background into the terrain's textures only.
+                const bool terrain = orchestrator.getRenderTerrain() != nullptr;
+                color = terrain && backend.showsThroughClear() ? Color() : renderTreeParameters.backgroundColor;
             }
             parameters.renderPass = parameters.encoder->createRenderPass(
                 "main buffer",
