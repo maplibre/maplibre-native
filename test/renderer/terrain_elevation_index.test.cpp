@@ -883,17 +883,18 @@ TEST(TerrainElevationIndex, AnEyeHalfAMetreOverTheHeightReadIsOverTheDrawnGround
     ASSERT_NEAR(location->location.longitude(), eye.longitude(), 1e-6);
 
     // Level, the horizon is the middle row. The middle columns of the view's top 40 percent look up
-    // the valley, over its floor and between its sides, and must be sky.
+    // the valley, over its floor and between its sides, and must be sky: clear, as the background
+    // colors only the ground over terrain.
     int red = 0;
-    int blue = 0;
+    int sky = 0;
     for (uint32_t y = 0; y < size * 4 / 10; ++y) {
         for (uint32_t x = size / 2 - 4; x < size / 2 + 4; ++x) {
             const uint8_t* px = image.data.get() + (y * size + x) * 4;
             red += px[0] > 200 && px[2] < 60 ? 1 : 0;
-            blue += px[2] > 200 && px[0] < 60 ? 1 : 0;
+            sky += px[3] == 0 ? 1 : 0;
         }
     }
-    EXPECT_EQ(red, 0) << "ground over the eye (" << blue << " sky pixels), the eye at " << location->altitude
+    EXPECT_EQ(red, 0) << "ground over the eye (" << sky << " sky pixels), the eye at " << location->altitude
                       << " m, the height read " << *ground << " m";
-    EXPECT_GT(blue, 0);
+    EXPECT_GT(sky, 0);
 }
