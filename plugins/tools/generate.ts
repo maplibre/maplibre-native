@@ -51,11 +51,11 @@ function readPlugin(id: string, directory: string): Plugin {
     if (!manifestKeys.includes(key)) fail(`${where}: unknown key ${key}`);
   }
   const backends = manifest.backends ?? backendNames;
-  if (!backends.length || !backends.every((backend) => backendNames.includes(backend))) {
+  if (!Array.isArray(backends) || !backends.length || !backends.every((backend) => backendNames.includes(backend))) {
     fail(`${where}: backends must be a non-empty subset of ${backendNames.join(', ')}`);
   }
   const used = manifest.libraries ?? [];
-  if (!used.every((library) => library in libraries)) {
+  if (!Array.isArray(used) || !used.every((library) => Object.hasOwn(libraries, library))) {
     fail(`${where}: libraries must be a subset of ${Object.keys(libraries).join(', ')}`);
   }
   // The rest follows from the directory layout.
