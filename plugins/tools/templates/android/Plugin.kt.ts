@@ -23,7 +23,7 @@ object ${androidClass(id)} {
      * Registers the plugin's layer types. Call it after \`MapLibre.getInstance()\` and before loading a style that uses
      * them. Registering again succeeds.
      *
-     * @return \`false\` without registering when the active renderer is not one of the plugin's backends (${backends.join(', ')}).
+     * @return \`false\` without registering when the active renderer is not one of the plugin's Android backends (${backends.filter((backend) => backend !== 'metal').join(', ')}).
      * @throws IllegalStateException when MapLibre rejects the plugin.
      */
     @JvmStatic

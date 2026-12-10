@@ -14,7 +14,7 @@ object CircleLayerPlugin {
      * Registers the plugin's layer types. Call it after `MapLibre.getInstance()` and before loading a style that uses
      * them. Registering again succeeds.
      *
-     * @return `false` without registering when the active renderer is not one of the plugin's backends (opengl, vulkan, metal).
+     * @return `false` without registering when the active renderer is not one of the plugin's Android backends (opengl, vulkan).
      * @throws IllegalStateException when MapLibre rejects the plugin.
      */
     @JvmStatic
