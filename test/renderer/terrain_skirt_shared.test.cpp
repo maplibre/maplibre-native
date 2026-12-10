@@ -97,8 +97,10 @@ std::string groundTile() {
     return encodePNG(image);
 }
 
+// Over terrain the view is clear where nothing is drawn, the sky and cracks alike; the magenta
+// background colors only the ground that has no tile yet.
 bool isBackground(const uint8_t* px) {
-    return px[0] > 250 && px[1] < 5 && px[2] > 250;
+    return px[3] == 0 || (px[0] > 250 && px[1] < 5 && px[2] > 250);
 }
 
 // Background pixels with ground above them in the same column: cracks in the terrain, not sky.
