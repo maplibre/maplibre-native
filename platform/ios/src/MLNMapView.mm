@@ -3349,7 +3349,7 @@ static void *windowScreenContext = &windowScreenContext;
   }
   return !!self.userLocationAnnotationView + self.accessibilityAnnotationCount +
          self.visiblePlaceFeatures.count + self.visibleRoadFeatures.count +
-         2 /* compass, attributionButton */;
+         !self.compassView.hidden + !self.attributionButton.hidden;
 }
 
 - (NSInteger)accessibilityAnnotationCount {
@@ -3372,13 +3372,13 @@ static void *windowScreenContext = &windowScreenContext;
 
   // Compass
   NSInteger compassIndex = 0;
-  if (index == compassIndex) {
+  if (!self.compassView.hidden && index == compassIndex) {
     return self.compassView;
   }
 
   // User location annotation
   NSRange userLocationAnnotationRange =
-      NSMakeRange(compassIndex + 1, !!self.userLocationAnnotationView);
+      NSMakeRange(compassIndex + !self.compassView.hidden, !!self.userLocationAnnotationView);
   if (NSLocationInRange(index, userLocationAnnotationRange)) {
     return self.userLocationAnnotationView;
   }
@@ -3454,7 +3454,7 @@ static void *windowScreenContext = &windowScreenContext;
 
   // Attribution button
   NSInteger attributionButtonIndex = NSMaxRange(visibleRoadFeatureRange);
-  if (index == attributionButtonIndex) {
+  if (!self.attributionButton.hidden && index == attributionButtonIndex) {
     return self.attributionButton;
   }
 
@@ -3630,13 +3630,13 @@ static void *windowScreenContext = &windowScreenContext;
 
   // Compass
   NSUInteger compassIndex = 0;
-  if (element == self.compassView) {
+  if (!self.compassView.hidden && element == self.compassView) {
     return compassIndex;
   }
 
   // User location annotation
   NSRange userLocationAnnotationRange =
-      NSMakeRange(compassIndex + 1, !!self.userLocationAnnotationView);
+      NSMakeRange(compassIndex + !self.compassView.hidden, !!self.userLocationAnnotationView);
   if (element == self.userLocationAnnotationView) {
     return userLocationAnnotationRange.location;
   }
@@ -3743,7 +3743,7 @@ static void *windowScreenContext = &windowScreenContext;
 
   // Attribution button
   NSUInteger attributionButtonIndex = NSMaxRange(visibleRoadFeatureRange);
-  if (element == self.attributionButton) {
+  if (!self.attributionButton.hidden && element == self.attributionButton) {
     return attributionButtonIndex;
   }
 
