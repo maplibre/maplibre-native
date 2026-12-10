@@ -19,6 +19,7 @@ target_include_directories(gltf-layer-core PUBLIC
     "${PLUGIN_ROOT}/vendor"
     "${REPOSITORY_ROOT}/vendor/rapidjson/include"
 )
+target_compile_definitions(gltf-layer-core PUBLIC RAPIDJSON_HAS_STDSTRING=1)
 target_link_libraries(gltf-layer-core PUBLIC MapLibreAndroid::maplibre)
 
 add_library(gltf-layer SHARED plugin.cpp)

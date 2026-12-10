@@ -17,9 +17,13 @@ const root = join(import.meta.dirname, '..');
 const repository = join(root, '..');
 const backendNames = ['opengl', 'vulkan', 'metal'];
 const manifestKeys = ['description', 'backends', 'libraries'];
-// The header-only libraries of the repository that a plugin may use, by their include directory. Bazel takes them from
-// the plugin's deps and CMake from mbgl-core, which carries them; the Android wrapper adds them to its include path.
-const libraries: Record<string, string> = { rapidjson: 'vendor/rapidjson/include' };
+// The header-only libraries of the repository that a plugin may use, by their include directory and the definitions
+// that their targets set. Bazel takes them from the plugin's deps and CMake from mbgl-core, which carries them; the
+// Android wrapper adds them to its include path and definitions, which must match the targets', as in
+// vendor/rapidjson.cmake.
+const libraries: Record<string, { includeDirectory: string; definitions: string[] }> = {
+  rapidjson: { includeDirectory: 'vendor/rapidjson/include', definitions: ['RAPIDJSON_HAS_STDSTRING=1'] },
+};
 // Build outputs in the generated directories, which are neither generated nor stale.
 const ignored = new Set(['build', '.cxx', '.gradle']);
 
@@ -64,7 +68,8 @@ function readPlugin(id: string, directory: string): Plugin {
     backends,
     sources: readdirSync(join(directory, 'shared/cpp')).filter((name) => name.endsWith('.cpp')).sort(),
     includeDirectories: ['shared/include', 'shared/cpp', 'vendor'].filter((name) => existsSync(join(directory, name))),
-    libraryDirectories: used.map((library) => libraries[library]),
+    libraryDirectories: used.map((library) => libraries[library].includeDirectory),
+    libraryDefinitions: used.flatMap((library) => libraries[library].definitions),
   };
 }
 

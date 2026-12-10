@@ -10,6 +10,8 @@ export interface Plugin {
   includeDirectories: string[];
   /** The include directories, relative to the repository, of the repository's libraries that the plugin uses. */
   libraryDirectories: string[];
+  /** The compile definitions of the repository's libraries that the plugin uses, such as RAPIDJSON_HAS_STDSTRING=1. */
+  libraryDefinitions: string[];
 }
 
 // A template module in templates/<platform>: where the file of a plugin's wrapper goes relative to plugins/<platform>,
