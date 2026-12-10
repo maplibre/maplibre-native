@@ -38,8 +38,8 @@ public:
     /// those inside its deepest ancestor that has any, so the whole of the loaded DEM only when
     /// nothing nearer has loaded. It contains the range of every loaded tile inside `id`, and
     /// like getElevationRange it changes only when DEM data arrives. nullopt until a tile has
-    /// loaded.
-    std::optional<Range<int32_t>> getNearbyElevationRange(const CanonicalTileID& id) const;
+    /// loaded, or when no ancestor down to `minZoom` has a loaded tile inside it.
+    std::optional<Range<int32_t>> getNearbyElevationRange(const CanonicalTileID& id, uint8_t minZoom = 0) const;
 
 private:
     // RenderTileSetSource overrides

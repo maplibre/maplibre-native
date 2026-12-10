@@ -989,9 +989,10 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
                 }
             }
             if (!demTexture) {
-                // No DEM at all yet: render the mesh flat, at the height of the ground drawn
-                // around it, so the draped map still shows (a briefly flat area is less jarring
-                // than a hole in the terrain, or than sky where the ground stands)
+                // No DEM at all yet: render the mesh flat, at the height of the ground around it
+                // (updateGroundPlaceholders, after this loop), so the draped map still shows (a
+                // briefly flat area is less jarring than a hole in the terrain, or than sky where
+                // the ground stands)
                 demTexture = groundPlaceholderTexture(context, unwrapped);
                 if (!demTexture) {
                     continue;
@@ -1071,11 +1072,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
 #endif
         }
     }
-    std::erase_if(groundPlaceholders, [&](const auto& placeholder) {
-        const auto& id = placeholder.first;
-        const auto drawn = tilesWithDrawables.find(OverscaledTileID(id.canonical.z, id.wrap, id.canonical));
-        return drawn == tilesWithDrawables.end() || drawn->second.tier != 0;
-    });
+    updateGroundPlaceholders();
 
     // Debug-only, off by default: gate the whole above-ground check (per-frame free-camera +
     // elevation sampling) on the flag so it costs nothing unless explicitly enabled.
@@ -1669,62 +1666,154 @@ const std::shared_ptr<gfx::Texture2D>& RenderTerrain::getPlaceholderDEMTexture(g
 
 const std::shared_ptr<gfx::Texture2D>& RenderTerrain::groundPlaceholderTexture(gfx::Context& context,
                                                                                const UnwrappedTileID& tileID) {
-    // Packed under the unpack vector in force, so a new encoding (see getPlaceholderDEMTexture)
-    // changes the texel too
-    const auto texel = packHeight(nearbyGroundHeight(tileID), demEncoding);
     auto& placeholder = groundPlaceholders[tileID];
     if (!placeholder.texture) {
+        placeholder.texel = packHeight(0.0, demEncoding);
         placeholder.texture = context.createTexture2D();
-        placeholder.texture->setImage(std::make_shared<PremultipliedImage>(flatDEMImage(texel)));
+        placeholder.texture->setImage(std::make_shared<PremultipliedImage>(flatDEMImage(placeholder.texel)));
         placeholder.texture->setSamplerConfiguration({.filter = gfx::TextureFilterType::Nearest,
                                                       .wrapU = gfx::TextureWrapType::Clamp,
                                                       .wrapV = gfx::TextureWrapType::Clamp});
-    } else if (placeholder.texel != texel) {
-        // The ground around the tile has loaded or moved: the drawable bound to the texture stays
-        placeholder.texture->setImage(std::make_shared<PremultipliedImage>(flatDEMImage(texel)));
-#if MLN_RENDER_BACKEND_OPENGL
-        placeholder.texture->upload();
-#endif
     }
-    placeholder.texel = texel;
     return placeholder.texture;
 }
 
-double RenderTerrain::nearbyGroundHeight(const UnwrappedTileID& tileID) const {
-    // The ground drawn just outside the tile, at its corners and at three points along each edge:
-    // that of its neighbors wherever they are drawn on a DEM (elevationIndex is the last frame's
-    // drawn ground, and nullopt over a tile drawn on no DEM, as this one is)
-    if (elevationIndex && elevationIndex->getExaggeration() > 0.0f) {
-        constexpr double outside = 1.0 / 16.0; // of the tile's width
-        const double tiles = std::exp2(tileID.canonical.z);
+namespace {
+
+// Points just outside a tile, at its corners and at three points along each edge, in world units
+// (0 to 1 across the world)
+std::array<Point<double>, 16> pointsAround(const UnwrappedTileID& tileID) {
+    constexpr double outside = 1.0 / 16.0; // of the tile's width
+    const double tiles = std::exp2(tileID.canonical.z);
+    const auto at = [&](int k) {
+        return k == 0 ? -outside : k == 4 ? 1.0 + outside : k / 4.0;
+    };
+    std::array<Point<double>, 16> points;
+    size_t n = 0;
+    for (int i = 0; i <= 4; ++i) {
+        for (int j = 0; j <= 4; ++j) {
+            if (i == 0 || i == 4 || j == 0 || j == 4) {
+                points[n++] = {(tileID.canonical.x + tileID.wrap * tiles + at(i)) / tiles,
+                               (tileID.canonical.y + at(j)) / tiles};
+            }
+        }
+    }
+    return points;
+}
+
+bool tileContains(const UnwrappedTileID& tileID, const Point<double>& world) {
+    const double tiles = std::exp2(tileID.canonical.z);
+    return std::floor(world.x * tiles) == tileID.canonical.x + tileID.wrap * tiles &&
+           std::floor(world.y * tiles) == tileID.canonical.y;
+}
+
+} // namespace
+
+void RenderTerrain::updateGroundPlaceholders() {
+    std::erase_if(groundPlaceholders, [&](const auto& placeholder) {
+        const auto& id = placeholder.first;
+        const auto drawn = tilesWithDrawables.find(OverscaledTileID(id.canonical.z, id.wrap, id.canonical));
+        return drawn == tilesWithDrawables.end() || drawn->second.tier != 0;
+    });
+    if (groundPlaceholders.empty()) {
+        return;
+    }
+
+    // This frame's loaded DEM, read at a point from the deepest tile that covers it
+    std::unordered_map<UnwrappedTileID, const DEMData*> loaded;
+    int maxZoom = -1;
+    for (const auto& tile : loadedDEMTiles(demSource)) {
+        loaded.emplace(tile.id, tile.data);
+        maxZoom = std::max(maxZoom, static_cast<int>(tile.id.canonical.z));
+    }
+    const auto groundAt = [&](const Point<double>& world) -> std::optional<float> {
+        for (int z = maxZoom; z >= 0; --z) {
+            const double tiles = std::exp2(z);
+            const double x = std::floor(world.x * tiles);
+            const double y = std::floor(world.y * tiles);
+            if (y < 0.0 || y >= tiles) {
+                return std::nullopt;
+            }
+            const auto found = loaded.find(
+                UnwrappedTileID(static_cast<uint8_t>(z), static_cast<int64_t>(x), static_cast<int64_t>(y)));
+            if (found != loaded.end()) {
+                return sampleDEM(*found->second,
+                                 {.scale = 1.0f, .dx = 0.0f, .dy = 0.0f},
+                                 static_cast<float>((world.x * tiles - x) * util::EXTENT),
+                                 static_cast<float>((world.y * tiles - y) * util::EXTENT));
+            }
+        }
+        return std::nullopt;
+    };
+
+    // The loaded ground just outside each tile
+    std::unordered_map<UnwrappedTileID, double> heights;
+    std::vector<UnwrappedTileID> waiting;
+    for (const auto& [id, placeholder] : groundPlaceholders) {
         double sum = 0.0;
         int count = 0;
-        for (int i = 0; i <= 4; ++i) {
-            for (int j = 0; j <= 4; ++j) {
-                if (i != 0 && i != 4 && j != 0 && j != 4) {
-                    continue;
-                }
-                const auto at = [&](int k) {
-                    return k == 0 ? -outside : k == 4 ? 1.0 + outside : k / 4.0;
-                };
-                const double worldX = tileID.canonical.x + tileID.wrap * tiles + at(i);
-                const double worldY = tileID.canonical.y + at(j);
-                const LatLng latLng = Projection::unproject(
-                    {worldX / tiles * util::tileSize_D, worldY / tiles * util::tileSize_D}, 1.0, LatLng::Unwrapped);
-                if (const auto height = elevationIndex->getElevation(latLng)) {
-                    sum += *height;
-                    ++count;
-                }
+        for (const auto& point : pointsAround(id)) {
+            if (const auto height = groundAt(point)) {
+                sum += *height;
+                ++count;
             }
         }
         if (count > 0) {
-            return sum / count / elevationIndex->getExaggeration();
+            heights.emplace(id, sum / count);
+        } else {
+            waiting.push_back(id);
         }
     }
-    // No ground drawn around it: the loaded DEM nearest it
+    // Where there is none, the waiting tiles around that have a height, a ring of tiles at a time
+    while (!waiting.empty()) {
+        std::unordered_map<UnwrappedTileID, double> ring;
+        for (const auto& id : waiting) {
+            double sum = 0.0;
+            int count = 0;
+            for (const auto& point : pointsAround(id)) {
+                for (const auto& [other, height] : heights) {
+                    if (tileContains(other, point)) {
+                        sum += height;
+                        ++count;
+                        break;
+                    }
+                }
+            }
+            if (count > 0) {
+                ring.emplace(id, sum / count);
+            }
+        }
+        if (ring.empty()) {
+            break;
+        }
+        std::erase_if(waiting, [&](const UnwrappedTileID& id) { return ring.contains(id); });
+        heights.merge(ring);
+    }
+    for (const auto& id : waiting) {
+        heights.emplace(id, nearbyDEMHeight(id));
+    }
+
+    for (auto& [id, placeholder] : groundPlaceholders) {
+        // Packed under the unpack vector in force, so a new encoding (see getPlaceholderDEMTexture)
+        // changes the texel too
+        const auto texel = packHeight(heights[id], demEncoding);
+        if (texel != placeholder.texel) {
+            placeholder.texel = texel;
+            placeholder.texture->setImage(std::make_shared<PremultipliedImage>(flatDEMImage(texel)));
+#if MLN_RENDER_BACKEND_OPENGL
+            // OpenGL uploads at once; the other backends do it when the texture is next bound
+            placeholder.texture->upload();
+#endif
+        }
+    }
+}
+
+double RenderTerrain::nearbyDEMHeight(const UnwrappedTileID& tileID) const {
     if (demSource && demSource->baseImpl->type == style::SourceType::RasterDEM) {
+        constexpr int nearbyLevels = 3;
+        const auto minZoom = static_cast<uint8_t>(std::max(0, static_cast<int>(tileID.canonical.z) - nearbyLevels));
         if (const auto range = static_cast<const RenderRasterDEMSource*>(demSource)->getNearbyElevationRange(
-                tileID.canonical)) {
+                tileID.canonical, minZoom)) {
             return (static_cast<double>(range->min) + range->max) / 2.0;
         }
     }

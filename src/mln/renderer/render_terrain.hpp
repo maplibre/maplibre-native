@@ -765,20 +765,25 @@ private:
     // The encoding the placeholder's texel is for
     Tileset::RasterEncoding placeholderDEMEncoding = Tileset::RasterEncoding::Mapbox;
 
-    /// The 1x1 DEM texture a mesh tile with no DEM of its own or of an ancestor is drawn on: flat,
-    /// at nearbyGroundHeight. It changes in place as that height does, so the tile's drawable keeps
-    /// it until the tile's own or an ancestor's DEM arrives.
+    /// The 1x1 DEM texture a mesh tile with no DEM of its own or of an ancestor is drawn on, flat at
+    /// the height updateGroundPlaceholders gives it. Drawn at sea level, a far tile of hilly ground
+    /// still on its way left the sky showing above it. The texture changes in place as the height
+    /// does, so the tile's drawable keeps it until the tile's own or an ancestor's DEM arrives.
     const std::shared_ptr<gfx::Texture2D>& groundPlaceholderTexture(gfx::Context&, const UnwrappedTileID&);
-    /// Height in metres, unexaggerated, of the ground drawn nearest a tile no DEM covers: the mean
-    /// of the drawn ground just outside its edges, where there is any, otherwise the middle of the
-    /// range of the loaded DEM nearest it, otherwise 0. Drawn at sea level, a far tile of hilly
-    /// ground still on its way left the sky showing above it.
-    double nearbyGroundHeight(const UnwrappedTileID&) const;
+    /// Drops the placeholders of tiles no longer drawn on one, and sets each other's height, in
+    /// metres, unexaggerated: the mean of the loaded DEM just outside the tile's edges; where there
+    /// is none, the mean of the heights of the waiting tiles there that have one, so a stretch of
+    /// waiting tiles stands at the height of the ground at its edge; otherwise nearbyDEMHeight.
+    void updateGroundPlaceholders();
+    /// The middle of the range of the loaded DEM inside a tile's ancestors up to three zoom levels
+    /// above it, or 0. Not further: the z0 range spans every place the map has been, so a view
+    /// reached by a jump from the Alps would stand at 2.6 km, over the camera.
+    double nearbyDEMHeight(const UnwrappedTileID&) const;
     struct GroundPlaceholder {
         std::shared_ptr<gfx::Texture2D> texture;
         std::array<uint8_t, 3> texel{};
     };
-    /// By mesh tile, for the tiles drawn on one; dropped once the tile is drawn on a DEM
+    /// By mesh tile, for the tiles drawn on one
     std::unordered_map<UnwrappedTileID, GroundPlaceholder> groundPlaceholders;
 
     // Layer index (terrain renders early in 3D pass, use negative index)

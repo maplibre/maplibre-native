@@ -83,7 +83,8 @@ std::optional<Range<int32_t>> RenderRasterDEMSource::getElevationRange(const Can
     return std::nullopt;
 }
 
-std::optional<Range<int32_t>> RenderRasterDEMSource::getNearbyElevationRange(const CanonicalTileID& id) const {
+std::optional<Range<int32_t>> RenderRasterDEMSource::getNearbyElevationRange(const CanonicalTileID& id,
+                                                                             uint8_t minZoom) const {
     // The tile's own entry wins over its ancestors': it already contains every loaded tile
     // inside the tile, which is what a large tile of the cover's traversal needs so that it is
     // not culled while one of those is in view, and an ancestor's would only add ground from
@@ -95,7 +96,7 @@ std::optional<Range<int32_t>> RenderRasterDEMSource::getNearbyElevationRange(con
     }
     // Only tiles of a zoom below the tileset's max have loaded descendants.
     const int maxZoom = getCachedTileset()->zoomRange.max;
-    for (int z = std::min<int>(id.z, maxZoom - 1); z >= 0; --z) {
+    for (int z = std::min<int>(id.z, maxZoom - 1); z >= minZoom; --z) {
         const int dz = id.z - z;
         const auto it = descendantElevationRanges.find(
             CanonicalTileID(static_cast<uint8_t>(z), id.x >> dz, id.y >> dz));
