@@ -5,6 +5,7 @@
 #include <mln/renderer/query.hpp>
 #include <mln/map/transform.hpp>
 #include <mln/math/clamp.hpp>
+#include <mln/math/log2.hpp>
 #include <mln/actor/scheduler.hpp>
 #include <mln/util/projection.hpp>
 #include <mln/util/tile_cover.hpp>
@@ -160,7 +161,8 @@ void TilePyramid::update(const std::vector<Immutable<style::LayerProperties>>& l
         .tileLimitOrigin = parameters.coverTileLimitOrigin,
         .elevationProvider = parameters.elevationProvider,
         .tileLodOrigin = parameters.tileLodOrigin,
-        .minZoomReach = parameters.coverMinZoomReach};
+        .minZoomReach = parameters.coverMinZoomReach,
+        .requestedCenterZoom = zoom + util::log2(util::tileSize_D / tileSize)};
 
     if (std::cmp_greater_equal(overscaledZoom, zoomRange.min)) {
         int32_t idealZoom = std::min<int32_t>(zoomRange.max, overscaledZoom);
