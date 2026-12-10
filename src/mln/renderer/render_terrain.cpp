@@ -325,6 +325,13 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
     // keeps the tiles nearest it; measured from the map centre, a steep pitch gives the ground at the
     // bottom of the screen the coarsest tiles of the cover.
     coverParams.tileLodOrigin = meshTileCapOrigin(state);
+    // The walk stops at the tiles nearest the camera that the cap below could still keep, with every
+    // far tile merged into its ancestor as far as coarsenFarMeshTiles goes and the cap at its widest
+    // (meshTileCap). A view's cover holds far fewer, so this changes none. An exaggerated terrain
+    // stands every tile up into the view, and the walk then covered a quarter of a million of them
+    // a frame to keep a few dozen.
+    coverParams.tileLimit = terrainLoadBudget(loadMode).maxMeshTiles * 2 * (size_t{1} << (2 * maxCoarseningLevels));
+    coverParams.tileLimitOrigin = *coverParams.tileLodOrigin;
     double zoomShift = 0.0;
     if (updateParameters) {
         coverParams.tileLodMinRadius = updateParameters->tileLodMinRadius;
