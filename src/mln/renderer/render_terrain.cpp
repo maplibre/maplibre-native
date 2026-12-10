@@ -1791,7 +1791,11 @@ void RenderTerrain::updateGroundPlaceholders() {
         int count = 0;
         for (int x = 0; x <= 4; ++x) {
             for (int y = 0; y <= 4; ++y) {
-                if (onTheEdge(x, y) && (edges[x][y] = groundAt(justOutside(id, x, y)))) {
+                if (!onTheEdge(x, y)) {
+                    continue;
+                }
+                edges[x][y] = groundAt(justOutside(id, x, y));
+                if (edges[x][y]) {
                     sum += *edges[x][y];
                     ++count;
                 }

@@ -96,7 +96,7 @@ std::optional<Range<int32_t>> RenderRasterDEMSource::getNearbyElevationRange(con
     }
     // Only tiles of a zoom below the tileset's max have loaded descendants.
     const int maxZoom = getCachedTileset()->zoomRange.max;
-    for (int z = std::min<int>(id.z, maxZoom - 1); z >= minZoom; --z) {
+    for (int z = std::min<int>(id.z, maxZoom - 1); std::cmp_greater_equal(z, minZoom); --z) {
         const int dz = id.z - z;
         const auto it = descendantElevationRanges.find(
             CanonicalTileID(static_cast<uint8_t>(z), id.x >> dz, id.y >> dz));
