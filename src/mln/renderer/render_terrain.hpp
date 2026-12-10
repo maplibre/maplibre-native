@@ -765,6 +765,22 @@ private:
     // The encoding the placeholder's texel is for
     Tileset::RasterEncoding placeholderDEMEncoding = Tileset::RasterEncoding::Mapbox;
 
+    /// The 1x1 DEM texture a mesh tile with no DEM of its own or of an ancestor is drawn on: flat,
+    /// at nearbyGroundHeight. It changes in place as that height does, so the tile's drawable keeps
+    /// it until the tile's own or an ancestor's DEM arrives.
+    const std::shared_ptr<gfx::Texture2D>& groundPlaceholderTexture(gfx::Context&, const UnwrappedTileID&);
+    /// Height in metres, unexaggerated, of the ground drawn nearest a tile no DEM covers: the mean
+    /// of the drawn ground just outside its edges, where there is any, otherwise the middle of the
+    /// range of the loaded DEM nearest it, otherwise 0. Drawn at sea level, a far tile of hilly
+    /// ground still on its way left the sky showing above it.
+    double nearbyGroundHeight(const UnwrappedTileID&) const;
+    struct GroundPlaceholder {
+        std::shared_ptr<gfx::Texture2D> texture;
+        std::array<uint8_t, 3> texel{};
+    };
+    /// By mesh tile, for the tiles drawn on one; dropped once the tile is drawn on a DEM
+    std::unordered_map<UnwrappedTileID, GroundPlaceholder> groundPlaceholders;
+
     // Layer index (terrain renders early in 3D pass, use negative index)
     static constexpr int32_t TERRAIN_LAYER_INDEX = -1000;
 

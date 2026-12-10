@@ -10,6 +10,7 @@
 #include <mln/renderer/render_orchestrator.hpp>
 #include <mln/renderer/render_target.hpp>
 #include <mln/renderer/dem_elevation_provider.hpp>
+#include <mln/renderer/sources/render_raster_dem_source.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/change_request.hpp>
 #include <mln/renderer/layer_group.hpp>
@@ -988,10 +989,10 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
                 }
             }
             if (!demTexture) {
-                // No DEM at all yet: render the mesh flat with the placeholder
-                // DEM so the draped map still shows (a briefly flat area is
-                // less jarring than a hole in the terrain)
-                demTexture = getPlaceholderDEMTexture(context);
+                // No DEM at all yet: render the mesh flat, at the height of the ground drawn
+                // around it, so the draped map still shows (a briefly flat area is less jarring
+                // than a hole in the terrain, or than sky where the ground stands)
+                demTexture = groundPlaceholderTexture(context, unwrapped);
                 if (!demTexture) {
                     continue;
                 }
@@ -1070,6 +1071,11 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
 #endif
         }
     }
+    std::erase_if(groundPlaceholders, [&](const auto& placeholder) {
+        const auto& id = placeholder.first;
+        const auto drawn = tilesWithDrawables.find(OverscaledTileID(id.canonical.z, id.wrap, id.canonical));
+        return drawn == tilesWithDrawables.end() || drawn->second.tier != 0;
+    });
 
     // Debug-only, off by default: gate the whole above-ground check (per-frame free-camera +
     // elevation sampling) on the flag so it costs nothing unless explicitly enabled.
@@ -1427,30 +1433,6 @@ std::optional<RenderTerrain::TerrainData> RenderTerrain::getTerrainData(const Un
 
 namespace {
 
-// The 1x1 DEM image of 0 m. dem_texel decodes a texel as R * u0 + G * u1 + B * u2 - u3 with the
-// unpack vector of the source's encoding, so a zero texel is -u3 (-10,000 m for Mapbox, -32,768 m
-// for Terrarium), not sea level.
-PremultipliedImage flatDEMImage(Tileset::RasterEncoding encoding) {
-    PremultipliedImage image(Size{1, 1});
-    if (encoding == Tileset::RasterEncoding::Terrarium) {
-        // 128 * 256 - 32768
-        image.data[0] = 128;
-        image.data[1] = 0;
-        image.data[2] = 0;
-    } else {
-        // 1 * 6553.6 + 134 * 25.6 + 160 * 0.1 - 10000
-        image.data[0] = 1;
-        image.data[1] = 134;
-        image.data[2] = 160;
-    }
-    image.data[3] = 255;
-    return image;
-}
-
-} // namespace
-
-namespace {
-
 // The packed bytes of `metres` under the unpack vector of `encoding`: Terrain-RGB and Terrarium both
 // hold a 24-bit integer in R, G and B, which decodes to integer * scale - offset.
 std::array<uint8_t, 3> packHeight(double metres, Tileset::RasterEncoding encoding) {
@@ -1461,6 +1443,20 @@ std::array<uint8_t, 3> packHeight(double metres, Tileset::RasterEncoding encodin
     return {static_cast<uint8_t>(value >> 16),
             static_cast<uint8_t>((value >> 8) & 0xff),
             static_cast<uint8_t>(value & 0xff)};
+}
+
+// The 1x1 DEM image of a texel. dem_texel decodes a texel as R * u0 + G * u1 + B * u2 - u3 with the
+// unpack vector of the source's encoding, so a zero texel is -u3 (-10,000 m for Mapbox, -32,768 m
+// for Terrarium), not sea level: 0 m packs to 1, 134, 160 for Mapbox and to 128, 0, 0 for Terrarium.
+PremultipliedImage flatDEMImage(const std::array<uint8_t, 3>& texel) {
+    PremultipliedImage image(Size{1, 1});
+    std::copy(texel.begin(), texel.end(), image.data.get());
+    image.data[3] = 255;
+    return image;
+}
+
+PremultipliedImage flatDEMImage(Tileset::RasterEncoding encoding) {
+    return flatDEMImage(packHeight(0.0, encoding));
 }
 
 } // namespace
@@ -1669,6 +1665,70 @@ const std::shared_ptr<gfx::Texture2D>& RenderTerrain::getPlaceholderDEMTexture(g
 #endif
     }
     return placeholderDEMTexture;
+}
+
+const std::shared_ptr<gfx::Texture2D>& RenderTerrain::groundPlaceholderTexture(gfx::Context& context,
+                                                                               const UnwrappedTileID& tileID) {
+    // Packed under the unpack vector in force, so a new encoding (see getPlaceholderDEMTexture)
+    // changes the texel too
+    const auto texel = packHeight(nearbyGroundHeight(tileID), demEncoding);
+    auto& placeholder = groundPlaceholders[tileID];
+    if (!placeholder.texture) {
+        placeholder.texture = context.createTexture2D();
+        placeholder.texture->setImage(std::make_shared<PremultipliedImage>(flatDEMImage(texel)));
+        placeholder.texture->setSamplerConfiguration({.filter = gfx::TextureFilterType::Nearest,
+                                                      .wrapU = gfx::TextureWrapType::Clamp,
+                                                      .wrapV = gfx::TextureWrapType::Clamp});
+    } else if (placeholder.texel != texel) {
+        // The ground around the tile has loaded or moved: the drawable bound to the texture stays
+        placeholder.texture->setImage(std::make_shared<PremultipliedImage>(flatDEMImage(texel)));
+#if MLN_RENDER_BACKEND_OPENGL
+        placeholder.texture->upload();
+#endif
+    }
+    placeholder.texel = texel;
+    return placeholder.texture;
+}
+
+double RenderTerrain::nearbyGroundHeight(const UnwrappedTileID& tileID) const {
+    // The ground drawn just outside the tile, at its corners and at three points along each edge:
+    // that of its neighbors wherever they are drawn on a DEM (elevationIndex is the last frame's
+    // drawn ground, and nullopt over a tile drawn on no DEM, as this one is)
+    if (elevationIndex && elevationIndex->getExaggeration() > 0.0f) {
+        constexpr double outside = 1.0 / 16.0; // of the tile's width
+        const double tiles = std::exp2(tileID.canonical.z);
+        double sum = 0.0;
+        int count = 0;
+        for (int i = 0; i <= 4; ++i) {
+            for (int j = 0; j <= 4; ++j) {
+                if (i != 0 && i != 4 && j != 0 && j != 4) {
+                    continue;
+                }
+                const auto at = [&](int k) {
+                    return k == 0 ? -outside : k == 4 ? 1.0 + outside : k / 4.0;
+                };
+                const double worldX = tileID.canonical.x + tileID.wrap * tiles + at(i);
+                const double worldY = tileID.canonical.y + at(j);
+                const LatLng latLng = Projection::unproject(
+                    {worldX / tiles * util::tileSize_D, worldY / tiles * util::tileSize_D}, 1.0, LatLng::Unwrapped);
+                if (const auto height = elevationIndex->getElevation(latLng)) {
+                    sum += *height;
+                    ++count;
+                }
+            }
+        }
+        if (count > 0) {
+            return sum / count / elevationIndex->getExaggeration();
+        }
+    }
+    // No ground drawn around it: the loaded DEM nearest it
+    if (demSource && demSource->baseImpl->type == style::SourceType::RasterDEM) {
+        if (const auto range = static_cast<const RenderRasterDEMSource*>(demSource)->getNearbyElevationRange(
+                tileID.canonical)) {
+            return (static_cast<double>(range->min) + range->max) / 2.0;
+        }
+    }
+    return 0.0;
 }
 
 void RenderTerrain::renderDepth(RenderOrchestrator& orchestrator,
