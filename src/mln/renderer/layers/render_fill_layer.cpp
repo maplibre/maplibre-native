@@ -201,7 +201,7 @@ void RenderFillLayer::captureRenderedFeatures(const FillBucket& bucket,
         if (const auto bound = projector ? computeFeatureNDCBound(
                                                featureEntry.vertexCount, *projector, tileTranslation, getVertex)
                                          : computeFeatureNDCBound(featureEntry.vertexCount, *tileMatrix, getVertex)) {
-            stats.addRenderedFeature(featureID, *bound, {tileID});
+            stats.addRenderedFeature(featureID, *bound, {tileID}, featureEntry.properties);
         }
     }
 }
@@ -209,7 +209,7 @@ void RenderFillLayer::captureRenderedFeatures(const FillBucket& bucket,
 void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
                              gfx::Context& context,
                              const TransformState& state,
-                             const std::shared_ptr<UpdateParameters>& updateParameters,
+                             const std::shared_ptr<UpdateParameters>&,
                              [[maybe_unused]] const PaintParameters& paintParameters,
                              const RenderTree& renderTree,
                              UniqueChangeRequestVec& changes) {
@@ -322,7 +322,7 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
             return atlasTweaker;
         };
 
-        if (updateParameters->captureRenderedFeatures) {
+        if (bucket.retainsFeaturesById()) {
             const auto& params = renderTree.getParameters().transformParams;
             captureRenderedFeatures(bucket, tile, binders, evaluated, state, params);
         }

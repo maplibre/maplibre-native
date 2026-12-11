@@ -243,7 +243,7 @@ void RenderLineLayer::captureRenderedFeatures(const LineBucket& bucket,
         if (const auto bound = projector ? computeFeatureNDCBound(
                                                featureEntry.vertexCount, *projector, tileTranslation, getVertex)
                                          : computeFeatureNDCBound(featureEntry.vertexCount, *tileMatrix, getVertex)) {
-            stats.addRenderedFeature(featureID, *bound, {tileID});
+            stats.addRenderedFeature(featureID, *bound, {tileID}, featureEntry.properties);
         }
     }
 }
@@ -323,7 +323,7 @@ inline void setSegments(std::unique_ptr<gfx::DrawableBuilder>& builder, const Li
 void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
                              gfx::Context& context,
                              const TransformState& state,
-                             const std::shared_ptr<UpdateParameters>& parameters,
+                             [[maybe_unused]] const std::shared_ptr<UpdateParameters>& parameters,
                              [[maybe_unused]] const PaintParameters& paintParameters,
                              const RenderTree& renderTree,
                              UniqueChangeRequestVec& changes) {
@@ -435,7 +435,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
         auto& paintPropertyBinders = bucket.paintPropertyBinders.at(getID());
         const auto& evaluated = getEvaluated<LineLayerProperties>(renderData->layerProperties);
 
-        if (parameters->captureRenderedFeatures) {
+        if (bucket.retainsFeaturesById()) {
             const auto& params = renderTree.getParameters().transformParams;
             captureRenderedFeatures(bucket, tile, paintPropertyBinders, evaluated, state, params);
         }

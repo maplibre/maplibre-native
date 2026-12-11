@@ -98,7 +98,8 @@ public:
           overscaling(parameters.tileID.overscaleFactor()),
           subdivisionGranularity(parameters.subdivisionGranularity),
           hasPattern(false),
-          retainFeaturesById(parameters.retainFeaturesById) {
+          retainFeaturesById(parameters.retainFeaturesById),
+          renderedFeatureProperties(parameters.renderedFeatureProperties) {
         assert(!group.empty());
         auto leaderLayerProperties = staticImmutableCast<LayerPropertiesType>(group.front());
         PropertyEvaluationParameters evaluationParameters(zoom);
@@ -196,6 +197,7 @@ public:
             bucket->setSubdivisionGranularity(subdivisionGranularity);
         }
         bucket->setRetainFeaturesById(retainFeaturesById);
+        bucket->setRenderedFeatureProperties(renderedFeatureProperties);
         bucket->reserveFeatures(features.size());
 
         const auto recordSDFPattern = [&](const std::string& layerID, const std::string& imageID) {
@@ -251,6 +253,7 @@ protected:
     std::string sourceLayerID;
     bool hasPattern;
     bool retainFeaturesById = false;
+    RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
 };
 
 } // namespace mln

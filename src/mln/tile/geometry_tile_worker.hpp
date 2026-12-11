@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/map/mode.hpp>
+#include <mln/map/rendered_feature_properties.hpp>
 #include <mln/tile/tile_id.hpp>
 #include <mln/util/subdivision_granularity.hpp>
 #include <mln/style/image_impl.hpp>
@@ -49,6 +50,7 @@ public:
                        gfx::DynamicTextureAtlasPtr,
                        std::shared_ptr<FontFaces> fontFaces,
                        bool captureRenderedFeatures,
+                       RenderedFeatureProperties,
                        TileObserver*);
     ~GeometryTileWorker();
 
@@ -101,6 +103,7 @@ private:
     const MapMode mode;
     const float pixelRatio;
     const bool captureRenderedFeatures;
+    const RenderedFeatureProperties renderedFeatureProperties;
 
     std::unique_ptr<FeatureIndex> featureIndex;
     mln::unordered_map<std::string, LayerRenderData> renderData;

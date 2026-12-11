@@ -360,7 +360,7 @@ void RenderCircleLayer::captureRenderedFeatures(const CircleBucket& bucket,
         if (const auto bound = projector ? computeFeatureNDCBound(vertexCount, getGlobeVertex)
                                          : computeFeatureNDCBound(
                                                vertexCount, *tileMatrix, preTransformedVertices, getVertex)) {
-            stats.addRenderedFeature(featureID, *bound, {tileID});
+            stats.addRenderedFeature(featureID, *bound, {tileID}, featureEntry.properties);
         }
     }
 }
@@ -368,7 +368,7 @@ void RenderCircleLayer::captureRenderedFeatures(const CircleBucket& bucket,
 void RenderCircleLayer::update(gfx::ShaderRegistry& shaders,
                                gfx::Context& context,
                                const TransformState& transformState,
-                               const std::shared_ptr<UpdateParameters>& updateParameters,
+                               const std::shared_ptr<UpdateParameters>&,
                                const PaintParameters&,
                                const RenderTree& renderTree,
                                UniqueChangeRequestVec& changes) {
@@ -435,7 +435,7 @@ void RenderCircleLayer::update(gfx::ShaderRegistry& shaders,
         }
         setRenderTileBucketID(tileID, bucket.getID());
 
-        if (updateParameters->captureRenderedFeatures) {
+        if (bucket.retainsFeaturesById()) {
             const auto& params = renderTree.getParameters().transformParams;
             captureRenderedFeatures(bucket, tile, paintPropertyBinders, evaluated, transformState, params);
         }

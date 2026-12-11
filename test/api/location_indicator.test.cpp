@@ -149,8 +149,9 @@ Puck renderPuck(const std::string& projection,
     HeadlessFrontend frontend{1};
     Map map(frontend,
             MapObserver::nullObserver(),
-            MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()).withRenderedFeatureInfo(true),
+            MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()),
             ResourceOptions().withCachePath(":memory:"));
+    map.setCaptureRenderedFeatureInfo(true);
 
     map.getStyle().loadJSON(
         R"({"version":8,"projection":{"type":)" + (projection.starts_with('[') ? projection : '"' + projection + '"') +
