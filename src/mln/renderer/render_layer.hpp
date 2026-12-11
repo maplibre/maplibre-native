@@ -28,6 +28,7 @@ class RenderTree;
 class SymbolBucket;
 class TransformState;
 class TransitionParameters;
+class GlobalStateChange;
 class UpdateParameters;
 class UploadParameters;
 
@@ -98,6 +99,10 @@ public:
 
     /// Overloaded version for transitions to a new layer impl.
     void transition(const TransitionParameters&, Immutable<style::Layer::Impl> newImpl);
+
+    /// Begin transitions for the paint properties that read a key `change` changed, from what
+    /// they showed under the prior state. Layers whose properties don't read the global state do nothing.
+    virtual void transitionGlobalState(const TransitionParameters&, const GlobalStateChange&) {}
 
     /// Fully evaluate possibly-transitioning paint properties based on a zoom
     /// level. Updates the contained `evaluatedProperties` member.

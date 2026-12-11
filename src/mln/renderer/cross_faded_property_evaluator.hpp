@@ -23,6 +23,13 @@ public:
         : parameters(parameters_),
           defaultValue(std::move(defaultValue_)) {}
 
+    const PropertyEvaluationParameters& getParameters() const noexcept { return parameters; }
+
+    /// The same evaluator over other parameters, such as those of an earlier global state.
+    CrossFadedPropertyEvaluator rebind(const PropertyEvaluationParameters& other) const {
+        return CrossFadedPropertyEvaluator(other, defaultValue);
+    }
+
     Faded<T> operator()(const style::Undefined&) const;
     Faded<T> operator()(const T& constant) const;
     Faded<T> operator()(const style::PropertyExpression<T>&) const;
