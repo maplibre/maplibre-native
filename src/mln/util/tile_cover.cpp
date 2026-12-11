@@ -256,12 +256,15 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
         // The zoom the view asks for, before any source max-zoom clamp: GL JS passes
         // `transform.zoom + log2(transform.tileSize / source.tileSize)` and clamps the function's
         // *result* to maxZoom. `z` arrives already clamped, so using it here would shift every
-        // tile down by the amount of the clamp.
+        // tile down by the amount of the clamp. Without the caller's requestedCenterZoom it is
+        // worked out from the unclamped zoom, which is exact only for a floored zoom and a power
+        // of two tile size.
         const auto unclampedZ = static_cast<double>(overscaledZ.value_or(z));
-        return {util::TileZoomFunction(util::rad2deg(transform.getFieldOfView())),
-                transform.getZoom() + (unclampedZ - std::floor(transform.getZoom())),
-                distanceToCenterZ,
-                std::hypot(distanceToCenter2d, distanceToCenterZ)};
+        return {
+            util::TileZoomFunction(util::rad2deg(transform.getFieldOfView())),
+            state.requestedCenterZoom.value_or(transform.getZoom() + (unclampedZ - std::floor(transform.getZoom()))),
+            distanceToCenterZ,
+            std::hypot(distanceToCenter2d, distanceToCenterZ)};
     };
     const std::optional<AdaptiveZoom> adaptiveZoom = adaptiveLod ? std::optional<AdaptiveZoom>(makeAdaptiveZoom())
                                                                  : std::nullopt;
