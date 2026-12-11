@@ -604,7 +604,7 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
 #endif
 
         for (const auto& symbol : buffer.placedSymbols) {
-            if (symbol.hidden || !symbol.featureId) {
+            if (symbol.hidden) {
                 continue;
             }
 
@@ -719,8 +719,11 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                 const vec4 outPos = glCoordMatrix * vec(pos0 + rotation_matrix * posOffset, 0.0, 1.0);
                 return slice<0, 3>(outPos) / outPos[3];
             };
-            if (const auto bound = computeFeatureNDCBound(vertexCount, getVertex)) {
-                stats.addRenderedFeature(*symbol.featureId, *bound, {tile.getOverscaledTileID()});
+            if (const auto bound = computeFeatureNDCBound(vertexCount, getVertex); symbol.featureId && bound) {
+                stats.addRenderedFeature(*symbol.featureId,
+                                         *bound,
+                                         {tile.getOverscaledTileID()},
+                                         bucket.propertiesForFeature(*symbol.featureId));
             }
 #if MLN_USE_SYMBOL_INSTANCING
             startIndex += quadCount;
@@ -749,7 +752,7 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
 void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                                gfx::Context& context,
                                const TransformState& state,
-                               const std::shared_ptr<UpdateParameters>& updateParameters,
+                               const std::shared_ptr<UpdateParameters>&,
                                const PaintParameters&,
                                const RenderTree& renderTree,
                                UniqueChangeRequestVec& changes) {
@@ -869,7 +872,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
         assert(bucket.paintProperties.contains(getID()));
         const auto& bucketPaintProperties = bucket.paintProperties.at(getID());
 
-        if (updateParameters->captureRenderedFeatures) {
+        if (bucket.retainsFeaturesById()) {
             const auto& params = renderTree.getParameters().transformParams;
             captureRenderedFeatures(tile, bucket, evaluated, state, params);
         }

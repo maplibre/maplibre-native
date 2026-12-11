@@ -282,6 +282,17 @@ public:
     void place(Placement&, const BucketPlacementData&, std::set<uint32_t>&) override;
     void updateVertices(
         const Placement&, bool updateOpacities, const TransformState&, const RenderTile&, std::set<uint32_t>&) override;
+    void retainFeatureProperties(const std::string& featureId, std::shared_ptr<const PropertyMap> properties) {
+        retainedFeatureProperties.emplace(featureId, std::move(properties));
+    }
+    bool hasRetainedFeatureProperties(const std::string& featureId) const {
+        return retainedFeatureProperties.contains(featureId);
+    }
+    std::shared_ptr<const PropertyMap> propertiesForFeature(const std::string& featureId) const {
+        const auto it = retainedFeatureProperties.find(featureId);
+        return it == retainedFeatureProperties.end() ? nullptr : it->second;
+    }
+
     bool hasTextData() const;
     bool hasIconData() const;
     bool hasSdfIconData() const;
@@ -544,6 +555,8 @@ public:
     mutable std::optional<bool> hasFormatSectionOverrides_;
 
     FeatureSortOrder featureSortOrder;
+
+    unordered_map<std::string, std::shared_ptr<const PropertyMap>> retainedFeatureProperties;
 };
 
 } // namespace mln

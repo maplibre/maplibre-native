@@ -26,6 +26,7 @@ import org.maplibre.android.style.light.Light;
 import org.maplibre.android.style.sources.Source;
 
 import java.util.List;
+import java.util.Map;
 
 interface NativeMap {
 
@@ -200,6 +201,19 @@ interface NativeMap {
   int getRenderedFeatureCount(@Nullable String featureId,
                               @Nullable String layerId,
                               @Nullable String sourceId);
+
+  @NonNull
+  Map<RenderingStats.SourceLayerID, List<RenderingStats.FeatureInfo>> getRenderedFeatures(
+      @Nullable String featureId, @Nullable String layerId, @Nullable String sourceId);
+
+  void setCaptureRenderedFeatureInfo(boolean capture);
+
+  boolean getCaptureRenderedFeatureInfo();
+
+  void setCaptureRenderedFeatureProperties(@Nullable String[] propertyNames);
+
+  @Nullable
+  String[] getCaptureRenderedFeatureProperties();
 
   // Feature State
   @Nullable
