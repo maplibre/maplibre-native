@@ -42,6 +42,7 @@
 #include <mln/util/geo.hpp>
 #include <mln/util/projection.hpp>
 #include <mln/math/angles.hpp>
+#include <mln/math/log2.hpp>
 #include <mln/util/logging.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/mat4.hpp>
@@ -344,6 +345,7 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
 
     const double zoom = util::clamp<double>(state.getZoom() + zoomShift, state.getMinZoom(), state.getMaxZoom());
     const int32_t overscaledZoom = util::coveringZoomLevel(zoom, style::SourceType::RasterDEM, terrainCoverTileSize);
+    coverParams.requestedCenterZoom = zoom + util::log2(util::tileSize_D / terrainCoverTileSize);
     if (std::cmp_less(overscaledZoom, zoomRange.min)) {
         return out;
     }
