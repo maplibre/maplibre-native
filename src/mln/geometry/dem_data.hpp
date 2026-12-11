@@ -18,6 +18,7 @@ public:
 
     int32_t get(int32_t x, int32_t y) const;
     const std::array<float, 4>& getUnpackVector() const;
+    static const std::array<float, 4>& getUnpackVector(Tileset::RasterEncoding rasterEncoding);
 
     const PremultipliedImage* getImage() const { return &*image; }
     const std::shared_ptr<PremultipliedImage>& getImagePtr() const { return image; }
