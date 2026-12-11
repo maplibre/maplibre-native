@@ -130,7 +130,7 @@
     "render-tests/terrain/skirts-auto": "graded against maplibre-gl-js; native requests tiles gl-js does not, which are not in the fixtures (https://github.com/maplibre/maplibre-native/commit/430ae6733711)",
     "render-tests/terrain/skirts-none": "graded against maplibre-gl-js; native requests tiles gl-js does not, which are not in the fixtures (https://github.com/maplibre/maplibre-native/commit/430ae6733711)",
     "render-tests/terrain/field-of-view-number": "graded against maplibre-gl-js; with gl-js's tile zooms it scores 0.0002 against the 0.00015 allowed: single pixels in the far field differ",
-    "render-tests/terrain/image-projective": "graded against maplibre-gl-js; over high ground native's adaptive tile rule loads a zoom finer than gl-js (https://github.com/maplibre/maplibre-native/issues/5170); native also maps image sources affinely, gl-js projectively",
+    "render-tests/terrain/image-projective": "graded against maplibre-gl-js; native maps image sources affinely, gl-js projectively (0.10 with gl-js's tile zooms)",
     "render-tests/color-relief/low-zoom": "graded against maplibre-gl-js, which native shades 1-2.5/255 differently (https://github.com/maplibre/maplibre-native/commit/9a646762b49e)",
     "render-tests/combinations/color-relief--hillshade--color-relief--hillshade": "graded against maplibre-gl-js, which native shades 1-2.5/255 differently (https://github.com/maplibre/maplibre-native/commit/9a646762b49e)",
     "render-tests/combinations/color-relief--hillshade--vector-fill--color-relief--hillshade": "graded against maplibre-gl-js, which native shades 1-2.5/255 differently (https://github.com/maplibre/maplibre-native/commit/9a646762b49e)",
