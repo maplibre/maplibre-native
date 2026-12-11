@@ -28,6 +28,7 @@
 
 #include <cstring>
 #include <iterator>
+#include <string_view>
 
 namespace mln {
 namespace gl {
@@ -92,6 +93,14 @@ std::string getExtensionList() {
         }
     }
     return extensions;
+}
+
+bool shouldDisableVertexArrays(std::string_view renderer) noexcept {
+    // Disable VAOs on Adreno 2xx/3xx/4xx to work around driver crashes in
+    // oxili_primitive_delete_vao_state / core_glDeleteVertexArraysOES.
+    return renderer.find("Adreno (TM) 2") != std::string_view::npos ||
+           renderer.find("Adreno (TM) 3") != std::string_view::npos ||
+           renderer.find("Adreno (TM) 4") != std::string_view::npos;
 }
 
 // Currently renderBufferByteSize is only used when Tracy profiling is enabled
@@ -190,10 +199,16 @@ void Context::initializeExtensions(const std::function<gl::ProcAddress(const cha
         };
 
         static const std::string renderer = [] {
-            std::string r = reinterpret_cast<const char*>(MBGL_CHECK_ERROR(glGetString(GL_RENDERER)));
+            const auto* str = reinterpret_cast<const char*>(MBGL_CHECK_ERROR(glGetString(GL_RENDERER)));
+            std::string r = str ? str : "";
             Log::Info(Event::General, "GPU Identifier: " + r);
             return r;
         }();
+
+        if (shouldDisableVertexArrays(renderer)) {
+            disableVertexArrays = true;
+            Log::Info(Event::General, "Disabling VAO on GPU: " + renderer);
+        }
 
         // Block ANGLE on Direct3D since the debugging extension is causing crashes
         if (renderer.find("ANGLE") == std::string::npos || renderer.find("Direct3D") == std::string::npos) {
@@ -309,6 +324,10 @@ UniqueTexture Context::createUniqueTexture(const Size& size,
 
 VertexArray Context::createVertexArray() {
     MLN_TRACE_FUNC();
+
+    if (!supportsVertexArrays()) {
+        return {UniqueVertexArrayState(&globalVertexArrayState, VertexArrayStateDeleter{false})};
+    }
 
     VertexArrayID id = 0;
     MBGL_CHECK_ERROR(glGenVertexArrays(1, &id));
@@ -485,7 +504,9 @@ void Context::resetState(gfx::DepthMode depthMode, gfx::ColorMode colorMode) {
     MLN_TRACE_FUNC_GL();
 
     // Reset GL state to a known state so the CustomLayer always has a clean slate.
-    bindVertexArray = value::BindVertexArray::Default;
+    if (supportsVertexArrays()) {
+        bindVertexArray = value::BindVertexArray::Default;
+    }
     setDepthMode(depthMode);
     setStencilMode(gfx::StencilMode::disabled());
     setColorMode(colorMode);
@@ -800,7 +821,9 @@ void Context::performCleanup() {
             texture[i] = 0;
         }
 
-        bindVertexArray = 0;
+        if (supportsVertexArrays()) {
+            bindVertexArray = 0;
+        }
     }
 #endif
 
@@ -818,11 +841,17 @@ void Context::performCleanup() {
     abandonedShaders.clear();
 
     if (!abandonedBuffers.empty()) {
-        for (const auto id : abandonedBuffers) {
-            if (vertexBuffer == id) {
-                vertexBuffer.setDirty();
-            } else if (globalVertexArrayState.indexBuffer == id) {
-                globalVertexArrayState.indexBuffer.setDirty();
+        if (!supportsVertexArrays()) {
+            vertexBuffer = 0;
+            globalVertexArrayState.indexBuffer = 0;
+            globalVertexArrayState.setDirty();
+        } else {
+            for (const auto id : abandonedBuffers) {
+                if (vertexBuffer == id) {
+                    vertexBuffer.setDirty();
+                } else if (globalVertexArrayState.indexBuffer == id) {
+                    globalVertexArrayState.indexBuffer.setDirty();
+                }
             }
         }
         MBGL_CHECK_ERROR(glDeleteBuffers(int(abandonedBuffers.size()), abandonedBuffers.data()));
