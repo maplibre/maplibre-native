@@ -248,8 +248,11 @@ std::vector<OverscaledTileID> coverView(const TileCoverParameters& state,
                                               (std::cos(util::deg2rad(transform.getLatLng().latitude())) * util::M2PI *
                                                util::EARTH_RADIUS_M);
         const double distanceToCenterZ = std::abs(centerAltitudeMercator - cameraCoord[2] / numTiles);
-        const double distanceToCenter2d = std::hypot(centerCoord[0] - cameraCoord[0], centerCoord[1] - cameraCoord[1]) /
-                                          numTiles;
+        // The 2D distance is measured from the map center too, not from centerCoord: that is where
+        // the view's center ray meets sea level, which over high ground lies well beyond the center,
+        // so the camera seemed farther away and the cover went a zoom finer than GL JS's.
+        const Point<double> center = Projection::project(transform.getLatLng(), static_cast<int32_t>(z));
+        const double distanceToCenter2d = std::hypot(center.x - cameraCoord[0], center.y - cameraCoord[1]) / numTiles;
         // The zoom the view asks for, before any source max-zoom clamp: GL JS passes
         // `transform.zoom + log2(transform.tileSize / source.tileSize)` and clamps the function's
         // *result* to maxZoom. `z` arrives already clamped, so using it here would shift every
