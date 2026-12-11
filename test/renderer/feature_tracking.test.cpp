@@ -1,6 +1,7 @@
 #include <mln/gfx/headless_frontend.hpp>
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map.hpp>
+#include <mln/map/rendered_feature_properties.hpp>
 #include <mln/style/expression/dsl.hpp>
 #include <mln/style/layers/background_layer.hpp>
 #include <mln/style/layers/circle_layer.hpp>
@@ -24,6 +25,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <utility>
 
 using namespace mln;
 using namespace mln::style;
@@ -36,15 +38,22 @@ struct FeatureTrackingTest {
     std::shared_ptr<StubFileSource> fileSource = std::make_shared<StubFileSource>();
     MapAdapter map;
 
-    FeatureTrackingTest(const CameraOptions& cameraOptions = CameraOptions())
-        : FeatureTrackingTest(defaultGeometry(), cameraOptions) {}
+    FeatureTrackingTest(const CameraOptions& cameraOptions = CameraOptions(),
+                        RenderedFeatureProperties properties = RenderedFeatureProperties::all())
+        : FeatureTrackingTest(defaultGeometry(), cameraOptions, std::move(properties)) {}
 
-    FeatureTrackingTest(const mapbox::geojson::geojson& geojson, const CameraOptions& cameraOptions = CameraOptions())
+    FeatureTrackingTest(const mapbox::geojson::geojson& geojson,
+                        const CameraOptions& cameraOptions = CameraOptions(),
+                        RenderedFeatureProperties properties = RenderedFeatureProperties::all())
         : frontend(1.0f),
           map(frontend,
               MapObserver::nullObserver(),
               fileSource,
-              MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()).withRenderedFeatureInfo(true)) {
+              MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize())) {
+        // Set retention before any tile is loaded. Later changes apply only to newly loaded tiles.
+        map.setCaptureRenderedFeatureInfo(true);
+        map.setCaptureRenderedFeatureProperties(std::move(properties));
+
         fileSource->glyphsResponse = [&](const Resource&) {
             Response response;
             response.data = std::make_shared<std::string>(util::read_file(glyphPath));
@@ -377,6 +386,77 @@ TEST(FeatureTracking, ZeroOpacityExpression) {
     test.getSymbolLayer()->setTextOpacity({expr()});
     test.run({});
     ASSERT_EQ(0, test.map.getRenderedFeatureCount());
+}
+
+bool expectProperty(const PropertyMap& properties, const std::string& name, const mln::Value& value) {
+    const auto it = properties.find(name);
+    EXPECT_NE(it, properties.end()) << name;
+    if (it == properties.end()) {
+        return false;
+    }
+    EXPECT_EQ(value, it->second);
+    return true;
+}
+
+TEST(FeatureTracking, PropertiesAll) {
+    FeatureTrackingTest test(CameraOptions().withZoom(10.0));
+    test.getSymbolLayer()->setVisibility(VisibilityType::Visible);
+    test.getFillLayer()->setVisibility(VisibilityType::Visible);
+    test.run({});
+
+    // Icon and text for the same id are one reported feature, with every source property.
+    EXPECT_EQ(1, test.map.getRenderedFeatureCount("pt0", test.symbolLayerName));
+    test.map.getRenderedFeatures("pt0", test.symbolLayerName, std::nullopt, [](const auto&, const auto& info) -> bool {
+        EXPECT_TRUE(info.properties);
+        if (!info.properties) {
+            return false;
+        }
+        expectProperty(*info.properties, "name", std::string("0"));
+        expectProperty(*info.properties, "opacity", 0.5);
+        return true;
+    });
+
+    EXPECT_EQ(1, test.map.getRenderedFeatureCount("poly0", test.fillLayerName));
+    test.map.getRenderedFeatures("poly0", test.fillLayerName, std::nullopt, [](const auto&, const auto& info) -> bool {
+        EXPECT_TRUE(info.properties);
+        if (!info.properties) {
+            return false;
+        }
+        expectProperty(*info.properties, "name", std::string("4"));
+        EXPECT_EQ(info.properties->end(), info.properties->find("opacity"));
+        return true;
+    });
+}
+
+TEST(FeatureTracking, PropertiesNamed) {
+    FeatureTrackingTest test(CameraOptions().withZoom(10.0), RenderedFeatureProperties::named({"name"}));
+    test.getSymbolLayer()->setVisibility(VisibilityType::Visible);
+    test.run({});
+
+    EXPECT_EQ(1, test.map.getRenderedFeatureCount("pt0"));
+    test.map.getRenderedFeatures("pt0", std::nullopt, std::nullopt, [](const auto&, const auto& info) -> bool {
+        EXPECT_TRUE(info.properties);
+        if (!info.properties) {
+            return false;
+        }
+        expectProperty(*info.properties, "name", std::string("0"));
+        EXPECT_EQ(info.properties->end(), info.properties->find("opacity"));
+        return true;
+    });
+}
+
+TEST(FeatureTracking, PropertiesDisabled) {
+    FeatureTrackingTest test(CameraOptions().withZoom(10.0), RenderedFeatureProperties::none());
+    test.getSymbolLayer()->setVisibility(VisibilityType::Visible);
+    test.run({});
+
+    EXPECT_EQ(1, test.map.getRenderedFeatureCount("pt0"));
+    test.map.getRenderedFeatures("pt0", std::nullopt, std::nullopt, [](const auto&, const auto& info) -> bool {
+        EXPECT_FALSE(info.properties);
+        EXPECT_LT(info.ndcBound.minX, info.ndcBound.maxX);
+        EXPECT_LT(info.ndcBound.minY, info.ndcBound.maxY);
+        return true;
+    });
 }
 
 // Symbols appear when either icon or text opacity is non-zero (data-driven)

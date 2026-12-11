@@ -97,7 +97,8 @@ public:
           zoom(parameters.tileID.overscaledZ),
           overscaling(parameters.tileID.overscaleFactor()),
           hasPattern(false),
-          retainFeaturesById(parameters.retainFeaturesById) {
+          retainFeaturesById(parameters.retainFeaturesById),
+          renderedFeatureProperties(parameters.renderedFeatureProperties) {
         assert(!group.empty());
         auto leaderLayerProperties = staticImmutableCast<LayerPropertiesType>(group.front());
         PropertyEvaluationParameters evaluationParameters(zoom);
@@ -192,6 +193,7 @@ public:
                       const CanonicalTileID& canonical) override {
         auto bucket = std::make_shared<BucketType>(layout, layerPropertiesMap, zoom, overscaling);
         bucket->setRetainFeaturesById(retainFeaturesById);
+        bucket->setRenderedFeatureProperties(renderedFeatureProperties);
         bucket->reserveFeatures(features.size());
 
         const auto recordSDFPattern = [&](const std::string& layerID, const std::string& imageID) {
@@ -246,6 +248,7 @@ protected:
     std::string sourceLayerID;
     bool hasPattern;
     bool retainFeaturesById = false;
+    RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
 };
 
 } // namespace mln

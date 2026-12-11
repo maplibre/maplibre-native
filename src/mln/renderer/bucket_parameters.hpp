@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/map/mode.hpp>
+#include <mln/map/rendered_feature_properties.hpp>
 #include <mln/renderer/bucket.hpp>
 #include <mln/tile/tile_id.hpp>
 #include <mln/util/feature.hpp>
@@ -21,6 +22,7 @@ public:
     // The style's global state, used by "global-state" expressions.
     std::shared_ptr<const GlobalStateMap> globalState = nullptr;
     const bool retainFeaturesById = false;
+    const RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
 };
 
 } // namespace mln
