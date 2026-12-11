@@ -56,7 +56,7 @@ jobs:
         run: curl -sL https://sentry.io/get-cli/ | sh
 
       - name: Upload debug symbols to sentry
-        run: sentry-cli debug-files upload MapLibreAndroidTestApp
+        run: sentry debug-files upload MapLibreAndroidTestApp
 
       - name: Upload test app
         run: |

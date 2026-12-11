@@ -27,6 +27,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -194,6 +195,8 @@ int main(int argc, char** argv) {
     mln::TestStyleTransform transformStyle;
     const fs::path directory = takeFlag(args, "--plugin-directory");
     const fs::path repositoryManifest = takeFlag(args, "--repository-manifest");
+    // The report of the tests of the repository's manifest, which the runner writes next to that manifest.
+    fs::path repositoryReport;
     if (!directory.empty()) {
         if (supportedLayerTypes.empty()) {
             std::cout << "* skipped: " << directory << " does not support the renderer of this build\n";
@@ -215,6 +218,7 @@ int main(int argc, char** argv) {
                 return 1;
             }
             args.insert(args.end(), {"--manifestPath", repositoryManifest.string(), "--filter=" + filter});
+            repositoryReport = repositoryManifest.parent_path() / (repositoryManifest.stem().string() + ".html");
             transformStyle = [layerTypes](const std::string& style) {
                 return replaceLayerTypes(style, layerTypes);
             };
@@ -223,5 +227,19 @@ int main(int argc, char** argv) {
     std::vector<char*> pointers;
     for (auto& arg : args) pointers.push_back(arg.data());
     pointers.push_back(nullptr);
-    return mln::runRenderTests(static_cast<int>(args.size()), pointers.data(), {}, transformStyle);
+    const int result = mln::runRenderTests(static_cast<int>(args.size()), pointers.data(), {}, transformStyle);
+    if (!repositoryReport.empty()) {
+        // Every plugin that reuses the manifest would overwrite the same report, so it moves into the plugin's own
+        // results, where the plugin's own tests put theirs.
+        const fs::path results = directory / "render-tests/results";
+        std::error_code error;
+        fs::create_directories(results, error);
+        fs::rename(repositoryReport, results / repositoryReport.filename(), error);
+        if (error) {
+            std::cerr << "Cannot move " << repositoryReport << " into " << results << ": " << error.message() << '\n';
+        } else {
+            std::cout << "Results moved to: " << (results / repositoryReport.filename()).generic_string() << '\n';
+        }
+    }
+    return result;
 }
