@@ -129,4 +129,19 @@ TEST(Map, PrefetchTilesInAdaptiveMode) {
     ASSERT_FALSE(tiles.empty());
     EXPECT_EQ(13, *std::max_element(tiles.begin(), tiles.end()));
     EXPECT_EQ(9, *std::min_element(tiles.begin(), tiles.end()));
+
+    // Past the source's max zoom the ideal cover stops at it, and the prefetch cover is 4 zooms
+    // below that.
+    tiles.clear();
+    map.getStyle().loadJSON(util::read_file("test/fixtures/map/prefetch/empty.json"));
+    map.getStyle().loadJSON(R"STYLE({
+  "version": 8,
+  "sources": { "raster": { "type": "raster", "tiles": [ "{z}" ], "tileSize": 256, "maxzoom": 10 } },
+  "layers": [{ "id": "raster", "type": "raster", "source": "raster" }]
+})STYLE");
+    map.jumpTo(CameraOptions().withZoom(14));
+    runLoop.run();
+    ASSERT_FALSE(tiles.empty());
+    EXPECT_EQ(10, *std::max_element(tiles.begin(), tiles.end()));
+    EXPECT_EQ(6, *std::min_element(tiles.begin(), tiles.end()));
 }
