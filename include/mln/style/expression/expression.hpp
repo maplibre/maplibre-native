@@ -109,7 +109,14 @@ public:
 template <typename T>
 class Result : private variant<EvaluationError, T> {
 public:
+#if defined(_MSC_VER) && _MSC_VER == 1952 && !defined(__clang__)
+    // MSVC 19.52 can ICE when EvaluationResult inherits these constructors (#5004).
+    // Preserve the base variant's non-template no-init constructor.
+    Result(mapbox::util::no_init tag) noexcept
+        : variant<EvaluationError, T>(tag) {}
+#else
     using variant<EvaluationError, T>::variant;
+#endif
     using Value = T;
     using Variant = variant<EvaluationError, T>;
 
