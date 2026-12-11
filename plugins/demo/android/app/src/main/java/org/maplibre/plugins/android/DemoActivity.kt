@@ -2,15 +2,10 @@ package org.maplibre.plugins.android
 
 import android.app.Activity
 import android.content.Context
-import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
 import android.util.Log
-import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import org.maplibre.android.MapLibre
@@ -44,8 +39,7 @@ open class DemoActivity : Activity(), DemoScreen {
         MapLibre.getInstance(this, null, WellKnownTileServer.MapLibre, renderer)
 
         val demo = intent.getStringExtra("plugin")?.let { Demo.find(it) }
-        mapView = MapView(this)
-        setContentView(layout(demo?.displayName ?: "Plugins"))
+        layout(demo?.displayName ?: "Plugins")
         mapView.onCreate(savedInstanceState)
         if (demo == null) {
             report("Unknown plugin: ${intent.getStringExtra("plugin")}")
@@ -69,88 +63,26 @@ open class DemoActivity : Activity(), DemoScreen {
         }
     }
 
-    /** The title bar, the demo's headers, the map with its overlays and the status banner, and the controls. */
-    private fun layout(title: String): View {
-        val bar = FrameLayout(this).apply { setBackgroundColor(Color.WHITE) }
-        bar.addView(
-            ImageButton(this).apply {
-                val attributes = obtainStyledAttributes(intArrayOf(android.R.attr.homeAsUpIndicator))
-                setImageDrawable(attributes.getDrawable(0))
-                attributes.recycle()
-                setBackgroundColor(Color.TRANSPARENT)
-                contentDescription = "Back"
-                setOnClickListener { finish() }
-            },
-            FrameLayout.LayoutParams(dp(56), dp(48), Gravity.START or Gravity.CENTER_VERTICAL),
-        )
-        // The title, and under it the rendering engine MapLibre was initialized with.
-        val heading = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(
-                TextView(context).apply {
-                    text = title
-                    setTextColor(Color.BLACK)
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-                },
-            )
-            addView(
-                TextView(context).apply {
-                    text = Renderers.name(RenderingEngine.getCurrentType())
-                    setTextColor(Color.GRAY)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    // A vertical LinearLayout stretches its children to its width, as wide as the title.
-                    gravity = Gravity.CENTER_HORIZONTAL
-                },
-            )
-        }
-        bar.addView(heading, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        action = TextView(this).apply {
-            val attributes = obtainStyledAttributes(intArrayOf(android.R.attr.colorAccent))
-            setTextColor(attributes.getColor(0, Color.BLUE))
-            attributes.recycle()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            visibility = View.GONE
-        }
-        bar.addView(action, FrameLayout.LayoutParams(-2, -2, Gravity.END or Gravity.CENTER_VERTICAL))
-
-        headers = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.WHITE)
-        }
-        overlays = FrameLayout(this)
-        banner = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            setBackgroundColor(Color.argb(217, 255, 59, 48))
-            visibility = View.GONE
-        }
-        val map = FrameLayout(this).apply {
-            addView(mapView)
-            addView(overlays)
-            addView(banner, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-        }
-        controls = FrameLayout(this)
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(bar, LinearLayout.LayoutParams(-1, dp(48)))
-            addView(headers, LinearLayout.LayoutParams(-1, -2))
-            addView(map, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(controls, LinearLayout.LayoutParams(-1, -2))
-        }
+    /** Inflates the screen of `activity_demo.xml` and keeps its title bar and controls clear of the system bars. */
+    private fun layout(title: String) {
+        setContentView(R.layout.activity_demo)
+        mapView = findViewById(R.id.map)
+        action = findViewById(R.id.action)
+        headers = findViewById(R.id.headers)
+        overlays = findViewById(R.id.overlays)
+        controls = findViewById(R.id.controls)
+        banner = findViewById(R.id.banner)
+        findViewById<View>(R.id.back).setOnClickListener { finish() }
+        findViewById<TextView>(R.id.title).text = title
+        findViewById<TextView>(R.id.renderer).text = Renderers.name(RenderingEngine.getCurrentType())
         // The app draws edge to edge, so the title bar and the controls keep clear of the system bars themselves.
-        root.setOnApplyWindowInsetsListener { view, insets ->
+        findViewById<View>(R.id.root).setOnApplyWindowInsetsListener { view, insets ->
             @Suppress("DEPRECATION")
             view.setPadding(0, insets.systemWindowInsetTop, 0, 0)
             @Suppress("DEPRECATION")
             controls.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
             insets
         }
-        return root
     }
 
     override fun setAction(title: String, onClick: () -> Unit) {

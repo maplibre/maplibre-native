@@ -4,15 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.util.TypedValue
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.LinearLayout
 import android.widget.ListView
-import android.widget.TextView
 import org.maplibre.android.RenderingEngine
 
 /**
@@ -30,7 +27,7 @@ class MainActivity : Activity() {
         val demos = Demo.all
         val list = ListView(this)
         list.fitsSystemWindows = true
-        list.addHeaderView(header(), null, false)
+        list.addHeaderView(header(list), null, false)
         list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, demos.map { it.displayName })
         list.setOnItemClickListener { _, _, position, _ ->
             val demo = demos[position - list.headerViewsCount]
@@ -45,19 +42,8 @@ class MainActivity : Activity() {
     }
 
     /** The renderer picker. */
-    private fun header(): View {
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-        }
-        header.addView(
-            TextView(this).apply {
-                text = "Renderer"
-                setTextColor(Color.GRAY)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(0, 0, 0, dp(6))
-            },
-        )
+    private fun header(list: ListView): View {
+        val header = layoutInflater.inflate(R.layout.renderer_picker, list, false) as LinearLayout
         // Only the renderers the device can run: a demo forces the one picked, which skips the SDK's own fallback.
         val types = Renderers.available(this)
         header.addView(
