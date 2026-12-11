@@ -203,18 +203,40 @@ TextureID Texture2DPool::allocateGLMemory(const Texture2DDesc& desc) {
     return id;
 }
 
+std::string Texture2DPool::statsDump(const char* what) const {
+    int64_t descriptionsStorage = 0;
+    for (const auto& [descId, liveDesc] : descriptions) {
+        descriptionsStorage += static_cast<int64_t>(liveDesc.getStorageSize());
+    }
+    std::string dump = what;
+    const auto field = [&dump](const char* name, int64_t value) {
+        dump += ' ';
+        dump += name;
+        dump += '=';
+        dump += util::toString(value);
+    };
+    // If memTextures diverged from trackedStorage, something outside this pool modified the stat;
+    // if trackedStorage diverged from the sum of the live descriptions, the pool's own bookkeeping
+    // is inconsistent.
+    field("memTextures", context->renderingStats().memTextures);
+    field("trackedStorage", trackedStorage);
+    field("sum(descriptions)", descriptionsStorage);
+    field("poolStorage", static_cast<int64_t>(poolStorage));
+    field("live", static_cast<int64_t>(descriptions.size()));
+    field("allocs", allocCount);
+    field("reuses", reuseCount);
+    field("releases", releaseCount);
+    field("freed", freedCount);
+    return dump;
+}
+
 void Texture2DPool::checkStatsConsistency(const char* where) {
     if (statsDivergenceReported || context->renderingStats().memTextures == trackedStorage) {
         return;
     }
     statsDivergenceReported = true;
-    Log::Error(Event::GraphicsBackend,
-               std::string("Texture2DPool stats divergence in ") + where +
-                   ": memTextures=" + util::toString(context->renderingStats().memTextures) +
-                   " trackedStorage=" + util::toString(trackedStorage) + " poolStorage=" + util::toString(poolStorage) +
-                   " live=" + util::toString(descriptions.size()) + " allocs=" + util::toString(allocCount) +
-                   " reuses=" + util::toString(reuseCount) + " releases=" + util::toString(releaseCount) +
-                   " freed=" + util::toString(freedCount));
+    const std::string what = std::string("Texture2DPool stats divergence in ") + where + ":";
+    Log::Error(Event::GraphicsBackend, statsDump(what.c_str()));
 }
 
 void Texture2DPool::freeAllocatedGLMemory(TextureID id) {
@@ -247,23 +269,10 @@ void Texture2DPool::freeAllocatedGLMemory(TextureID id) {
     context->renderingStats().memTextures -= storage;
     trackedStorage -= static_cast<int64_t>(storage);
     if (context->renderingStats().memTextures < 0) {
-        // Dump forensic state before the assert below aborts: if memTextures diverged
-        // from trackedStorage, something outside this pool modified the stat; if
-        // trackedStorage diverged from the sum of live descriptions, the pool's own
-        // bookkeeping is inconsistent.
-        int64_t descriptionsStorage = 0;
-        for (const auto& [descId, liveDesc] : descriptions) {
-            descriptionsStorage += static_cast<int64_t>(liveDesc.getStorageSize());
-        }
-        const std::string dump = "Texture2DPool accounting mismatch freeing id " + util::toString(id) + " (" +
-                                 util::toString(storage) +
-                                 " bytes): memTextures=" + util::toString(context->renderingStats().memTextures) +
-                                 " trackedStorage=" + util::toString(trackedStorage) +
-                                 " sum(descriptions)=" + util::toString(descriptionsStorage) +
-                                 " poolStorage=" + util::toString(poolStorage) +
-                                 " live=" + util::toString(descriptions.size()) +
-                                 " allocs=" + util::toString(allocCount) + " reuses=" + util::toString(reuseCount) +
-                                 " releases=" + util::toString(releaseCount) + " freed=" + util::toString(freedCount);
+        // Dump forensic state before the assert below aborts.
+        const std::string what = "Texture2DPool accounting mismatch freeing id " + util::toString(id) + " (" +
+                                 util::toString(storage) + " bytes):";
+        const std::string dump = statsDump(what.c_str());
         Log::Error(Event::GraphicsBackend, dump);
 #ifdef __ANDROID__
         // Abort with the dump as the abort message so it persists in the tombstone

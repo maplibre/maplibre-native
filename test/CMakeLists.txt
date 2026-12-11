@@ -37,6 +37,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_mipmaps.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_elevation_index.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_first_frame.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_ground_placeholder.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_fill_pattern_drape.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_image_source_drape.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_fill_outline_drape.test.cpp
@@ -44,6 +45,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_resolution.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_zoom_out.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_dem_cache.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_dem_finer_than_labels.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_occlusion.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_custom_layer.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_elevation.test.cpp
@@ -51,10 +53,12 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_line_drape.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_horizon_haze.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_runtime_layer.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_invalid_source.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/shader_registry.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/layer_min_zoom_tiles.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_cache_policy.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_mesh_cover.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_ground_background.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_line_edges.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_source_cover.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_skirt_edges.test.cpp
@@ -271,6 +275,8 @@ if(MLN_WITH_PLUGINS)
     target_sources(mbgl-test PRIVATE
         plugin/api.test.cpp
         plugin/layout.test.cpp
+        plugin/layout_properties.test.cpp
+        tile/layout_resource_manager.test.cpp
         plugin/property_binding.test.cpp
         plugin/registry.test.cpp
         plugin/rendering.test.cpp

@@ -8,6 +8,7 @@
 #include <mln/gfx/renderer_backend.hpp>
 #include <mln/gfx/renderable.hpp>
 #include <mln/gfx/upload_pass.hpp>
+#include <mln/gfx/vertex_attribute.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/pattern_atlas.hpp>
 #include <mln/renderer/renderer_observer.hpp>
@@ -403,7 +404,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             layerIdentities.clear();
             for (const auto& item : renderTree.getLayerRenderItemMap()) {
                 const RenderLayer& layer = item.layer.get();
-                layerIdentities.emplace(layer.getID(), static_cast<std::uintptr_t>(layer.styleRevision));
+                layerIdentities.emplace(layer.getID(), layer.drapeStamp());
             }
             orchestrator.visitLayerGroups([&](LayerGroupBase& layerGroup) {
                 if (layerGroup.getType() != LayerGroupBase::Type::TileLayerGroup ||
@@ -445,6 +446,15 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             });
             util::hash_combine(signature, drapedGroupCount);
             util::hash_combine(signature, zoomLevel);
+            // A background that is a solid color is the clear color of every drape target, not a
+            // layer in a group, so its paint is part of what each target bakes.
+            std::size_t backgroundHash = 0;
+            const Color& background = renderTreeParameters.backgroundColor;
+            for (const float channel : {background.r, background.g, background.b, background.a}) {
+                util::hash_combine(backgroundHash, channel);
+            }
+            util::hash_combine(signature, backgroundHash);
+            parameters.drapeBackgroundHash = backgroundHash;
             parameters.drapedContentSignature = signature;
             // Also treat the content as changed on the frame the drape cover reappears (fresh
             // targets after terrain was off / had an empty cover): the draped drawables still
@@ -477,6 +487,7 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
                     }
                     util::hash_combine(sig, drapedGroupCount);
                     util::hash_combine(sig, zoomLevel);
+                    util::hash_combine(sig, backgroundHash);
                     perTargetDrapeSignature[*tid] = sig;
                 });
             }
@@ -545,9 +556,18 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
 
     // Each surface drawable represents one terrain tile; depth drawables live in a separate group.
     context.renderingStats().numTerrainTiles = 0;
+    context.renderingStats().numTerrainDepthTiles = 0;
     if (const auto* terrain = orchestrator.getRenderTerrain()) {
         if (const auto& group = terrain->getLayerGroup()) {
             context.renderingStats().numTerrainTiles = static_cast<int>(group->getDrawableCount());
+        }
+        if (const auto& group = terrain->getDepthLayerGroup()) {
+            static_cast<LayerGroup&>(*group).visitDrawables([&](const gfx::Drawable& drawable) {
+                // An instanced drawable draws one tile per instance, any other draws one tile
+                const auto& instances = drawable.getInstanceAttributes();
+                context.renderingStats().numTerrainDepthTiles += instances ? static_cast<int>(instances->getMinCount())
+                                                                           : 1;
+            });
         }
     }
 
@@ -686,7 +706,12 @@ void Renderer::Impl::render(const RenderTree& renderTree, const std::shared_ptr<
             if (parameters.debugOptions & MapDebugOptions::Overdraw) {
                 color = Color::black();
             } else if (!backend.contextIsShared()) {
-                color = renderTreeParameters.backgroundColor;
+                // Over terrain the background colors the ground, not the sky: it is the clear color of
+                // every drape target, so ground whose tiles have not come shows it, and where what is
+                // behind the view shows, the view is clear above the horizon and wherever no terrain is
+                // drawn. As in GL JS, which draws the background into the terrain's textures only.
+                const bool terrain = orchestrator.getRenderTerrain() != nullptr;
+                color = terrain && backend.showsThroughClear() ? Color() : renderTreeParameters.backgroundColor;
             }
             parameters.renderPass = parameters.encoder->createRenderPass(
                 "main buffer",

@@ -10,6 +10,7 @@
 #include <mln/renderer/render_orchestrator.hpp>
 #include <mln/renderer/render_target.hpp>
 #include <mln/renderer/dem_elevation_provider.hpp>
+#include <mln/renderer/sources/render_raster_dem_source.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/change_request.hpp>
 #include <mln/renderer/layer_group.hpp>
@@ -41,6 +42,7 @@
 #include <mln/util/geo.hpp>
 #include <mln/util/projection.hpp>
 #include <mln/math/angles.hpp>
+#include <mln/math/log2.hpp>
 #include <mln/util/logging.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/mat4.hpp>
@@ -52,8 +54,10 @@
 #include <mln/gfx/vertex_attribute.hpp> // VertexAttributeArray for the a_instance attribute
 
 #include <algorithm>
+#include <bitset>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <iomanip>
@@ -323,6 +327,13 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
     // keeps the tiles nearest it; measured from the map centre, a steep pitch gives the ground at the
     // bottom of the screen the coarsest tiles of the cover.
     coverParams.tileLodOrigin = meshTileCapOrigin(state);
+    // The walk stops at the tiles nearest the camera that the cap below could still keep, with every
+    // far tile merged into its ancestor as far as coarsenFarMeshTiles goes and the cap at its widest
+    // (meshTileCap). A view's cover holds far fewer, so this changes none. An exaggerated terrain
+    // stands every tile up into the view, and the walk then covered a quarter of a million of them
+    // a frame to keep a few dozen.
+    coverParams.tileLimit = terrainLoadBudget(loadMode).maxMeshTiles * 2 * (size_t{1} << (2 * maxCoarseningLevels));
+    coverParams.tileLimitOrigin = *coverParams.tileLodOrigin;
     double zoomShift = 0.0;
     if (updateParameters) {
         coverParams.tileLodMinRadius = updateParameters->tileLodMinRadius;
@@ -334,6 +345,7 @@ std::set<UnwrappedTileID> RenderTerrain::computeMeshCover(
 
     const double zoom = util::clamp<double>(state.getZoom() + zoomShift, state.getMinZoom(), state.getMaxZoom());
     const int32_t overscaledZoom = util::coveringZoomLevel(zoom, style::SourceType::RasterDEM, terrainCoverTileSize);
+    coverParams.requestedCenterZoom = zoom + util::log2(util::tileSize_D / terrainCoverTileSize);
     if (std::cmp_less(overscaledZoom, zoomRange.min)) {
         return out;
     }
@@ -625,6 +637,21 @@ void RenderTerrain::prepareSource(RenderOrchestrator& orchestrator) {
     }
 }
 
+void RenderTerrain::beginDEMFrame() {
+    ++demUpdateCounter;
+    compositesMadeThisFrame = 0;
+}
+
+void RenderTerrain::startDEMFrameForTesting(gfx::Context& context, std::vector<DEMPiece> tiles) {
+    beginDEMFrame();
+    demTilesForTesting = std::move(tiles);
+    for (const auto& [id, data] : demTilesForTesting) {
+        if (!demTextures.contains(id)) {
+            demTextures[id] = {.texture = createDEMTexture(context, *data), .dim = data->dim, .data = data};
+        }
+    }
+}
+
 void RenderTerrain::update(RenderOrchestrator& orchestrator,
                            gfx::ShaderRegistry& shaders,
                            gfx::Context& context,
@@ -672,6 +699,35 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
         tilesWithDrawables.clear();
     }
 
+#if MLN_RENDER_BACKEND_OPENGL
+    if (updateParameters) {
+        const uint32_t wantedLayers = std::max<uint32_t>(
+            minDEMArrayLayers,
+            2 * static_cast<uint32_t>(terrainLoadBudget(updateParameters->terrainLoadMode).maxMeshTiles));
+        // A switch to a mode with a larger cover after the array was made: its storage is immutable,
+        // so make it again at the larger size, and rebuild every tile drawable so each mesh tile packs
+        // its DEM into a layer and the depth drawables (which hold the array by pointer) are remade.
+        if (wantedLayers > maxDEMArrayLayers) {
+            maxDEMArrayLayers = wantedLayers;
+            if (demTextureArray) {
+                if (layerGroup) {
+                    layerGroup->clearDrawables();
+                }
+                if (depthLayerGroup) {
+                    depthLayerGroup->clearDrawables();
+                    depthDirty = true;
+                }
+                tilesWithDrawables.clear();
+                demTextureArray.reset();
+                demArrayLayer.clear();
+                demArrayFreeLayers.clear();
+                demArrayNextLayer = 0;
+                drawableDemLayer.clear();
+                depthInstanceSignature = 0;
+            }
+        }
+    }
+#endif
     if (updateParameters) {
         hazeColor = updateParameters->terrainHazeColor;
         hazeRange = updateParameters->terrainHazeRange;
@@ -726,11 +782,16 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     // Make a texture for each loaded DEM tile related to the mesh tile set; a loaded tile
     // unrelated to it gets none. The DEM source's cover is not capped where the mesh is, so it
     // holds such tiles.
-    ++demUpdateCounter;
+    beginDEMFrame();
 #if MLN_RENDER_BACKEND_OPENGL
     // This frame's DEM data by tile, for packing a tile into the GL array once a mesh tile binds it
     std::unordered_map<UnwrappedTileID, const DEMData*> frameDEMData;
 #endif
+    // A texture whose tile the source no longer holds keeps no pointer to its data, so the pointer
+    // reads as changed when the tile comes back (finerDEMTexture)
+    for (auto& [id, texture] : demTextures) {
+        texture.data = nullptr;
+    }
     for (const auto& loaded : loadedDEMTiles(demSource)) {
         const DEMData* demData = loaded.data;
 #if MLN_RENDER_BACKEND_OPENGL
@@ -744,6 +805,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
             demDim = demData->dim;
             if (auto existing = demTextures.find(loaded.id); existing != demTextures.end()) {
                 existing->second.lastUsed = demUpdateCounter;
+                existing->second.data = demData;
                 // A neighbour that loaded after the texture was made has backfilled the border
                 // (RenderRasterDEMSource::onTileChanged), which the tile's edge samples. The
                 // image is shared and already changed; the copy on the GPU is not. Send it
@@ -770,7 +832,8 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
                     demTextures[loaded.id] = {.texture = texture,
                                               .dim = demData->dim,
                                               .lastUsed = demUpdateCounter,
-                                              .borderRevision = demData->getBorderRevision()};
+                                              .borderRevision = demData->getBorderRevision(),
+                                              .data = demData};
                 }
             }
         }
@@ -824,6 +887,22 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
 #endif
             it = demTextures.erase(it);
         }
+    }
+    // Put-together DEM textures (finerDEMTexture) that no layer has bound for a while, and the ones
+    // bound longest ago beyond the cap
+    for (auto it = demComposites.begin(); it != demComposites.end();) {
+        constexpr uint64_t idleFrames = 120;
+        it = it->second.sampledAt + idleFrames < demUpdateCounter ? demComposites.erase(it) : std::next(it);
+    }
+    while (demComposites.size() > maxDEMComposites) {
+        const auto oldest = std::min_element(
+            demComposites.begin(), demComposites.end(), [](const auto& a, const auto& b) {
+                return a.second.sampledAt < b.second.sampledAt;
+            });
+        if (oldest->second.sampledAt + 1 >= demUpdateCounter) {
+            break; // bound in the last frame: leaving it would only make it again
+        }
+        demComposites.erase(oldest);
     }
     // Cap the cache: ancestor/descendant relations accumulate while browsing
     // (zooming makes whole chains "related"), which previously grew past 2GB
@@ -912,13 +991,15 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
                 }
             }
             if (!demTexture) {
-                // No DEM at all yet: render the mesh flat with the placeholder
-                // DEM so the draped map still shows (a briefly flat area is
-                // less jarring than a hole in the terrain)
-                demTexture = getPlaceholderDEMTexture(context);
+                // No DEM at all yet: render the mesh on a coarse surface spanning the ground around
+                // it (updateGroundPlaceholders, after this loop), so the draped map still shows (a
+                // briefly smooth area is less jarring than a hole in the terrain, or than sky where
+                // the ground stands)
+                demTexture = groundPlaceholderTexture(context, unwrapped);
                 if (!demTexture) {
                     continue;
                 }
+                demCoords[3] = static_cast<float>(placeholderGrid);
             } else {
                 ancestorEntry->lastUsed = demUpdateCounter;
                 demTier = 1;
@@ -994,6 +1075,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
 #endif
         }
     }
+    updateGroundPlaceholders();
 
     // Debug-only, off by default: gate the whole above-ground check (per-frame free-camera +
     // elevation sampling) on the flag so it costs nothing unless explicitly enabled.
@@ -1006,7 +1088,8 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
     // set and rebuild the single instanced depth drawable only when that set changes (its
     // transforms refresh every frame in updateInstancedDepthUBO). Tiles without a packed DEM
     // array layer (-1) are skipped - they briefly miss depth occlusion, the same tolerance the
-    // old ancestor/placeholder fallback had.
+    // old ancestor/placeholder fallback had. Every other tile is an instance; the list is drawn
+    // in chunks of maxDepthInstances.
     {
         std::vector<DepthInstance> instances;
         instances.reserve(meshTiles.size());
@@ -1014,7 +1097,7 @@ void RenderTerrain::update(RenderOrchestrator& orchestrator,
         for (const auto& unwrapped : meshTiles) {
             const OverscaledTileID tileID(unwrapped.canonical.z, unwrapped.wrap, unwrapped.canonical);
             const auto lc = drawableDemLayer.find(tileID);
-            if (lc == drawableDemLayer.end() || lc->second < 0.0f || instances.size() >= maxDepthInstances) {
+            if (lc == drawableDemLayer.end() || lc->second < 0.0f) {
                 continue;
             }
             const auto cc = drawableDemCoords.find(tileID);
@@ -1301,7 +1384,8 @@ std::optional<double> RenderTerrain::getElevationForLatLng(const LatLng& latLng,
                                getExaggeration());
 }
 
-std::optional<RenderTerrain::TerrainData> RenderTerrain::getTerrainData(const UnwrappedTileID& tileID) const {
+std::optional<RenderTerrain::TerrainData> RenderTerrain::getTerrainData(const UnwrappedTileID& tileID,
+                                                                        gfx::Context& context) {
     // Find the DEM texture matching the requested tile, or its closest available ancestor
     const UnwrappedTileID* demTileID = nullptr;
     const DEMTextureEntry* entry = nullptr;
@@ -1313,7 +1397,34 @@ std::optional<RenderTerrain::TerrainData> RenderTerrain::getTerrainData(const Un
             entry = &candidateEntry;
         }
     }
+
+    // A DEM tile of the tile's own zoom or deeper under it is the best there is. Short of that, the
+    // DEM tiles loaded under the tile give it a finer texture than any ancestor, and the only one
+    // where there is no ancestor (a DEM that goes deeper than the tile's source, which is not
+    // asked for the tile's own zoom).
+    if (!entry || std::cmp_less(bestZoom, tileID.canonical.z)) {
+        if (auto* finer = finerDEMTexture(tileID, context, demTileID)) {
+            finer->sampledAt = demUpdateCounter;
+            const auto mapping = demTileMapping(tileID.canonical, tileID.canonical);
+            return TerrainData{
+                .demTexture = finer->texture,
+                .demCoords = {{mapping[0], mapping[1], mapping[2], 0.0f}},
+                .demDim = static_cast<float>(finer->dim),
+            };
+        }
+    }
+
     if (!entry || !entry->texture) {
+        // A tile on or under a mesh tile drawn on its ground placeholder stands on that placeholder,
+        // as the mesh does
+        for (const auto& [meshTile, placeholder] : groundPlaceholders) {
+            if (placeholder.texture && (meshTile == tileID || tileID.isChildOf(meshTile))) {
+                const auto mapping = demTileMapping(tileID.canonical, meshTile.canonical);
+                return TerrainData{.demTexture = placeholder.texture,
+                                   .demCoords = {{mapping[0], mapping[1], mapping[2], 0.0f}},
+                                   .demDim = static_cast<float>(placeholderGrid)};
+            }
+        }
         return std::nullopt;
     }
     // The layer is about to draw with this texture: keep it out of the next update()'s eviction
@@ -1332,27 +1443,214 @@ std::optional<RenderTerrain::TerrainData> RenderTerrain::getTerrainData(const Un
 
 namespace {
 
+// The packed bytes of `metres` under the unpack vector of `encoding`: Terrain-RGB and Terrarium both
+// hold a 24-bit integer in R, G and B, which decodes to integer * scale - offset.
+std::array<uint8_t, 3> packHeight(double metres, Tileset::RasterEncoding encoding) {
+    const bool terrarium = encoding == Tileset::RasterEncoding::Terrarium;
+    const double scale = terrarium ? 1.0 / 256.0 : 0.1;
+    const double offset = terrarium ? 32768.0 : 10000.0;
+    const auto value = static_cast<uint32_t>(std::clamp(std::lround((metres + offset) / scale), 0L, 0xffffffL));
+    return {static_cast<uint8_t>(value >> 16),
+            static_cast<uint8_t>((value >> 8) & 0xff),
+            static_cast<uint8_t>(value & 0xff)};
+}
+
 // The 1x1 DEM image of 0 m. dem_texel decodes a texel as R * u0 + G * u1 + B * u2 - u3 with the
 // unpack vector of the source's encoding, so a zero texel is -u3 (-10,000 m for Mapbox, -32,768 m
-// for Terrarium), not sea level.
+// for Terrarium), not sea level: 0 m packs to 1, 134, 160 for Mapbox and to 128, 0, 0 for Terrarium.
 PremultipliedImage flatDEMImage(Tileset::RasterEncoding encoding) {
     PremultipliedImage image(Size{1, 1});
-    if (encoding == Tileset::RasterEncoding::Terrarium) {
-        // 128 * 256 - 32768
-        image.data[0] = 128;
-        image.data[1] = 0;
-        image.data[2] = 0;
-    } else {
-        // 1 * 6553.6 + 134 * 25.6 + 160 * 0.1 - 10000
-        image.data[0] = 1;
-        image.data[1] = 134;
-        image.data[2] = 160;
-    }
+    const auto texel = packHeight(0.0, encoding);
+    std::copy(texel.begin(), texel.end(), image.data.get());
     image.data[3] = 255;
     return image;
 }
 
 } // namespace
+
+PremultipliedImage RenderTerrain::composeDEM(const UnwrappedTileID& tileID,
+                                             int32_t dim,
+                                             Tileset::RasterEncoding encoding,
+                                             const std::vector<DEMPiece>& pieces,
+                                             const DEMPiece* ancestor) {
+    const auto side = static_cast<uint32_t>(dim);
+    PremultipliedImage image({side, side});
+    uint8_t* const texels = image.data.get();
+    const auto set = [&](uint32_t x, uint32_t y, const std::array<uint8_t, 3>& rgb) {
+        uint8_t* px = texels + (static_cast<size_t>(y) * side + x) * 4;
+        px[0] = rgb[0];
+        px[1] = rgb[1];
+        px[2] = rgb[2];
+        px[3] = 255;
+    };
+
+    // Texels a finer tile has filled; the rest come from the ancestor or are 0 m
+    std::vector<bool> filled(static_cast<size_t>(side) * side, false);
+
+    // Shallowest first, so a deeper tile wins where they overlap
+    std::vector<const DEMPiece*> ordered;
+    ordered.reserve(pieces.size());
+    for (const auto& piece : pieces) {
+        ordered.push_back(&piece);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const DEMPiece* a, const DEMPiece* b) {
+        return a->id.canonical.z < b->id.canonical.z;
+    });
+    for (const auto* piece : ordered) {
+        const int depth = piece->id.canonical.z - tileID.canonical.z;
+        if (depth < 1 || depth > 30 || !piece->id.isChildOf(tileID)) {
+            continue;
+        }
+        const int64_t blocks = int64_t{1} << depth;
+        if (dim % blocks != 0 || piece->data->dim != dim) {
+            continue;
+        }
+        const auto span = static_cast<int32_t>(dim / blocks);
+        const auto x0 = static_cast<int32_t>(
+            (static_cast<int64_t>(piece->id.canonical.x) - (static_cast<int64_t>(tileID.canonical.x) << depth)) * span);
+        const auto y0 = static_cast<int32_t>(
+            (static_cast<int64_t>(piece->id.canonical.y) - (static_cast<int64_t>(tileID.canonical.y) << depth)) * span);
+        const auto* in = piece->data->getImage()->data.get();
+        const auto stride = static_cast<size_t>(piece->data->stride);
+        const auto& unpack = piece->data->getUnpackVector();
+        // The height of finer texel (sx, sy), past the 2 texel border, decoded as the shader does
+        const auto metres = [&](size_t sx, size_t sy) {
+            const uint8_t* px = in + ((sy + 2) * stride + sx + 2) * 4;
+            return px[0] * unpack[0] + px[1] * unpack[1] + px[2] * unpack[2] - unpack[3];
+        };
+        for (int32_t y = 0; y < span; ++y) {
+            for (int32_t x = 0; x < span; ++x) {
+                // The middle of the block of finer texels the tile's texel covers is the corner its four
+                // middle texels share, where the mesh reads their mean: no single finer texel sits there
+                const auto sx = static_cast<size_t>(x * blocks + blocks / 2 - 1);
+                const auto sy = static_cast<size_t>(y * blocks + blocks / 2 - 1);
+                const float mean = (metres(sx, sy) + metres(sx + 1, sy) + metres(sx, sy + 1) + metres(sx + 1, sy + 1)) /
+                                   4.0f;
+                const auto tx = static_cast<uint32_t>(x0 + x);
+                const auto ty = static_cast<uint32_t>(y0 + y);
+                set(tx, ty, packHeight(mean, encoding));
+                filled[static_cast<size_t>(ty) * side + tx] = true;
+            }
+        }
+    }
+
+    // What no finer tile covers: the ancestor, read smoothly as the mesh draws it, or 0 m
+    const bool fromAncestor = ancestor && ancestor->data->dim == dim;
+    const auto off = fromAncestor ? demSubTileOffset(tileID.canonical, ancestor->id.canonical) : DEMSubTileOffset{};
+    const auto flat = packHeight(0.0, encoding);
+    for (uint32_t y = 0; y < side; ++y) {
+        for (uint32_t x = 0; x < side; ++x) {
+            if (filled[static_cast<size_t>(y) * side + x]) {
+                continue;
+            }
+            if (fromAncestor) {
+                // The middle of the texel, in the tile's extent
+                const auto ex = (static_cast<float>(x) + 0.5f) / static_cast<float>(side) * util::EXTENT;
+                const auto ey = (static_cast<float>(y) + 0.5f) / static_cast<float>(side) * util::EXTENT;
+                set(x, y, packHeight(sampleDEM(*ancestor->data, off, ex, ey), encoding));
+            } else {
+                set(x, y, flat);
+            }
+        }
+    }
+    return image;
+}
+
+RenderTerrain::DEMComposite* RenderTerrain::finerDEMTexture(const UnwrappedTileID& tileID,
+                                                            gfx::Context& context,
+                                                            const UnwrappedTileID* ancestorID) {
+    // How many zoom levels under the tile are put together. A DEM tile deeper than that covers
+    // less than a texel of the tile's texture.
+    constexpr int maxDepth = 3;
+    const auto underTile = [&](const UnwrappedTileID& id) {
+        return std::cmp_greater(id.canonical.z, tileID.canonical.z) &&
+               std::cmp_less_equal(id.canonical.z, tileID.canonical.z + maxDepth) && id.isChildOf(tileID);
+    };
+
+    // The texture made earlier stands while the DEM data it was made from does
+    const auto made = demComposites.find(tileID);
+    const auto isSource = [&](const UnwrappedTileID& id, const DEMTextureEntry& entry) {
+        return std::any_of(made->second.sources.begin(), made->second.sources.end(), [&](const auto& source) {
+            return source.id == id && source.data == entry.data;
+        });
+    };
+    // Only DEM data the texture was not made from changes it. A tile the source has dropped since
+    // (no data) leaves the heights it gave in place: made again without it, they would go.
+    size_t count = 0;
+    bool unchanged = made != demComposites.end();
+    for (const auto& [id, entry] : demTextures) {
+        if (underTile(id)) {
+            ++count;
+            unchanged = unchanged && (!entry.data || isSource(id, entry));
+        }
+    }
+    if (count == 0) {
+        if (made != demComposites.end()) {
+            demComposites.erase(made);
+        }
+        return nullptr;
+    }
+    if (ancestorID) {
+        const auto& ancestorEntry = demTextures.at(*ancestorID);
+        unchanged = unchanged && (!ancestorEntry.data || isSource(*ancestorID, ancestorEntry));
+    }
+    if (unchanged) {
+        // Without a texture, the last try found nothing to put together from this data
+        return made->second.texture ? &made->second : nullptr;
+    }
+    // A few a frame: the texture made earlier, if any, stands until a later frame makes it again
+    if (compositesMadeThisFrame >= maxCompositesMadePerFrame) {
+        return made != demComposites.end() && made->second.texture ? &made->second : nullptr;
+    }
+    ++compositesMadeThisFrame;
+
+    DEMComposite entry{.texture = nullptr, .dim = 0, .sources = {}, .sampledAt = demUpdateCounter};
+    for (const auto& [id, demEntry] : demTextures) {
+        if (underTile(id) || (ancestorID && id == *ancestorID)) {
+            entry.sources.push_back({.id = id, .data = demEntry.data});
+        }
+    }
+
+    // Only a DEM tile the source still holds has data to read: a texture can outlive its tile
+    std::vector<DEMPiece> pieces;
+    DEMPiece ancestor{.id = tileID, .data = nullptr};
+    auto held = loadedDEMTiles(demSource);
+    for (const auto& [id, data] : demTilesForTesting) {
+        held.push_back({.id = id, .data = data});
+    }
+    for (const auto& loaded : held) {
+        if (underTile(loaded.id)) {
+            pieces.push_back({.id = loaded.id, .data = loaded.data});
+        } else if (ancestorID && loaded.id == *ancestorID) {
+            ancestor = {.id = loaded.id, .data = loaded.data};
+        }
+    }
+    // With no DEM tile held under the tile, or no data to fill the rest of it from where an ancestor's
+    // texture stands, the ancestor's texture stays the one to bind
+    // Finer tiles that cover the whole tile need no ancestor
+    std::bitset<(1 << maxDepth) * (1 << maxDepth)> covered;
+    constexpr size_t cells = size_t{1} << maxDepth;
+    for (const auto& piece : pieces) {
+        const int depth = piece.id.canonical.z - tileID.canonical.z;
+        const size_t span = cells >> depth;
+        const auto x0 = static_cast<size_t>(piece.id.canonical.x - (tileID.canonical.x << depth)) * span;
+        const auto y0 = static_cast<size_t>(piece.id.canonical.y - (tileID.canonical.y << depth)) * span;
+        for (size_t y = 0; y < span; ++y) {
+            for (size_t x = 0; x < span; ++x) {
+                covered.set((y0 + y) * cells + x0 + x);
+            }
+        }
+    }
+    if (!pieces.empty() && (!ancestorID || ancestor.data || covered.all())) {
+        entry.dim = pieces.front().data->dim;
+        entry.texture = createDEMTexture(
+            context,
+            DEMData(composeDEM(tileID, entry.dim, demEncoding, pieces, ancestor.data ? &ancestor : nullptr),
+                    demEncoding));
+    }
+    DEMComposite& stored = demComposites.insert_or_assign(tileID, std::move(entry)).first->second;
+    return stored.texture ? &stored : nullptr;
+}
 
 const std::shared_ptr<gfx::Texture2D>& RenderTerrain::getPlaceholderDEMTexture(gfx::Context& context) {
     if (!placeholderDEMTexture) {
@@ -1374,6 +1672,230 @@ const std::shared_ptr<gfx::Texture2D>& RenderTerrain::getPlaceholderDEMTexture(g
 #endif
     }
     return placeholderDEMTexture;
+}
+
+namespace {
+
+// The ground at five points along each edge of a tile, corners included, [x][y] from the north-west
+// corner in quarters of the tile; the middle points are unused
+using EdgeHeights = std::array<std::array<float, 5>, 5>;
+
+// The placeholder DEM image of a tile: placeholderGrid pixels a side behind the 2-texel border
+// get_elevation reads, so texel t holds the height at (t - 1.5) / placeholderGrid across the tile.
+// The heights are the Coons patch of the edges, each linear between its five points and carried on
+// past its ends for the texels outside the tile, which get_elevation mixes in at the edges: it meets
+// every edge, and is flat when they are.
+PremultipliedImage placeholderImage(const EdgeHeights& edges, int grid, Tileset::RasterEncoding encoding) {
+    const auto along = [](const std::array<float, 5>& points, double t) {
+        const double s = t * 4.0;
+        const int k = std::min(static_cast<int>(s), 3);
+        return points[k] + (points[k + 1] - points[k]) * (s - k);
+    };
+    std::array<float, 5> north;
+    std::array<float, 5> south;
+    std::array<float, 5> west;
+    std::array<float, 5> east;
+    for (size_t k = 0; k < 5; ++k) {
+        north[k] = edges[k][0];
+        south[k] = edges[k][4];
+        west[k] = edges[0][k];
+        east[k] = edges[4][k];
+    }
+    const auto size = static_cast<uint32_t>(grid + 4);
+    PremultipliedImage image(Size{size, size});
+    for (uint32_t ty = 0; ty < size; ++ty) {
+        const double v = (ty - 1.5) / grid;
+        for (uint32_t tx = 0; tx < size; ++tx) {
+            const double u = (tx - 1.5) / grid;
+            const double height = (1 - v) * along(north, u) + v * along(south, u) + (1 - u) * along(west, v) +
+                                  u * along(east, v) -
+                                  ((1 - u) * (1 - v) * edges[0][0] + u * (1 - v) * edges[4][0] +
+                                   (1 - u) * v * edges[0][4] + u * v * edges[4][4]);
+            const auto texel = packHeight(height, encoding);
+            uint8_t* px = image.data.get() + (ty * size + tx) * 4;
+            std::copy(texel.begin(), texel.end(), px);
+            px[3] = 255;
+        }
+    }
+    return image;
+}
+
+// The world point (0 to 1 across the world) just outside a tile's edge at [x][y] of EdgeHeights
+Point<double> justOutside(const UnwrappedTileID& tileID, int x, int y) {
+    constexpr double outside = 1.0 / 512.0; // of the tile's width
+    const double tiles = std::exp2(tileID.canonical.z);
+    const auto at = [&](int k) {
+        return k == 0 ? -outside : k == 4 ? 1.0 + outside : k / 4.0;
+    };
+    return {(tileID.canonical.x + tileID.wrap * tiles + at(x)) / tiles, (tileID.canonical.y + at(y)) / tiles};
+}
+
+bool onTheEdge(int x, int y) {
+    return x == 0 || x == 4 || y == 0 || y == 4;
+}
+
+bool tileContains(const UnwrappedTileID& tileID, const Point<double>& world) {
+    const double tiles = std::exp2(tileID.canonical.z);
+    return std::floor(world.x * tiles) == tileID.canonical.x + tileID.wrap * tiles &&
+           std::floor(world.y * tiles) == tileID.canonical.y;
+}
+
+} // namespace
+
+const std::shared_ptr<gfx::Texture2D>& RenderTerrain::groundPlaceholderTexture(gfx::Context& context,
+                                                                               const UnwrappedTileID& tileID) {
+    auto& placeholder = groundPlaceholders[tileID];
+    if (!placeholder.texture) {
+        auto image = std::make_shared<PremultipliedImage>(placeholderImage({}, placeholderGrid, demEncoding));
+        placeholder.image.assign(image->data.get(), image->data.get() + image->bytes());
+        placeholder.texture = context.createTexture2D();
+        placeholder.texture->setImage(std::move(image));
+        placeholder.texture->setSamplerConfiguration({.filter = gfx::TextureFilterType::Nearest,
+                                                      .wrapU = gfx::TextureWrapType::Clamp,
+                                                      .wrapV = gfx::TextureWrapType::Clamp});
+    }
+    return placeholder.texture;
+}
+
+void RenderTerrain::updateGroundPlaceholders() {
+    std::erase_if(groundPlaceholders, [&](const auto& placeholder) {
+        const auto& id = placeholder.first;
+        const auto drawn = tilesWithDrawables.find(OverscaledTileID(id.canonical.z, id.wrap, id.canonical));
+        return drawn == tilesWithDrawables.end() || drawn->second.tier != 0;
+    });
+    if (groundPlaceholders.empty()) {
+        return;
+    }
+
+    // This frame's loaded DEM, read at a point from the deepest tile that covers it
+    std::unordered_map<UnwrappedTileID, const DEMData*> loaded;
+    int maxZoom = -1;
+    for (const auto& tile : loadedDEMTiles(demSource)) {
+        loaded.emplace(tile.id, tile.data);
+        maxZoom = std::max(maxZoom, static_cast<int>(tile.id.canonical.z));
+    }
+    const auto groundAt = [&](const Point<double>& world) -> std::optional<float> {
+        for (int z = maxZoom; z >= 0; --z) {
+            const double tiles = std::exp2(z);
+            const double x = std::floor(world.x * tiles);
+            const double y = std::floor(world.y * tiles);
+            if (y < 0.0 || y >= tiles) {
+                return std::nullopt;
+            }
+            const auto found = loaded.find(
+                UnwrappedTileID(static_cast<uint8_t>(z), static_cast<int64_t>(x), static_cast<int64_t>(y)));
+            if (found != loaded.end()) {
+                return sampleDEM(*found->second,
+                                 {.scale = 1.0f, .dx = 0.0f, .dy = 0.0f},
+                                 static_cast<float>((world.x * tiles - x) * util::EXTENT),
+                                 static_cast<float>((world.y * tiles - y) * util::EXTENT));
+            }
+        }
+        return std::nullopt;
+    };
+
+    // The loaded ground just outside each tile's edges, and its mean
+    struct Waiting {
+        UnwrappedTileID id;
+        GroundPlaceholder* placeholder;
+        std::array<std::array<std::optional<float>, 5>, 5> ground{};
+        std::optional<double> mean;
+    };
+    std::vector<Waiting> waiting;
+    waiting.reserve(groundPlaceholders.size());
+    for (auto& [id, placeholder] : groundPlaceholders) {
+        Waiting& tile = waiting.emplace_back(
+            Waiting{.id = id, .placeholder = &placeholder, .ground = {}, .mean = std::nullopt});
+        double sum = 0.0;
+        int count = 0;
+        for (int x = 0; x <= 4; ++x) {
+            for (int y = 0; y <= 4; ++y) {
+                if (!onTheEdge(x, y)) {
+                    continue;
+                }
+                tile.ground[x][y] = groundAt(justOutside(id, x, y));
+                if (tile.ground[x][y]) {
+                    sum += *tile.ground[x][y];
+                    ++count;
+                }
+            }
+        }
+        if (count > 0) {
+            tile.mean = sum / count;
+        }
+    }
+    // A tile with none around takes the mean of the waiting tiles around it that have one, a ring of
+    // tiles at a time, so a stretch of waiting tiles stands at the height of the ground at its edge
+    for (bool spread = true; spread;) {
+        spread = false;
+        std::vector<std::pair<Waiting*, double>> ring;
+        for (auto& tile : waiting) {
+            if (tile.mean) {
+                continue;
+            }
+            double sum = 0.0;
+            int count = 0;
+            for (int x = 0; x <= 4; ++x) {
+                for (int y = 0; y <= 4; ++y) {
+                    if (!onTheEdge(x, y)) {
+                        continue;
+                    }
+                    const auto point = justOutside(tile.id, x, y);
+                    for (const auto& other : waiting) {
+                        if (other.mean && tileContains(other.id, point)) {
+                            sum += *other.mean;
+                            ++count;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (count > 0) {
+                ring.emplace_back(&tile, sum / count);
+            }
+        }
+        for (const auto& [tile, mean] : ring) {
+            tile->mean = mean;
+            spread = true;
+        }
+    }
+
+    // Each edge point with no loaded ground stands at the tile's mean
+    for (auto& tile : waiting) {
+        const auto mean = static_cast<float>(tile.mean ? *tile.mean : nearbyDEMHeight(tile.id));
+        EdgeHeights edges{};
+        for (int x = 0; x <= 4; ++x) {
+            for (int y = 0; y <= 4; ++y) {
+                edges[x][y] = tile.ground[x][y].value_or(mean);
+            }
+        }
+        // Packed under the unpack vector in force, so a new encoding (see getPlaceholderDEMTexture)
+        // changes the texels too
+        auto image = std::make_shared<PremultipliedImage>(placeholderImage(edges, placeholderGrid, demEncoding));
+        auto& placeholder = *tile.placeholder;
+        if (!std::equal(placeholder.image.begin(),
+                        placeholder.image.end(),
+                        image->data.get(),
+                        image->data.get() + image->bytes())) {
+            placeholder.image.assign(image->data.get(), image->data.get() + image->bytes());
+            placeholder.texture->setImage(std::move(image));
+#if MLN_RENDER_BACKEND_OPENGL
+            // OpenGL uploads at once; the other backends do it when the texture is next bound
+            placeholder.texture->upload();
+#endif
+        }
+    }
+}
+
+double RenderTerrain::nearbyDEMHeight(const UnwrappedTileID& tileID) const {
+    if (demSource && demSource->baseImpl->type == style::SourceType::RasterDEM) {
+        constexpr int nearbyLevels = 3;
+        if (const auto range = static_cast<const RenderRasterDEMSource*>(demSource)->getNearbyElevationRange(
+                tileID.canonical, nearbyLevels)) {
+            return (static_cast<double>(range->min) + range->max) / 2.0;
+        }
+    }
+    return 0.0;
 }
 
 void RenderTerrain::renderDepth(RenderOrchestrator& orchestrator,
@@ -1835,19 +2357,20 @@ void RenderTerrain::freeDEMArrayLayer(const UnwrappedTileID& id) {
     }
 }
 
-// Build the single instanced depth drawable covering the current depthInstances: the shared
-// depth mesh drawn N times, with a_instance = [0..N-1] selecting each tile's slot in the
-// TerrainDepthInstanceUBO array (filled per frame in updateInstancedDepthUBO). No tile id is
-// set, so the terrain tweaker skips it; no gfx textures, since the DEM array is bound manually
-// in renderDepth. Called only when the tile set changes.
+// Build the instanced depth drawables covering the current depthInstances: the shared depth
+// mesh drawn N times, with a_instance = [0..N-1] selecting each tile's slot in the
+// TerrainDepthInstanceUBO array (filled per frame in updateInstancedDepthUBO). The uniform block
+// holds maxDepthInstances, so a larger set is split into chunks, one drawable per chunk, named
+// by chunk index. No tile id is set, so the terrain tweaker skips them; no gfx textures, since
+// the DEM array is bound manually in renderDepth. Called only when the tile set changes.
 void RenderTerrain::rebuildInstancedDepthDrawable(gfx::Context& context, gfx::ShaderRegistry& shaders) {
     auto* depthLg = static_cast<LayerGroup*>(depthLayerGroup.get());
     if (!depthLg) {
         return;
     }
     depthLg->clearDrawables();
-    const std::size_t n = depthInstances.size();
-    if (n == 0 || !demTextureArray || !demTextureArray->valid()) {
+    const std::size_t total = depthInstances.size();
+    if (total == 0 || !demTextureArray || !demTextureArray->valid()) {
         return;
     }
 
@@ -1859,43 +2382,47 @@ void RenderTerrain::rebuildInstancedDepthDrawable(gfx::Context& context, gfx::Sh
     if (!shader) {
         return;
     }
-    auto builder = context.createDrawableBuilder("terrain-depth-instanced");
-    if (!builder) {
-        return;
-    }
-    builder->setShader(shader);
-    builder->setRenderPass(RenderPass::Translucent);
-    builder->setDepthType(gfx::DepthMaskType::ReadWrite);
-    builder->setColorMode(gfx::ColorMode::unblended());
-    builder->setEnableDepth(true);
-    builder->setIs3D(true);
 
-    std::vector<uint8_t> vtx(depthMeshRef.vertices.size() * sizeof(int16_t));
-    std::memcpy(vtx.data(), depthMeshRef.vertices.data(), vtx.size());
-    builder->setRawVertices(std::move(vtx), depthMeshRef.vertexCount, gfx::AttributeDataType::Short4);
-
-    SegmentVector segs;
-    segs.emplace_back(0, 0, depthMeshRef.vertexCount, depthMeshRef.indexCount);
-    builder->setSegments(gfx::Triangles(), depthMeshRef.indices, segs.data(), segs.size());
-
-    // Per-instance index attribute (divisor 1). Its element count is the instance count the
-    // GL backend draws (drawInstanced uses instanceAttrs->getMinCount()).
-    auto instAttrs = context.createVertexAttributeArray();
-    if (const auto& a = instAttrs->set(shaders::idTerrainInstanceVertexAttribute)) {
-        for (std::size_t i = 0; i < n; ++i) {
-            a->set(i, static_cast<float>(i));
+    for (std::size_t first = 0, chunk = 0; first < total; first += maxDepthInstances, ++chunk) {
+        const std::size_t n = std::min<std::size_t>(maxDepthInstances, total - first);
+        auto builder = context.createDrawableBuilder(std::string(depthDrawableNamePrefix) + std::to_string(chunk));
+        if (!builder) {
+            return;
         }
-    }
-    builder->setInstanceAttributes(std::move(instAttrs));
+        builder->setShader(shader);
+        builder->setRenderPass(RenderPass::Translucent);
+        builder->setDepthType(gfx::DepthMaskType::ReadWrite);
+        builder->setColorMode(gfx::ColorMode::unblended());
+        builder->setEnableDepth(true);
+        builder->setIs3D(true);
 
-    builder->flush(context);
-    auto drawables = builder->clearDrawables();
-    if (!drawables.empty()) {
-        // Bind the packed DEM array as u_dem_array (slot idTerrainDEMArrayTexture); DrawableGL
-        // binds it in bindTextures() with the program active, using the shader sampler location.
-        static_cast<gl::DrawableGL&>(*drawables[0])
-            .setArrayTexture(demTextureArray.get(), shaders::idTerrainDEMArrayTexture);
-        depthLg->addDrawable(std::move(drawables[0]));
+        std::vector<uint8_t> vtx(depthMeshRef.vertices.size() * sizeof(int16_t));
+        std::memcpy(vtx.data(), depthMeshRef.vertices.data(), vtx.size());
+        builder->setRawVertices(std::move(vtx), depthMeshRef.vertexCount, gfx::AttributeDataType::Short4);
+
+        SegmentVector segs;
+        segs.emplace_back(0, 0, depthMeshRef.vertexCount, depthMeshRef.indexCount);
+        builder->setSegments(gfx::Triangles(), depthMeshRef.indices, segs.data(), segs.size());
+
+        // Per-instance index attribute (divisor 1). Its element count is the instance count the
+        // GL backend draws (drawInstanced uses instanceAttrs->getMinCount()).
+        auto instAttrs = context.createVertexAttributeArray();
+        if (const auto& a = instAttrs->set(shaders::idTerrainInstanceVertexAttribute)) {
+            for (std::size_t i = 0; i < n; ++i) {
+                a->set(i, static_cast<float>(i));
+            }
+        }
+        builder->setInstanceAttributes(std::move(instAttrs));
+
+        builder->flush(context);
+        auto drawables = builder->clearDrawables();
+        if (!drawables.empty()) {
+            // Bind the packed DEM array as u_dem_array (slot idTerrainDEMArrayTexture); DrawableGL
+            // binds it in bindTextures() with the program active, using the shader sampler location.
+            static_cast<gl::DrawableGL&>(*drawables[0])
+                .setArrayTexture(demTextureArray.get(), shaders::idTerrainDEMArrayTexture);
+            depthLg->addDrawable(std::move(drawables[0]));
+        }
     }
 }
 
@@ -1905,9 +2432,9 @@ void RenderTerrain::rebuildInstancedDepthDrawable(gfx::Context& context, gfx::Sh
 // as the array the shader indexes by a_instance.
 void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
     auto* depthLg = static_cast<LayerGroup*>(depthLayerGroup.get());
-    const std::size_t n = depthInstances.size();
+    const std::size_t total = depthInstances.size();
 
-    if (!depthLg || n == 0) {
+    if (!depthLg || total == 0) {
         return;
     }
     auto& context = parameters.context;
@@ -1915,26 +2442,33 @@ void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
     // The shader declares the block as a fixed array u_inst[TERRAIN_MAX_INSTANCES]
     // (== maxDepthInstances), so GLES requires the bound buffer/range to be at least
     // that full static size (sizeof(UBO) * maxDepthInstances). Allocate the whole block
-    // and fill only the first n entries; the rest stay zero-initialized. Sizing the
-    // buffer to n instead triggers "Bound buffer is too small" and the draw is dropped.
-    std::vector<shaders::TerrainDepthInstanceUBO> arr(maxDepthInstances);
-    for (std::size_t i = 0; i < n; ++i) {
-        const auto& inst = depthInstances[i];
-        mat4 m = parameters.matrixForTile(inst.tileID.toUnwrapped());
-#if !MLN_RENDER_BACKEND_OPENGL
-        matrix::remapClipZToUnitRange(m);
-#endif
-        arr[i].matrix = util::cast<float>(m);
-        arr[i].dem_coords = inst.demCoords;
-        arr[i].dem_layer = inst.demLayer;
-        arr[i].skirt_edges = inst.skirtEdges;
-        arr[i].pad2 = arr[i].pad3 = 0.0f;
-    }
+    // per chunk and fill only its used entries; the rest stay zero-initialized. Sizing the
+    // buffer to the count instead triggers "Bound buffer is too small" and the draw is dropped.
+    const std::size_t chunks = (total + maxDepthInstances - 1) / maxDepthInstances;
     const std::size_t bytes = sizeof(shaders::TerrainDepthInstanceUBO) * maxDepthInstances;
-    if (!depthInstanceUBO || depthInstanceUBO->getSize() < bytes) {
-        depthInstanceUBO = context.createUniformBuffer(arr.data(), bytes, false, true);
-    } else {
-        depthInstanceUBO->update(arr.data(), bytes);
+    depthInstanceUBOs.resize(chunks);
+    for (std::size_t chunk = 0; chunk < chunks; ++chunk) {
+        std::vector<shaders::TerrainDepthInstanceUBO> arr(maxDepthInstances);
+        const std::size_t first = chunk * maxDepthInstances;
+        const std::size_t n = std::min<std::size_t>(maxDepthInstances, total - first);
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto& inst = depthInstances[first + i];
+            mat4 m = parameters.matrixForTile(inst.tileID.toUnwrapped());
+#if !MLN_RENDER_BACKEND_OPENGL
+            matrix::remapClipZToUnitRange(m);
+#endif
+            arr[i].matrix = util::cast<float>(m);
+            arr[i].dem_coords = inst.demCoords;
+            arr[i].dem_layer = inst.demLayer;
+            arr[i].skirt_edges = inst.skirtEdges;
+            arr[i].pad2 = arr[i].pad3 = 0.0f;
+        }
+        auto& ubo = depthInstanceUBOs[chunk];
+        if (!ubo || ubo->getSize() < bytes) {
+            ubo = context.createUniformBuffer(arr.data(), bytes, false, true);
+        } else {
+            ubo->update(arr.data(), bytes);
+        }
     }
 
     // Shared evaluated props (unpack / exaggeration / skirt offset), same as the tweaker.
@@ -1951,8 +2485,17 @@ void RenderTerrain::updateInstancedDepthUBO(PaintParameters& parameters) {
                                                         .pad4 = 0.0f};
 
     depthLg->visitDrawables([&](gfx::Drawable& drawable) {
+        // The drawable's name ends in its chunk index (see rebuildInstancedDepthDrawable).
+        const auto& name = drawable.getName();
+        if (!name.starts_with(depthDrawableNamePrefix)) {
+            return;
+        }
+        const std::size_t chunk = std::strtoul(name.c_str() + depthDrawableNamePrefix.size(), nullptr, 10);
+        if (chunk >= depthInstanceUBOs.size()) {
+            return;
+        }
         auto& u = drawable.mutableUniformBuffers();
-        u.set(shaders::idTerrainDrawableUBO, depthInstanceUBO);
+        u.set(shaders::idTerrainDrawableUBO, depthInstanceUBOs[chunk]);
         u.createOrUpdate(shaders::idTerrainEvaluatedPropsUBO, &propsUBO, context);
     });
 }

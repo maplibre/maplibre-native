@@ -48,8 +48,9 @@ Terrain rendering enables draping the map over 3D elevation data from Digital El
 - **Layer Draping**: background, fill, line, raster, hillshade, and color-relief
   layers render into per-tile render targets draped over the terrain mesh
 - **Elevated Layers**: symbol, circle, heatmap, and fill-extrusion layers sample the
-  DEM in their vertex shaders and are displaced by the terrain elevation. **Caveat:
-  fill-extrusion elevation is GL/WebGPU only** - see the backend parity section.
+  DEM in their vertex shaders and are displaced by the terrain elevation, on all four
+  backends. The wall pattern of a patterned fill-extrusion is still shifted against
+  maplibre-gl-js.
   **Heatmap caveat:** kernels are elevated by their centre only, and the colour-ramp
   composite is still a screen-space pass that draws over everything.
   **Circle and heatmap occlusion:** a circle or heatmap kernel whose centre is behind terrain is
@@ -212,7 +213,10 @@ The terrain system consists of several key components:
 7. **Elevated (non-draped) Layers** (`RenderTerrain::getTerrainData`)
    - Symbol, circle, and fill-extrusion tweakers bind the covering DEM tile's
      texture per drawable, with ancestor-tile fallback and a 1x1 placeholder
-     when no tile is loaded
+     when no tile is loaded. A tile shallower than the DEM tiles loaded under it
+     (a label source that stops at zoom 12 over a DEM that goes to zoom 13) has
+     none of its own, so a texture is put together from those DEM tiles, up to
+     three zoom levels down (`RenderTerrain::finerDEMTexture`)
    - Their vertex shaders call the shared `get_elevation()` prelude helper,
      which does manual bilinear interpolation on DEM pixel centers using the
      2px backfilled tile border, matching maplibre-gl-js. The four corner texels are
@@ -298,6 +302,13 @@ Implemented:
 - Elevation for the non-draped layers: symbol (icon/SDF/text-and-icon), circle,
   heatmap, and fill-extrusion on all four backends, via the shared `get_elevation()`
   prelude helper and per-drawable DEM bindings
+- `symbol-height-offset` and `symbol-height-anchor` (gl-js 6.6.0): a symbol layer's
+  anchors are raised by the offset in meters. With the default `ground` anchor the
+  offset is added to the terrain height under the symbol, as in the shader, the
+  collision index and line labels; with `absolute` it is measured from sea level and
+  the DEM is not sampled for that layer (the occlusion test against the terrain still
+  applies). Constants and zoom expressions only; feature-dependent offsets are not
+  supported yet
 - Style parsing of the `terrain` root property (`source`, `exaggeration`) per the
   style spec, with exaggeration applied as styled (1.0 = true scale)
 - CPU elevation queries (`RenderTerrain::getElevation`) with DEM tile ancestor
@@ -423,9 +434,8 @@ only calls `setTexture` when `parameters.terrain` exists, and `get_elevation`
 early-returns on `dem_enabled == 0`, so the declared-but-unbound argument is
 never sampled.
 
-The **pattern** FE variants still do not elevate, on any backend - GL's
-`fill_extrusion_pattern.vertex.glsl` has no `u_dem` either, so Metal matches.
-Worth closing on all four backends together rather than diverging here.
+*(Superseded by #5103: the pattern FE variants now elevate on every backend. Their wall
+pattern is still shifted against maplibre-gl-js.)*
 
 *(Historical analysis below, kept for the record.)*
 
@@ -1839,6 +1849,23 @@ mapView.terrainSkirtLength = .none     // no skirts, for a transparent backgroun
 
 Set it after the style has loaded (`mapView(_:didFinishLoading:)`); loading a style replaces the
 terrain. A style whose JSON has a `terrain` object starts with it set.
+
+The map also answers the height of the drawn ground and takes the camera from an eye position, on
+Android and iOS:
+
+```kotlin
+val height: Double? = map.getTerrainElevation(LatLng(45.9763, 7.6586)) // null until the DEM has loaded
+map.setFieldOfView(60.0) // set before the eye position
+map.setCameraFromEye(center, centerAltitude, eye, eyeAltitude)
+```
+
+```swift
+let height = mapView.terrainElevation(at: coordinate)?.doubleValue
+mapView.fieldOfView = 60
+mapView.setCenter(center, centerAltitude: 2700, fromEyeCoordinate: eye, eyeAltitude: 3100)
+```
+
+The mdBook page `docs/mdbook/src/terrain.md` and the Android and iOS example pages describe these for users.
 
 ### Saving and restoring the camera
 

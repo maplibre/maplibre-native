@@ -123,6 +123,11 @@ Converter<PropertyValue<std::vector<TextVariableAnchorType>>>::operator()(conver
                                                                           bool) const;
 template std::optional<PropertyValue<SymbolPlacementType>> Converter<PropertyValue<SymbolPlacementType>>::operator()(
     conversion::Convertible const&, conversion::Error&, bool, bool) const;
+template std::optional<PropertyValue<SymbolHeightAnchorType>>
+Converter<PropertyValue<SymbolHeightAnchorType>>::operator()(conversion::Convertible const&,
+                                                             conversion::Error&,
+                                                             bool,
+                                                             bool) const;
 template std::optional<PropertyValue<SymbolZOrderType>> Converter<PropertyValue<SymbolZOrderType>>::operator()(
     conversion::Convertible const&, conversion::Error&, bool, bool) const;
 template std::optional<PropertyValue<TextJustifyType>> Converter<PropertyValue<TextJustifyType>>::operator()(

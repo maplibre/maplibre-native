@@ -146,6 +146,7 @@ RenderTarget::DrapeCoverage RenderTarget::computeDrapeCoverage(RenderOrchestrato
                                                                const PaintParameters& parameters) const {
     DrapeCoverage coverage;
     coverage.totalGroups = 0;
+    coverage.contentHash += parameters.drapeBackgroundHash;
     // Integer tile-zoom only, NOT the continuous zoom: a drape tile's rasterized content
     // is stable within a zoom level, so a pinch within one level must not invalidate it
     // every frame. Crossing an integer zoom changes the covering tiles (contentHash) and

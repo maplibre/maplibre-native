@@ -3,6 +3,7 @@
 #include <mln/test/map_adapter.hpp>
 
 #include <mln/gfx/backend_scope.hpp>
+#include <mln/gfx/context.hpp>
 #include <mln/gfx/headless_frontend.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
@@ -17,6 +18,7 @@
 #include <mln/util/tileset.hpp>
 
 #include <chrono>
+#include <cstdio>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -341,4 +343,64 @@ TEST(TerrainExaggeration, ATileJSONForASourceTakingAnotherOnesPlaceStartsAgain) 
     style.addSource(std::make_unique<style::RasterDEMSource>("dem", "http://example.com/dem.json", 256));
     style.setTerrain(std::make_unique<style::Terrain>("dem", 1.0f));
     EXPECT_LT(differingPixels(swapped.settleContinuous(), expected), 50u);
+}
+
+// The style spec's minimum is 0: a negative value is invalid and terrain is left out, as it is for any
+// other invalid terrain, so the map draws flat. It used to draw nothing at all.
+TEST(TerrainExaggeration, ANegativeExaggerationDrawsTheMapFlat) {
+    const auto image = loadedFrame(-3.0f);
+    size_t red = 0;
+    for (size_t i = 0; i < image.bytes(); i += 4) {
+        red += image.data[i] > 200 && image.data[i + 1] < 80 && image.data[i + 2] < 80 ? 1 : 0;
+    }
+    EXPECT_GT(red, 1000u) << "the band over the ridge is drawn";
+}
+
+// A large exaggeration stands every tile of hilly ground up into the view, so the mesh cover took in
+// every tile out to the horizon, hundreds of thousands of them a frame, to keep a few dozen: this
+// still took minutes. The cover now stops at the tiles it can keep.
+TEST(TerrainExaggeration, ALargeExaggerationDrawsInSeconds) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    // Hills from 0 to 3000 m in every tile, Terrain-RGB
+    PremultipliedImage hills({demTileSize, demTileSize});
+    for (uint32_t y = 0; y < demTileSize; ++y) {
+        for (uint32_t x = 0; x < demTileSize; ++x) {
+            const double metres = 1500.0 + 1500.0 * std::sin(x * 0.1) * std::cos(y * 0.1);
+            const auto value = static_cast<uint32_t>(std::lround((metres + 10000.0) * 10.0));
+            uint8_t* px = hills.data.get() + (y * demTileSize + x) * 4;
+            px[0] = static_cast<uint8_t>((value >> 16) & 0xff);
+            px[1] = static_cast<uint8_t>((value >> 8) & 0xff);
+            px[2] = static_cast<uint8_t>(value & 0xff);
+            px[3] = 255;
+        }
+    }
+    const auto tile = std::make_shared<std::string>(encodePNG(hills));
+    fileSource->tileResponse = [&](const Resource&) {
+        Response res;
+        res.data = tile;
+        return res;
+    };
+    HeadlessFrontend frontend{{384, 384}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "sources": {"dem": {"type": "raster-dem", "tiles": ["http://example.com/dem/{z}-{x}-{y}.png"],
+                          "maxzoom": 12, "tileSize": 256}},
+      "terrain": {"source": "dem", "exaggeration": 1000},
+      "layers": [{"id": "background", "type": "background", "paint": {"background-color": "white"}}]
+    })STYLE");
+    map.setCenterClampedToGround(true);
+    map.jumpTo(CameraOptions().withCenter(LatLng{centreLat, centreLon}).withZoom(13.0).withPitch(60.0));
+
+    const auto start = std::chrono::steady_clock::now();
+    const auto result = frontend.render(map);
+    const auto seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    std::printf("exaggeration 1000: %.1f s to the frame\n", seconds);
+    EXPECT_TRUE(result.image.valid());
+    EXPECT_GT(result.stats.numDEMTexturesCreated, 0) << "the terrain was drawn";
+    EXPECT_LT(seconds, 30.0);
 }

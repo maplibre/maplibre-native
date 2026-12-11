@@ -4,6 +4,7 @@ MapLibre welcomes participation and contributions from everyone. Please read [`M
 
 ## main
 
+- With a custom style layer (`MLNCustomStyleLayer`) or a plug-in layer drawn after fill extrusions and before symbol layers, or one that turns on culling itself, labels are no longer drawn with half of every glyph missing. The Metal render pass forgot the cull mode it had set when it handed the encoder to the layer, and the labels after it kept the back-face culling of the extrusions.
 - With 3D terrain on, an `MLNImageSource` given a new image or new corners shows the change on the terrain at once, instead of keeping its first image.
 - With 3D terrain, a map pitched at or just under the level-of-detail pitch threshold (60 degrees) no longer shows the sky through the far corners of the view. Such a view needs more mesh tiles than the load mode's cap when the mesh is no deeper than the DEM, and the farthest were dropped.
 - Add `MLNMapView.fieldOfView`, the vertical field of view of the map’s camera in degrees, and `-[MLNMapView setCenterCoordinate:centerAltitude:fromEyeCoordinate:eyeAltitude:]`, which puts the camera at an eye position looking at a point, above the eye included.

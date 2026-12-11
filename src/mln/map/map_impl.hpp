@@ -122,6 +122,9 @@ public:
     /// from the moved one.
     double renderedCenterAltitude = 0.0;
     double frameCenterAltitude = 0.0;
+    /// The same for the lowest ground the far plane reaches down to (lowestDrawnGround)
+    double renderedLowestGround = 0.0;
+    double frameLowestGround = 0.0;
     int stillFramesForCenterClamp = 0;
 
     double tileLodMinRadius = 3;
@@ -223,6 +226,9 @@ public:
     /// The renderer's terrain heights, copied for this side (onTerrainElevationIndexChanged); null
     /// without terrain. Map's terrain projection reads it so it never waits on the renderer.
     std::shared_ptr<const TerrainElevationIndex> terrainElevationIndex;
+    /// The lowest ground the terrain mesh draws, where it is below sea level, else 0: where the far
+    /// plane reaches down to (TransformState::setLowestGround).
+    double lowestDrawnGround() const;
     bool debugAboveGroundLog = false;
 };
 

@@ -78,6 +78,11 @@ enum class SymbolPlacementType : uint8_t {
     LineCenter
 };
 
+enum class SymbolHeightAnchorType : uint8_t {
+    Ground,
+    Absolute
+};
+
 enum class SymbolZOrderType : uint8_t {
     Auto,
     ViewportY,

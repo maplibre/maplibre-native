@@ -84,6 +84,12 @@ struct TileCoverParameters {
     /// (the default) covers all the ground in view. Only read where the cover varies its zoom:
     /// past `tileLodPitchThreshold`, or at any pitch with `TileLodMode::Adaptive`.
     std::optional<uint8_t> minZoomReach = std::nullopt;
+    /// The zoom the source's tiles are asked for at the map center, before rounding and before the
+    /// zoom range's clamp: the view's zoom plus log2(512 / the source's tile size). GL JS's
+    /// `requestedCenterZoom`. The zoom the cover is given cannot stand in for it: a rounded zoom
+    /// reads one too fine from half way between zooms, and a tile size that is not a power of two
+    /// does not land on a whole zoom. Only `TileLodMode::Adaptive` reads it.
+    std::optional<double> requestedCenterZoom = std::nullopt;
 };
 
 int32_t coveringZoomLevel(double z, style::SourceType type, uint16_t tileSize) noexcept;

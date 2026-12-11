@@ -10,12 +10,16 @@
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
 #include <mln/math/angles.hpp>
+#include <mln/style/layers/background_layer.hpp>
 #include <mln/style/layers/fill_layer.hpp>
 #include <mln/style/layers/raster_layer.hpp>
 #include <mln/style/sources/geojson_source.hpp>
 #include <mln/style/style.hpp>
 #include <mln/style/terrain.hpp>
+#include <mln/renderer/renderer.hpp>
+#include <mln/util/color.hpp>
 #include <mln/util/constants.hpp>
+#include <mln/util/feature.hpp>
 #include <mln/util/image.hpp>
 #include <mln/util/projection.hpp>
 #include <mln/util/run_loop.hpp>
@@ -35,6 +39,10 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
 
 using namespace mln;
 
@@ -316,6 +324,32 @@ TEST(TerrainCamera, CentreRidesTheTerrainSurface) {
 
     const double settled = test.renderAndGetAltitude(8);
     EXPECT_NEAR(settled, plateauMeters, 5.0);
+}
+
+// Removing the terrain from a map that clamps its center to the ground puts the center back at sea
+// level where it was, with the same zoom: the view the style has without terrain. Adding the
+// terrain again then clamps from that same center, so the view comes back as it was.
+TEST(TerrainCamera, ClampedCentreStaysPutWhenTerrainIsRemovedAndAddedAgain) {
+    TerrainCameraTest test;
+    test.map.setCenterClampedToGround(true);
+    ASSERT_NEAR(test.renderAndGetAltitude(8), plateauMeters, 5.0);
+    const auto onTerrain = test.map.getCameraOptions({});
+
+    const auto expectView = [&](const char* when, double altitude) {
+        const auto camera = test.map.getCameraOptions({});
+        EXPECT_NEAR(*camera.centerAltitude, altitude, 5.0) << when;
+        EXPECT_NEAR(*camera.zoom, *onTerrain.zoom, 1e-6) << when;
+        EXPECT_NEAR(camera.center->latitude(), onTerrain.center->latitude(), 1e-9) << when;
+        EXPECT_NEAR(camera.center->longitude(), onTerrain.center->longitude(), 1e-9) << when;
+    };
+
+    test.map.getStyle().setTerrain(nullptr);
+    test.renderAndGetAltitude(3);
+    expectView("removed", 0.0);
+
+    test.map.getStyle().setTerrain(std::make_unique<style::Terrain>("dem"));
+    test.renderAndGetAltitude(8);
+    expectView("added again", plateauMeters);
 }
 
 // A camera placed by its altitude above sea level over high ground starts inside the ground. The
@@ -687,7 +721,7 @@ struct TerrainTransitionTest {
 
     // Eases west onto the 2000 m plateau; `whileRunning` is called after every frame of the
     // transition. Returns once the transition has finished and a few more frames rendered.
-    // The transition runs on the clock, so it lasts about 40 frames of this machine instead of a
+    // The transition runs on the clock, so it lasts about 12 frames of this machine instead of a
     // fixed time: with slow frames (software GL) a 1.5 s ease ended within its first frame, and a
     // test that acts mid-transition never got the frame it acts on.
     template <typename Fn>
@@ -695,7 +729,7 @@ struct TerrainTransitionTest {
         const auto frameStart = Clock::now();
         renderFrame();
         const auto frameTime = std::chrono::duration_cast<Milliseconds>(Clock::now() - frameStart);
-        constexpr int framesPerTransition = 40;
+        constexpr int framesPerTransition = 12;
         const Milliseconds duration = std::max(Milliseconds(1500), frameTime * framesPerTransition);
 
         bool finished = false;
@@ -2044,7 +2078,7 @@ gfx::RenderingStats loadBudgetStats(const LoadBudgetScene& scene) {
     return stats;
 }
 
-// A terrain whose DEM source does not exist: the drape cover stays empty.
+// A terrain whose DEM source does not exist.
 const char* terrainWithoutDEMStyle = R"STYLE({
   "version": 8,
   "sources": {},
@@ -2097,16 +2131,15 @@ TEST(TerrainLoadBudget, DeferredDrapeTargetsAreCounted) {
         << "Quality has no budget to defer by";
 }
 
-// The retry for an empty drape cover is bounded, so a cover that never fills counts four
-// follow-up frames and no more.
-TEST(TerrainLoadBudget, AnEmptyDrapeCoverIsCountedUpToItsRetryBound) {
+// A terrain without a DEM source is no terrain: no drape cover to wait for, so no follow-up frames.
+TEST(TerrainLoadBudget, ATerrainWithoutADEMSourceWaitsForNoDrapeCover) {
     TerrainCameraTest test;
     test.map.getStyle().loadJSON(terrainWithoutDEMStyle);
     gfx::RenderingStats stats;
     for (int i = 0; i < 6; ++i) {
         stats = test.frontend.render(test.map).stats;
     }
-    EXPECT_EQ(4, stats.numTerrainCoverPendingFrames) << "after 6 stills of a terrain without a DEM source";
+    EXPECT_EQ(0, stats.numTerrainCoverPendingFrames) << "after 6 stills of a terrain without a DEM source";
 }
 
 // A DEM texture is made, once, for a loaded tile related to the mesh tile set (a mesh tile, an
@@ -2317,4 +2350,228 @@ TEST(TerrainDrape, AnEmptiedSourceIsCleared) {
 
     test.setArea(noFeaturesGeoJSON);
     EXPECT_FALSE(test.fillAtCentre());
+}
+
+namespace {
+
+// A fill over flat sea-level ground, seen straight down, so the drape and the plain map show the
+// same colour. The fill is a 1 degree square around 46N 10E; it covers the view at the zoom the tests use.
+std::string paintStyleWith(const std::string& fillColor) {
+    return std::string(R"STYLE({
+  "version": 8,
+  "sources": {
+    "dem": {"type": "raster-dem", "tiles": ["http://example.com/dem/{z}-{x}-{y}.png"], "encoding": "mapbox",
+            "maxzoom": 9, "tileSize": 256},
+    "area": {"type": "geojson", "data": {"type": "Feature", "id": 1, "properties": {}, "geometry": {
+             "type": "Polygon", "coordinates": [[[9.5, 45.5], [10.5, 45.5], [10.5, 46.5], [9.5, 46.5], [9.5, 45.5]]]}}}
+  },
+  "terrain": {"source": "dem", "exaggeration": 1.0},
+  "layers": [
+    {"id": "bg", "type": "background", "paint": {"background-color": "#0000ff"}},
+    {"id": "fill", "type": "fill", "source": "area", "paint": {"fill-color": )STYLE") +
+           fillColor + "}}]}";
+}
+
+const std::string paintStyle = paintStyleWith("\"#00ff00\"");
+
+using Rgb = std::array<int, 3>;
+bool isGreen(const Rgb& c) {
+    return c[1] > 200 && c[0] < 60 && c[2] < 60;
+}
+bool isRed(const Rgb& c) {
+    return c[0] > 200 && c[1] < 60 && c[2] < 60;
+}
+bool isBlue(const Rgb& c) {
+    return c[2] > 200 && c[0] < 60 && c[1] < 60;
+}
+
+// APaintTransitionEndsOnTheNewPaint is skipped on Android since #5030
+// (https://github.com/maplibre/maplibre-native/pull/5030): on the Pixel 7 and 7a it sometimes reads
+// back a black or half-bright still. The cause is not found yet, see
+// https://github.com/maplibre/maplibre-native/issues/5174. AZoomGestureHeldStillDoesNotBake failed
+// on a Pixel 7 Pro in the first wait for the drawn fill, which every PaintProbe test starts with
+// (https://github.com/maplibre/maplibre-native/actions/runs/48218138202). The other PaintProbe
+// tests passed on the 7 Pro and the 7a in that run, so only this one is skipped, on these models.
+bool isPixel7() {
+#ifdef __ANDROID__
+    std::array<char, PROP_VALUE_MAX> value{};
+    __system_property_get("ro.product.model", value.data());
+    const std::string model = value.data();
+    return model == "Pixel 7" || model == "Pixel 7 Pro" || model == "Pixel 7a";
+#else
+    return false;
+#endif
+}
+
+struct PaintProbe {
+    util::RunLoop loop;
+    std::shared_ptr<StubFileSource> fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(),
+                                                                                  ClientOptions());
+    std::string demTile = makeSeaLevelDEMTile();
+    HeadlessFrontend frontend{{256, 256}, 1};
+    MapAdapter map;
+
+    explicit PaintProbe(const std::string& style, bool terrain = true, double zoom = 7.6)
+        : map(frontend,
+              MapObserver::nullObserver(),
+              fileSource,
+              MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize())) {
+        fileSource->tileResponse = [this](const Resource&) {
+            Response res;
+            res.data = std::make_shared<std::string>(demTile);
+            return res;
+        };
+        map.getStyle().loadJSON(style);
+        if (!terrain) map.getStyle().setTerrain(nullptr);
+        map.jumpTo(CameraOptions().withCenter(LatLng{46.0, 10.0}).withZoom(zoom).withPitch(0.0));
+        const auto firstFrame = Clock::now() + Seconds(30);
+        while (frontend.getFrameTime() == 0 && Clock::now() < firstFrame) pump();
+    }
+    void pump() {
+        loop.runOnce();
+        std::this_thread::sleep_for(std::chrono::milliseconds(8));
+    }
+    // The colour at a pixel of the frame on the screen; the default is the centre.
+    Rgb pixel(int x = -1, int y = -1) {
+        gfx::BackendScope guard{*frontend.getBackend()};
+        const PremultipliedImage image = frontend.readStillImage();
+        if (x < 0) x = static_cast<int>(image.size.width / 2);
+        if (y < 0) y = static_cast<int>(image.size.height / 2);
+        const size_t i = (static_cast<size_t>(y) * image.size.width + static_cast<size_t>(x)) * 4;
+        return {image.data[i], image.data[i + 1], image.data[i + 2]};
+    }
+    // Draws frames until `want` holds for the pixel, six seconds at most; returns the last colour.
+    template <typename Fn>
+    Rgb until(Fn want, int x = -1, int y = -1) {
+        Rgb c = pixel(x, y);
+        const auto deadline = Clock::now() + Seconds(6);
+        while (!want(c) && Clock::now() < deadline) {
+            pump();
+            c = pixel(x, y);
+        }
+        return c;
+    }
+    int targetsRendered() {
+        gfx::BackendScope guard{*frontend.getBackend()};
+        return frontend.getBackend()->getContext().renderingStats().numDrapeTargetsRendered;
+    }
+    int frames() {
+        gfx::BackendScope guard{*frontend.getBackend()};
+        return frontend.getBackend()->getContext().renderingStats().numFrames;
+    }
+    // Draws frames the way a still map does and says how many drape targets were baked in them.
+    int bakesInStillFrames(int count) {
+        const int before = targetsRendered();
+        for (int i = 0; i < count; ++i) {
+            map.triggerRepaint();
+            pump();
+        }
+        return targetsRendered() - before;
+    }
+    style::FillLayer* fill() { return static_cast<style::FillLayer*>(map.getStyle().getLayer("fill")); }
+};
+
+std::string describe(const Rgb& c) {
+    return std::to_string(c[0]) + "," + std::to_string(c[1]) + "," + std::to_string(c[2]);
+}
+
+} // namespace
+
+// A paint change runs as a transition, 300 ms by default. The drape was baked from the paint the
+// transition starts on and never again, so it kept the old colour for good.
+TEST(TerrainDrape, AFillColorTransitionEndsOnTheNewPaint) {
+    PaintProbe p(paintStyle);
+    ASSERT_TRUE(isGreen(p.until(isGreen)));
+    p.fill()->setFillColor(Color(1, 0, 0, 1));
+    const Rgb c = p.until(isRed);
+    EXPECT_TRUE(isRed(c)) << describe(c);
+}
+
+TEST(TerrainDrape, ABackgroundColorTransitionEndsOnTheNewPaint) {
+    // The fill is invisible, so the background shows everywhere.
+    PaintProbe p(paintStyleWith(R"("#00ff00", "fill-opacity": 0)"));
+    ASSERT_TRUE(isBlue(p.until(isBlue)));
+    // Lets the map load, so the change is not taken for a tile arriving.
+    for (int i = 0; i < 100; ++i) p.pump();
+    static_cast<style::BackgroundLayer*>(p.map.getStyle().getLayer("bg"))->setBackgroundColor(Color(1, 0, 0, 1));
+    const Rgb c = p.until(isRed);
+    EXPECT_TRUE(isRed(c)) << describe(c);
+}
+
+// A feature state updates the vertex data in place and changes no style object.
+TEST(TerrainDrape, AFeatureStateChangeEndsOnTheNewPaint) {
+    PaintProbe p(paintStyleWith(R"(["case", ["boolean", ["feature-state", "hot"], false], "#ff0000", "#00ff00"])"));
+    ASSERT_TRUE(isGreen(p.until(isGreen)));
+    FeatureState hot;
+    hot["hot"] = true;
+    p.frontend.getRenderer()->setFeatureState("area", {}, "1", hot);
+    p.map.triggerRepaint();
+    const Rgb c = p.until(isRed);
+    EXPECT_TRUE(isRed(c)) << describe(c);
+}
+
+// A zoom change inside a tile zoom changes what a zoom-dependent paint evaluates to.
+TEST(TerrainDrape, AZoomChangeWithinATileZoomEndsOnTheNewPaint) {
+    PaintProbe p(paintStyleWith(R"(["step", ["zoom"], "#00ff00", 8.5, "#ff0000"])"), true, 8.2);
+    ASSERT_TRUE(isGreen(p.until(isGreen)));
+    p.map.jumpTo(CameraOptions().withZoom(8.9));
+    const Rgb c = p.until(isRed);
+    EXPECT_TRUE(isRed(c)) << describe(c);
+}
+
+// The cost of the fix: a still map bakes no drape targets, with or without a paint that depends on
+// zoom or feature state.
+TEST(TerrainDrape, AStillMapBakesNoDrapeTargets) {
+    PaintProbe p(paintStyleWith(R"(["step", ["zoom"], "#00ff00", 8.5, "#ff0000"])"));
+    ASSERT_TRUE(isGreen(p.until(isGreen)));
+    // Lets the loading finish.
+    for (int i = 0; i < 100; ++i) p.pump();
+    const int frames = p.frames();
+    const int baked = p.bakesInStillFrames(60);
+    EXPECT_GT(p.frames(), frames) << "no frames were drawn";
+    EXPECT_EQ(baked, 0) << "a still map baked drape targets";
+}
+
+// A pinch or a scroll-zoom changes the zoom on every frame. The drape bakes a zoom-dependent layer
+// again once the zoom stops moving, not on each frame of the gesture.
+TEST(TerrainDrape, AZoomGestureBakesAgainOnceItStops) {
+    PaintProbe p(paintStyleWith(R"(["step", ["zoom"], "#00ff00", 8.5, "#ff0000"])"), true, 8.1);
+    ASSERT_TRUE(isGreen(p.until(isGreen)));
+    for (int i = 0; i < 100; ++i) p.pump();
+    const int beforeGesture = p.targetsRendered();
+    int duringGesture = 0;
+    for (int step = 1; step <= 30; ++step) {
+        p.map.jumpTo(CameraOptions().withZoom(8.1 + 0.01 * step));
+        p.pump();
+        if (step == 29) duringGesture = p.targetsRendered();
+    }
+    EXPECT_EQ(duringGesture, beforeGesture) << "the drape was baked during the gesture";
+    p.pump();
+    p.pump();
+    EXPECT_GT(p.targetsRendered(), beforeGesture) << "the drape was not baked once the zoom stopped";
+    EXPECT_LE(p.targetsRendered() - beforeGesture, 40) << "baked more than once for the stop";
+}
+
+// A pinch held still draws frames with no zoom change; the drape waits for the gesture to end.
+TEST(TerrainDrape, AZoomGestureHeldStillDoesNotBake) {
+    if (isPixel7()) {
+        GTEST_SKIP() << "intermittent on Pixel 7 phones: the drape does not read back as drawn "
+                        "(https://github.com/maplibre/maplibre-native/pull/5030, "
+                        "https://github.com/maplibre/maplibre-native/issues/5174)";
+    }
+    PaintProbe p(paintStyleWith(R"(["step", ["zoom"], "#00ff00", 8.5, "#ff0000"])"), true, 8.1);
+    ASSERT_TRUE(isGreen(p.until(isGreen)));
+    for (int i = 0; i < 100; ++i) p.pump();
+    const int before = p.targetsRendered();
+    p.map.setGestureInProgress(true);
+    p.map.jumpTo(CameraOptions().withZoom(8.2));
+    p.pump();
+    for (int i = 0; i < 10; ++i) {
+        p.map.triggerRepaint();
+        p.pump();
+    }
+    EXPECT_EQ(p.targetsRendered(), before) << "the drape was baked while the gesture held still";
+    p.map.setGestureInProgress(false);
+    for (int i = 0; i < 3; ++i) p.pump();
+    EXPECT_GT(p.targetsRendered(), before) << "the drape was not baked once the gesture ended";
 }

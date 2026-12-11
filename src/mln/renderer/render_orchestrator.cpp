@@ -29,6 +29,7 @@
 #include <mln/style/sources/tile_source_impl.hpp>
 #include <mln/style/transition_options.hpp>
 #include <mln/text/glyph_manager.hpp>
+#include <mln/tile/layout_resource_manager.hpp>
 #include <mln/tile/tile.hpp>
 #include <mln/util/instrumentation.hpp>
 #include <mln/util/math.hpp>
@@ -147,6 +148,7 @@ RenderOrchestrator::RenderOrchestrator(bool backgroundLayerAsColor_,
     : observer(&nullObserver()),
       glyphManager(std::make_unique<GlyphManager>(std::make_unique<LocalGlyphRasterizer>(localFontFamily_))),
       imageManager(ImageManager::create()),
+      layoutResourceManager(std::make_shared<LayoutResourceManager>()),
       lineAtlas(std::make_unique<LineAtlas>()),
       patternAtlas(std::make_unique<PatternAtlas>()),
       imageImpls(makeMutable<std::vector<Immutable<style::Image::Impl>>>()),
@@ -243,7 +245,8 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                   .tileLodMode = updateParameters->tileLodMode,
                                   .dynamicTextureAtlas = dynamicTextureAtlas,
                                   .globalState = globalState,
-                                  .captureRenderedFeatures = updateParameters->captureRenderedFeatures};
+                                  .captureRenderedFeatures = updateParameters->captureRenderedFeatures,
+                                  .layoutResourceManager = layoutResourceManager};
 
     glyphManager->setURL(updateParameters->glyphURL);
     glyphManager->setFontFaces(updateParameters->fontFaces);
@@ -275,13 +278,34 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         renderTerrain.reset();
     };
 
+    // A terrain whose source is missing or is not a raster-dem has no elevation to build from: as in
+    // gl-js, warn and draw the map flat, as if the style had no terrain. It takes effect once the
+    // source is there, which is how an app that sets the terrain before it adds the source ends up.
+    const auto terrainSourceImpl = [&](const auto& sources) -> const style::Source::Impl* {
+        const auto& id = (*updateParameters->terrain)->sourceID;
+        const auto it = std::ranges::find_if(*sources, [&](const auto& source) { return source->id == id; });
+        return it != sources->end() ? it->get() : nullptr;
+    };
+    bool terrainUsable = false;
     if (updateParameters->terrain) {
+        const auto* demImpl = terrainSourceImpl(updateParameters->sources);
+        terrainUsable = demImpl && demImpl->type == style::SourceType::RasterDEM;
+        const auto& id = (*updateParameters->terrain)->sourceID;
+        if (terrainUsable) {
+            unusableTerrainSource.clear();
+        } else if (unusableTerrainSource != id) {
+            unusableTerrainSource = id;
+            Log::Warning(Event::Render,
+                         demImpl ? "Terrain source \"" + id + "\" is not a raster-dem source, rendering without terrain"
+                                 : "Terrain source \"" + id + "\" not found, rendering without terrain");
+        }
+    } else {
+        unusableTerrainSource.clear();
+    }
+
+    if (terrainUsable) {
         const auto& terrainImpl = *updateParameters->terrain;
-        const auto sourceImpl = [&](const auto& sources) -> const style::Source::Impl* {
-            const auto it = std::ranges::find_if(
-                *sources, [&](const auto& source) { return source->id == terrainImpl->sourceID; });
-            return it != sources->end() ? it->get() : nullptr;
-        };
+        const auto sourceImpl = terrainSourceImpl;
         // Whether the DEM is no longer the one the terrain was built from. What the terrain holds comes
         // from the source's tiles, which depend on its tileset (tile URLs, encoding, zoom range, ...)
         // and on nothing else: a setter such as setVolatile makes a new impl with the same tileset,
@@ -449,6 +473,13 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         glyphManager->evict(fontStacks(*layerImpls));
     }
 
+    // A drape bakes a zoom-dependent layer once the camera stops, not on every frame of a gesture:
+    // as in maplibre-gl-js (RenderToTexture.prepareForRender), a zoom-only change waits while the
+    // zoom changes or the map is moving - a gesture held still or an animation - and bakes after.
+    const bool cameraMoving = zoomChanged || updateParameters->transformState.isChanging();
+    const bool drapeZoomSettled = terrainEnabled && drapeZoomPending && !cameraMoving;
+    drapeZoomPending = terrainEnabled && (zoomChanged || (drapeZoomPending && cameraMoving));
+
     // Update layers for class and zoom changes.
     std::unordered_set<std::string> constantsMaskChanged;
     for (RenderLayer& layer : orderedLayers) {
@@ -473,22 +504,25 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         const bool globalStateChangedAndMatters = globalStateChanged && !layerAddedOrChanged &&
                                                   (layer.getStyleDependencies() & Dependency::GlobalState);
 
+        if (drapeZoomSettled && (layer.getStyleDependencies() & Dependency::Zoom)) {
+            ++layer.paintRevision;
+        }
+
         if (layerAddedOrChanged || zoomChangedAndMatters || globalStateChangedAndMatters ||
             evaluationParameters.hasCrossfade || layer.hasTransition()) {
             const auto previousMask = layer.evaluatedProperties->constantsMask();
             const bool wasInTransition = layer.hasTransition();
             layer.evaluate(evaluationParameters);
-            // A drape over terrain bakes a layer once per revision of its style
-            // (RenderLayer::styleRevision), on the frame the style changed. That is the frame a
-            // paint transition starts on, so the drape kept the paint the transition started
-            // from: a raster basemap whose brightness the app changed kept its old look. The
-            // paint a raster layer's transition ends on is another revision. Only a raster
-            // layer's: a fill-pattern layer baked again on this frame comes out without its
-            // pattern (TerrainDrape.APatternDrapedDuringAZoomLevelFadeSettlesOnTheFinalScale),
-            // and every layer ends a transition 300 ms after it is added.
+            // A drape over terrain bakes a layer again when its drapeStamp changes. A raster
+            // layer's transition ends on a new style revision, as well as on the paint revision
+            // below.
             if (wasInTransition && !layer.hasTransition() &&
                 layer.baseImpl->getTypeInfo() == style::RasterLayer::Impl::staticTypeInfo()) {
                 ++layer.styleRevision;
+            }
+            // The evaluated paint moves on each frame of a transition, and ends on its final value.
+            if (wasInTransition) {
+                ++layer.paintRevision;
             }
             if (previousMask != layer.evaluatedProperties->constantsMask()) {
                 constantsMaskChanged.insert(id);
@@ -743,7 +777,9 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         }
         renderTreeParameters->symbolFadeChange = placementController.getPlacement()->symbolFadeChange(
             updateParameters->timePoint);
-        renderTreeParameters->needsRepaint = hasTransitions(updateParameters->timePoint);
+        // A gesture's end and an animation's frames bring the frame that bakes; only a stop needs one.
+        renderTreeParameters->needsRepaint = hasTransitions(updateParameters->timePoint) ||
+                                             (drapeZoomPending && !updateParameters->transformState.isChanging());
     } else {
         MLN_TRACE_ZONE(placement);
 

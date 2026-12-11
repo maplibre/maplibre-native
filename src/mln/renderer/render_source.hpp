@@ -104,6 +104,9 @@ public:
 
     virtual void setFeatureState(const std::optional<std::string>&, const std::string&, const FeatureState&) {}
 
+    /// Goes up each time a feature state change reaches the source's tiles.
+    virtual uint64_t getFeatureStateVersion() const { return 0; }
+
     virtual void getFeatureState(FeatureState&, const std::optional<std::string>&, const std::string&) const {}
 
     virtual void removeFeatureState(const std::optional<std::string>&,

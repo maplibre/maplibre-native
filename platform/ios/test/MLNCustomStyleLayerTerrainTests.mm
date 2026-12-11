@@ -221,6 +221,16 @@ static float MLNDepthOverCenter(MLNStyleLayerDrawingContext context, double mete
   [self waitForExpectationsWithTimeout:10 handler:nil];
 }
 
+// The terrain is only on if its source is a raster-dem in the style. No elevation tile can be
+// fetched from this one.
+- (void)addDEMSource {
+  MLNRasterDEMSource *dem =
+      [[MLNRasterDEMSource alloc] initWithIdentifier:@"dem"
+                                    tileURLTemplates:@[ @"https://example.invalid/{z}/{x}/{y}.png" ]
+                                             options:nil];
+  [self.mapView.style addSource:dem];
+}
+
 - (void)testTerrainOff {
   [self waitForDrawWithTerrain:NO];
 
@@ -231,8 +241,9 @@ static float MLNDepthOverCenter(MLNStyleLayerDrawingContext context, double mete
 }
 
 - (void)testTerrainOn {
-  // No DEM source backs the terrain, so the terrain is on but has no mesh or depth to
-  // draw; this checks what the custom layer is handed, not the depth texture's contents.
+  // The DEM source has no elevation to give, so this checks what the custom layer is handed,
+  // not the depth texture's contents.
+  [self addDEMSource];
   self.mapView.mbglMap.getStyle().setTerrain(std::make_unique<mln::style::Terrain>("dem", 1.5f));
   [self waitForDrawWithTerrain:YES];
 
@@ -248,6 +259,7 @@ static float MLNDepthOverCenter(MLNStyleLayerDrawingContext context, double mete
 }
 
 - (void)testTerrainSetThroughTheStyleProperty {
+  [self addDEMSource];
   self.mapView.style.terrain = [[MLNTerrain alloc] initWithSourceIdentifier:@"dem"
                                                                exaggeration:1.5];
   [self waitForDrawWithTerrain:YES];
