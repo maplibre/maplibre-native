@@ -6,19 +6,19 @@
 
 #include <Metal/Metal.hpp>
 
+#include <TargetConditionals.h>
+
 namespace mln {
 namespace mtl {
 
 class OffscreenTextureResource final : public RenderableResource {
 public:
-    OffscreenTextureResource(Context& context_,
-                             const Size size_,
-                             const gfx::TextureChannelDataType type_,
-                             bool depth,
-                             [[maybe_unused]] bool stencil)
+    OffscreenTextureResource(
+        Context& context_, const Size size_, const gfx::TextureChannelDataType type_, bool depth, bool stencil)
         : context(context_),
           size(size_),
-          type(type_) {
+          type(type_),
+          stencilInDepthTexture(stencil && TARGET_OS_SIMULATOR) {
         assert(!size.isEmpty());
         colorTexture = context.createTexture2D();
         colorTexture->setSize(size);
@@ -29,7 +29,8 @@ public:
         static_cast<Texture2D*>(colorTexture.get())
             ->setUsage(MTL::TextureUsageShaderRead | MTL::TextureUsageShaderWrite | MTL::TextureUsageRenderTarget);
 
-        if (depth) {
+        // On iOS simulator the stencil is in the depth texture, so a stencil-only request needs it too.
+        if (depth || stencilInDepthTexture) {
             depthTexture = context.createTexture2D();
             depthTexture->setSize(size);
             depthTexture->setFormat(gfx::TexturePixelType::Depth, gfx::TextureChannelDataType::Float);
@@ -40,7 +41,8 @@ public:
                 ->setUsage(MTL::TextureUsageShaderRead | MTL::TextureUsageShaderWrite | MTL::TextureUsageRenderTarget);
         }
 
-        // On iOS simulator, the depth target is PixelFormatDepth32Float_Stencil8
+        // On iOS simulator, the depth target is PixelFormatDepth32Float_Stencil8 and also serves as the stencil
+        // target (see bind()), so there is no separate stencil texture.
 #if !TARGET_OS_SIMULATOR
         if (stencil) {
             stencilTexture = context.createTexture2D();
@@ -53,6 +55,18 @@ public:
                 ->setUsage(MTL::TextureUsageShaderRead | MTL::TextureUsageShaderWrite | MTL::TextureUsageRenderTarget);
         }
 #endif
+
+        // Neither depth nor stencil is loaded from or stored to memory: depth is cleared when a pass begins and
+        // the stencil starts undefined until the clip masks write it. A tile-based GPU needs no memory behind them.
+        if (context.getBackend().isMemorylessTextureSupported()) {
+            for (const auto& texture : {depthTexture, stencilTexture}) {
+                if (texture) {
+                    auto& attachment = static_cast<Texture2D&>(*texture);
+                    attachment.setUsage(MTL::TextureUsageRenderTarget);
+                    attachment.setStorageMode(MTL::StorageModeMemoryless);
+                }
+            }
+        }
 
         context.renderingStats().numFrameBuffers++;
     }
@@ -72,12 +86,34 @@ public:
         renderPassDescriptor = NS::TransferPtr(MTL::RenderPassDescriptor::alloc()->init());
         if (auto* colorTarget = renderPassDescriptor->colorAttachments()->object(0)) {
             colorTarget->setTexture(static_cast<Texture2D*>(colorTexture.get())->getMetalTexture());
+            // An offscreen texture exists to be sampled afterwards, so its colour
+            // MUST be written back to the texture. Metal defaults a colour
+            // attachment to MTL::StoreActionDontCare, which on a tile-based GPU
+            // leaves the resolved texture undefined once the pass ends. Depth
+            // below is deliberately DontCare - it is not read back.
+            // (Committed while chasing the black terrain bands, which turned out
+            // to be the missing 3D depth state in mtl::LayerGroup; this changed
+            // nothing there, but relying on the default is undefined behaviour
+            // regardless, so it stays.)
+            colorTarget->setStoreAction(MTL::StoreActionStore);
         }
 
         if (depthTexture) {
             depthTexture->create();
+            auto* metalDepthTexture = static_cast<Texture2D*>(depthTexture.get())->getMetalTexture();
             if (auto* depthTarget = renderPassDescriptor->depthAttachment()) {
-                depthTarget->setTexture(static_cast<Texture2D*>(depthTexture.get())->getMetalTexture());
+                depthTarget->setTexture(metalDepthTexture);
+                // Clear depth each frame; the drape's depth buffer is not read back.
+                depthTarget->setLoadAction(MTL::LoadActionClear);
+                depthTarget->setClearDepth(1.0);
+                depthTarget->setStoreAction(MTL::StoreActionDontCare);
+            }
+            // A combined depth/stencil texture has to be attached as the stencil target as well, or the render
+            // pass has no stencil and tile clip masks are not applied.
+            if (stencilInDepthTexture) {
+                if (auto* stencilTarget = renderPassDescriptor->stencilAttachment()) {
+                    stencilTarget->setTexture(metalDepthTexture);
+                }
             }
         }
         if (stencilTexture) {
@@ -88,8 +124,26 @@ public:
         }
     }
 
+    void setMipmapped(bool mipmapped_, uint8_t maxAnisotropy) {
+        mipmapped = mipmapped_;
+        colorTexture->setSamplerConfiguration({.filter = gfx::TextureFilterType::Linear,
+                                               .wrapU = gfx::TextureWrapType::Clamp,
+                                               .wrapV = gfx::TextureWrapType::Clamp,
+                                               .maxAnisotropy = mipmapped ? maxAnisotropy : uint8_t{1},
+                                               .mipmapped = mipmapped});
+    }
+
     void swap() override {
         assert(commandBuffer);
+        if (mipmapped) {
+            // The render pass that drew into the texture has ended; rebuild the chain from it before the
+            // buffer is committed. swap() runs once per render of the texture, not once per frame.
+            if (auto* blit = commandBuffer->blitCommandEncoder()) {
+                blit->generateMipmaps(static_cast<Texture2D*>(colorTexture.get())->getMetalTexture());
+                blit->endEncoding();
+                context.renderingStats().numMipmapChainsBuilt++;
+            }
+        }
         commandBuffer->commit();
         lastCommitted = commandBuffer;
         commandBuffer.reset();
@@ -137,6 +191,8 @@ private:
     Context& context;
     const Size size;
     const gfx::TextureChannelDataType type;
+    const bool stencilInDepthTexture;
+    bool mipmapped = false;
     gfx::Texture2DPtr colorTexture;
     gfx::Texture2DPtr depthTexture;
     gfx::Texture2DPtr stencilTexture;
@@ -156,6 +212,10 @@ bool OffscreenTexture::isRenderable() {
 
 PremultipliedImage OffscreenTexture::readStillImage() {
     return getResource<OffscreenTextureResource>().readStillImage();
+}
+
+void OffscreenTexture::setMipmapped(bool mipmapped, uint8_t maxAnisotropy) {
+    getResource<OffscreenTextureResource>().setMipmapped(mipmapped, maxAnisotropy);
 }
 
 const gfx::Texture2DPtr& OffscreenTexture::getTexture() {

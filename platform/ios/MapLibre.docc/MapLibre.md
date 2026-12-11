@@ -46,6 +46,7 @@ MapLibre iOS is based in part of the work of the [FreeType](https://freetype.org
 - <doc:BlockingGesturesExample>
 - <doc:AnnotationViewExample>
 - <doc:BuildingLightExample>
+- <doc:TerrainExample>
 
 ### Features
 
@@ -100,6 +101,12 @@ MapLibre iOS is based in part of the work of the [FreeType](https://freetype.org
 - ``MLNStyleLayer``
 - ``MLNSymbolStyleLayer``
 - ``MLNVectorStyleLayer``
+
+### Terrain
+
+- ``MLNTerrain``
+- ``MLNTerrainLoadMode``
+- ``MLNTerrainSkirtLength``
 
 ### Sources
 

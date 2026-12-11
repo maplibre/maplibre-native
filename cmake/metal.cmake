@@ -71,6 +71,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/src/mln/mtl/upload_pass.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/mtl/vertex_attribute.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/mtl/vertex_buffer_resource.cpp
+        ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/shader_group.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/shader_program.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/background.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/circle.cpp
@@ -88,6 +89,8 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/location_indicator.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/raster.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/symbol.cpp
+        ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/terrain.cpp
+        ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/terrain_depth.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/widevector.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/style/layers/mtl/custom_layer_render_parameters.cpp
 )

@@ -50,6 +50,11 @@ public:
     /// Returns a reference to the default surface that should be rendered on.
     virtual Renderable& getDefaultRenderable() = 0;
 
+    /// Whether what is behind the default surface shows where it is clear: a view that is not
+    /// opaque, or an image read back with its alpha. Over terrain the map then leaves the sky
+    /// clear; elsewhere a clear surface shows black, and the sky keeps the style's background.
+    virtual bool showsThroughClear() const { return false; }
+
     /// One-time shader initialization
     virtual void initShaders(gfx::ShaderRegistry&, const ProgramParameters&) = 0;
     const mln::util::SimpleIdentity uniqueID;

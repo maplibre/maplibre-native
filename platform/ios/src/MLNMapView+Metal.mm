@@ -124,6 +124,7 @@ MLNMapViewMetalImpl::MLNMapViewMetalImpl(MLNMapView* nativeView_)
 MLNMapViewMetalImpl::~MLNMapViewMetalImpl() = default;
 
 void MLNMapViewMetalImpl::setOpaque(const bool opaque) {
+  viewOpaque = opaque;
   auto& resource = getResource<MLNMapViewMetalRenderableResource>();
   resource.mtlView.opaque = opaque;
   resource.mtlView.layer.opaque = opaque;

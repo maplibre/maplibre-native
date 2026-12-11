@@ -919,6 +919,32 @@ public class SymbolLayerTest extends BaseLayerTest {
 
   @Test
   @UiThreadTest
+  public void testSymbolHeightAnchorAsConstant() {
+    Timber.i("symbol-height-anchor");
+    assertNotNull(layer);
+    assertNull(layer.getSymbolHeightAnchor().getValue());
+
+    // Set and Get
+    String propertyValue = SYMBOL_HEIGHT_ANCHOR_GROUND;
+    layer.setProperties(symbolHeightAnchor(propertyValue));
+    assertEquals(layer.getSymbolHeightAnchor().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testSymbolHeightOffsetAsConstant() {
+    Timber.i("symbol-height-offset");
+    assertNotNull(layer);
+    assertNull(layer.getSymbolHeightOffset().getValue());
+
+    // Set and Get
+    Float propertyValue = 0.3f;
+    layer.setProperties(symbolHeightOffset(propertyValue));
+    assertEquals(layer.getSymbolHeightOffset().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
   public void testSymbolScreenSpaceAsConstant() {
     Timber.i("symbol-screen-space");
     assertNotNull(layer);

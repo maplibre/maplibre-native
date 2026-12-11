@@ -16,6 +16,8 @@ public:
                     gfx::ContextMode = gfx::ContextMode::Unique);
     ~HeadlessBackend() override;
     gfx::Renderable& getDefaultRenderable() override;
+    // The image is read back with its alpha
+    bool showsThroughClear() const override { return true; }
     PremultipliedImage readStillImage() override;
     MTL::Texture* getMetalTexture();
     RendererBackend* getRendererBackend() override;

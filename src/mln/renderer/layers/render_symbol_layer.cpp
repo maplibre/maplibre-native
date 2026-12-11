@@ -199,6 +199,7 @@ bool RenderSymbolLayer::hasCrossfade() const {
 
 void RenderSymbolLayer::prepare(const LayerPrepareParameters& params) {
     renderTiles = params.source->getRenderTilesSortedByYPosition();
+    dropTilesBelowMinZoom(params);
 
     updateRenderTileIDs();
     addRenderPassesFromTiles();
@@ -560,10 +561,12 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                                            inViewportPixelUnits,
                                            aligned);
     };
-    const mat4 textDrawableMatrix = isScreenSpace ? getScreenMatrix(textTranslation)
-                                                  : getTileMatrix(textTranslation, textTranslationAnchor);
-    const mat4 iconDrawableMatrix = isScreenSpace ? getScreenMatrix(iconTranslation)
-                                                  : getTileMatrix(iconTranslation, iconTranslationAnchor);
+    const mat4 textDrawableMatrix = isScreenSpace
+                                        ? getScreenMatrix(textTranslation)
+                                        : bucket.elevatedMatrix(getTileMatrix(textTranslation, textTranslationAnchor));
+    const mat4 iconDrawableMatrix = isScreenSpace
+                                        ? getScreenMatrix(iconTranslation)
+                                        : bucket.elevatedMatrix(getTileMatrix(iconTranslation, iconTranslationAnchor));
 
     const auto computeBufferBounds = [&](const SymbolBucket::Buffer& buffer, bool isText) {
         const auto values = isText ? textPropertyValues(evaluated, bucketLayout)
@@ -762,7 +765,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
 
     // Set up a layer group
     if (!layerGroup) {
-        if (auto layerGroup_ = context.createTileLayerGroup(layerIndex, /*initialCapacity=*/64, getID())) {
+        if (auto layerGroup_ = context.createTileLayerGroup(layerIndex, /*initialCapacity=*/64, getID(), false)) {
             setLayerGroup(std::move(layerGroup_), changes);
         }
     }
@@ -775,7 +778,7 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
     const auto& getCollisionTileLayerGroup = [&] {
         if (!collisionTileLayerGroup) {
             collisionTileLayerGroup = context.createTileLayerGroup(
-                layerIndex, /*initialCapacity=*/64, getID() + "-collision");
+                layerIndex, /*initialCapacity=*/64, getID() + "-collision", false);
             if (collisionTileLayerGroup) {
                 activateLayerGroup(collisionTileLayerGroup, true, changes);
             }
@@ -928,7 +931,8 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                 drawable->setTileID(tileID);
                 drawable->setLayerTweaker(collisionLayerTweaker);
 
-                auto drawData = std::make_unique<gfx::CollisionDrawableData>(values.translate, values.translateAnchor);
+                auto drawData = std::make_unique<gfx::CollisionDrawableData>(
+                    values.translate, values.translateAnchor, bucket.layout->get<SymbolHeightOffset>());
                 drawable->setData(std::move(drawData));
                 collisionGroup->addDrawable(passes, tileID, std::move(drawable));
                 ++stats.drawablesAdded;

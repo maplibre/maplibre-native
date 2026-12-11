@@ -24,6 +24,9 @@ public:
 
     void coalesceChanges(std::vector<RenderTile>& tiles);
 
+    /// Goes up each time a state change reaches the tiles.
+    uint64_t getVersion() const { return version; }
+
 private:
     LayerFeatureStates currentStates;
     LayerFeatureStates stateChanges;
