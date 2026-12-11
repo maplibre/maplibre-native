@@ -31,7 +31,6 @@ object ${androidClass(id)} {
         val supported = when (RenderingEngine.getCurrentType()) {
             RenderingEngine.Type.OPENGL -> ${backends.includes('opengl')}
             RenderingEngine.Type.VULKAN -> ${backends.includes('vulkan')}
-            else -> false
         }
         if (!supported) return false
         registerNative()

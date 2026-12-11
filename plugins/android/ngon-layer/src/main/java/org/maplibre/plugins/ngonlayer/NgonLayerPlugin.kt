@@ -22,7 +22,6 @@ object NgonLayerPlugin {
         val supported = when (RenderingEngine.getCurrentType()) {
             RenderingEngine.Type.OPENGL -> true
             RenderingEngine.Type.VULKAN -> true
-            else -> false
         }
         if (!supported) return false
         registerNative()

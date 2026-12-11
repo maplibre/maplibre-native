@@ -22,7 +22,6 @@ object FillExtrusionPlugin {
         val supported = when (RenderingEngine.getCurrentType()) {
             RenderingEngine.Type.OPENGL -> false
             RenderingEngine.Type.VULKAN -> true
-            else -> false
         }
         if (!supported) return false
         registerNative()
