@@ -867,8 +867,7 @@ mln_plugin_status updateUniform(const mln_plugin_uniform_context_v1* context,
                                 uint32_t id,
                                 uint8_t* output,
                                 size_t size) {
-    // pixels_per_meter is the last field, so a host whose context predates it passes a smaller struct, and the model
-    // cannot be sized without it.
+    // A host whose context predates pixels_per_meter passes a smaller struct, and the model cannot be sized without it.
     if (!context || context->struct_size < sizeof(*context) || !output || id != 0 || size != sizeof(DrawableUBO)) {
         return MLN_PLUGIN_STATUS_INVALID_ARGUMENT;
     }

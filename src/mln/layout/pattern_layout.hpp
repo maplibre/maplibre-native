@@ -96,6 +96,7 @@ public:
         : sourceLayer(std::move(sourceLayer_)),
           zoom(parameters.tileID.overscaledZ),
           overscaling(parameters.tileID.overscaleFactor()),
+          subdivisionGranularity(parameters.subdivisionGranularity),
           hasPattern(false),
           retainFeaturesById(parameters.retainFeaturesById),
           renderedFeatureProperties(parameters.renderedFeatureProperties) {
@@ -192,6 +193,9 @@ public:
                       const bool /*showCollisionBoxes*/,
                       const CanonicalTileID& canonical) override {
         auto bucket = std::make_shared<BucketType>(layout, layerPropertiesMap, zoom, overscaling);
+        if constexpr (requires(BucketType& b) { b.setSubdivisionGranularity(subdivisionGranularity); }) {
+            bucket->setSubdivisionGranularity(subdivisionGranularity);
+        }
         bucket->setRetainFeaturesById(retainFeaturesById);
         bucket->setRenderedFeatureProperties(renderedFeatureProperties);
         bucket->reserveFeatures(features.size());
@@ -245,6 +249,7 @@ protected:
 
     const float zoom;
     const uint32_t overscaling;
+    const SubdivisionGranularitySetting subdivisionGranularity;
     std::string sourceLayerID;
     bool hasPattern;
     bool retainFeaturesById = false;
