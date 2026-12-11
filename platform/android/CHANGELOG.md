@@ -4,6 +4,7 @@
 
 ### 🐞 Bug fixes
 
+- Free a `pmtiles://` source's network requests once their tile is released. Every tile, header and directory request was kept for the life of the map, so memory grew as the camera moved.
 - Redraw `TextureView` maps when their window becomes visible, fixing an idle map in a dialog staying blank after returning from the background.
 
 ## 13.8.0
