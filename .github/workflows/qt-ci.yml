@@ -186,6 +186,12 @@ jobs:
           tools: ${{ matrix.qt_tools }}
           extra: --base https://mirrors.ocf.berkeley.edu/qt/
 
+      # ccache-action unpacks its Windows download with unzip, which the Git bash on the Windows
+      # runners does not always have. Install ccache first so the action finds it.
+      - name: Install ccache (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ccache --no-progress -y
+
       - name: Set up ccache
         uses: hendrikmuhs/ccache-action@dbeefd73e8e2ffc1bbc412570072735eb4db3607 # v1.2.25
         with:
