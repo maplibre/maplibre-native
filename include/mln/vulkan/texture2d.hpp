@@ -17,6 +17,8 @@ struct ImageAllocation {
     VmaAllocation allocation{};
     vk::Image image{};
     vk::UniqueImageView imageView{};
+    // Level 0 alone, for a framebuffer: a framebuffer attachment may not span mip levels
+    vk::UniqueImageView attachmentView{};
 
     ImageAllocation() = delete;
     ImageAllocation(ImageAllocation&) = delete;
@@ -83,8 +85,13 @@ public:
 
     const vk::ImageLayout& getVulkanImageLayout() const { return imageLayout; }
     const vk::UniqueImageView& getVulkanImageView() const { return imageAllocation->imageView; }
+    const vk::UniqueImageView& getVulkanAttachmentView() const {
+        return imageAllocation->attachmentView ? imageAllocation->attachmentView : imageAllocation->imageView;
+    }
     const vk::Image& getVulkanImage() const { return imageAllocation->image; }
     const vk::Sampler& getVulkanSampler();
+
+    void generateMips(const vk::UniqueCommandBuffer& buffer);
 
     void copyImage(vk::Image image, Size imageSize, uint16_t xOffset = 0, uint16_t yOffset = 0);
     void copyImage(vk::Image image,
@@ -117,7 +124,6 @@ private:
     void transitionToGeneralLayout(const vk::UniqueCommandBuffer&);
 
     uint32_t getMipLevels() const;
-    void generateMips(const vk::UniqueCommandBuffer& buffer);
 
 private:
     Context& context;
