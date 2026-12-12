@@ -293,8 +293,8 @@ public:
     void setCenterClampedToGround(bool clamped);
     bool getCenterClampedToGround() const;
 
-    /// Moves the camera's centre onto the terrain under it without moving the camera: the centre
-    /// slides along the line of sight up to the ground and the zoom tightens by the distance saved,
+    /// Moves the camera's centre onto the terrain without moving the camera: the centre slides
+    /// along the line of sight to the ground it meets and the zoom follows the distance it moved,
     /// so the camera does not move. The zoom does rise (about half a level over an 1,800 m
     /// mountain at pitch 60), so zoom-dependent styling and the tile zoom can step when a gesture
     /// starts, as in maplibre-gl-js. Rotating and pitching then turn around the ground being
