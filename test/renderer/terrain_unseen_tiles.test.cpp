@@ -355,7 +355,7 @@ public:
     ~LeavingOut() { RenderTerrain::setLeaveOutEmptyTilesForTesting(true); }
 };
 
-// Turns the ending of a source where the ground is far below its minzoom on or off, and back on.
+// Turns the ending of a source where the ground is below its minzoom on or off, and back on.
 class EndingBelowMinZoom {
 public:
     explicit EndingBelowMinZoom(bool on) { RenderTerrain::setSourcesEndBelowMinZoomForTesting(on); }
@@ -485,7 +485,7 @@ TEST(TerrainUnseenTiles, ASourceEndsWhereTheGroundIsBelowItsMinZoom) {
         print("ends", pitch, now);
 
         // The ground source has no min zoom to end at, and asks for its whole cover under the cap.
-        const std::set<CanonicalTileID>& ground = tilesOf(whole, "ground");
+        const std::set<CanonicalTileID> ground = tilesOf(whole, "ground");
         ASSERT_EQ(ground, tilesOf(now, "ground")) << "pitch " << pitch;
         const size_t cap = terrainLoadBudget(TerrainLoadMode::Balanced).maxMeshTiles *
                            RenderTerrain::sourceTilesPerMeshTile;
