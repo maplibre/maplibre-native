@@ -1314,10 +1314,10 @@ TEST(TerrainCamera, ARotationAfterAPanTurnsAboutTheGroundInTheMiddleOfTheScreen)
             map.jumpTo(CameraOptions().withCenter(camera.center).withZoom(camera.zoom).withBearing(bearing));
             settle();
             const auto after = map.pixelForLatLngOnTerrain(ground);
-            EXPECT_NEAR(after.x, middle.x, 1.0) << "pan " << pan << ", bearing " << bearing
-                                                << ": the ground in the middle stays there";
-            EXPECT_NEAR(after.y, middle.y, 1.0) << "pan " << pan << ", bearing " << bearing
-                                                << ": the ground in the middle stays there";
+            EXPECT_NEAR(after.x, middle.x, 1.0)
+                << "pan " << pan << ", bearing " << bearing << ": the ground in the middle stays there";
+            EXPECT_NEAR(after.y, middle.y, 1.0)
+                << "pan " << pan << ", bearing " << bearing << ": the ground in the middle stays there";
         }
     }
 }
