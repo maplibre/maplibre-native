@@ -393,15 +393,18 @@ public:
         /// Add an entry or merge with an existing one
         void addRenderedFeature(std::string featureID,
                                 const gfx::RenderingStats::NDCBound& bound,
-                                mln::unordered_set<OverscaledTileID> tileIDs) {
+                                mln::unordered_set<OverscaledTileID> tileIDs,
+                                std::shared_ptr<const PropertyMap> properties = nullptr) {
             // don't use insert to eliminate the double-lookup because it doesn't
             // guarantee that the source isn't moved when the item is not inserted.
             if (const auto hit = renderedFeatures.find(featureID); hit != renderedFeatures.end()) {
                 // already exists, merge
-                hit->second.mergeFrom(bound, tileIDs);
+                hit->second.mergeFrom(bound, tileIDs, properties);
             } else {
                 // new feature, add it
-                renderedFeatures.insert({std::move(featureID), {.ndcBound = bound, .tileIDs = std::move(tileIDs)}});
+                renderedFeatures.insert(
+                    {std::move(featureID),
+                     {.ndcBound = bound, .tileIDs = std::move(tileIDs), .properties = std::move(properties)}});
             }
         }
 

@@ -93,11 +93,11 @@ open class DebugModeActivity : AppCompatActivity(), OnMapReadyCallback, OnFpsCha
 
     protected open fun setupMapLibreMapOptions(): MapLibreMapOptions {
         return MapLibreMapOptions.createFromAttributes(this, null)
-            .featureInfoEnabled(true)
     }
 
     override fun onMapReady(map: MapLibreMap) {
         maplibreMap = map
+        maplibreMap.setCaptureRenderedFeatureInfo(true)
         maplibreMap.setStyle(
             Style.Builder().fromUri(STYLES[currentStyleIndex])
         ) { style: Style -> setupNavigationView(style.layers) }

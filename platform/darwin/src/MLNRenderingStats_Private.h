@@ -19,6 +19,8 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 @interface MLNRenderingStats (Private)
++ (NSDictionary<MLNSourceLayerID *, NSArray<MLNFeatureInfo *> *> *)renderedFeaturesFromMap:
+    (const mln::gfx::RenderingStats::FrameRenderedFeaturesMap &)features;
 - (void)setCoreData:(const mln::gfx::RenderingStats &)stats;
 - (void)setFeatureInfo:(const mln::gfx::RenderingStats &)stats;
 @end

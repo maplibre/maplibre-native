@@ -4,3 +4,11 @@ filegroup(
     srcs = glob(["styles/*.json"]),
     visibility = ["//visibility:public"],
 )
+
+# glTF models of the demo apps, made by plugins/plugins/gltf-layer/scripts/generate_render_test_models.py. An app
+# bundles them at its root, where a style names them as `asset://<file>`.
+filegroup(
+    name = "models",
+    srcs = glob(["models/*.glb"]),
+    visibility = ["//visibility:public"],
+)

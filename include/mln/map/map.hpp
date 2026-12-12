@@ -7,6 +7,7 @@
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
 #include <mln/map/projection_mode.hpp>
+#include <mln/map/rendered_feature_properties.hpp>
 #include <mln/storage/resource_options.hpp>
 #include <mln/util/color.hpp>
 #include <mln/util/action_journal_options.hpp>
@@ -330,8 +331,20 @@ public:
 
     const std::unique_ptr<util::ActionJournal>& getActionJournal();
 
-    // If captureRenderedFeatures is true, these methods allow
-    // access to the results of the most recently completed frame.
+    // Configure rendered feature retention and inspect the results of the most recently completed frame.
+    //
+    // Enabling retention or changing which properties are retained applies only to tiles that are
+    // loaded after the change. These methods do not reload or relayout loaded tiles.
+
+    /// Retain rendered feature ids, bounds, and source properties.
+    /// Feature information appears in the `RenderingStats` passed to
+    /// `MapObserver::onDidFinishRenderingFrame` and in the getters below.
+    void setCaptureRenderedFeatureInfo(bool capture);
+    bool captureRenderedFeatureInfo() const;
+
+    /// Source properties retained for features.  Defaults to all properties.
+    void setCaptureRenderedFeatureProperties(RenderedFeatureProperties properties);
+    RenderedFeatureProperties getCaptureRenderedFeatureProperties() const;
 
     using FeatureInfo = gfx::RenderingStats::FeatureInfo;
     using FrameRenderedFeaturesMap = gfx::RenderingStats::FrameRenderedFeaturesMap;
