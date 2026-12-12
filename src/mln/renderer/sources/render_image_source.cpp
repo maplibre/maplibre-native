@@ -83,9 +83,9 @@ ImageWarp calculateImageWarp(const GeometryCoordinates& corners) {
     if (!(foreshortening >= 1.0 && foreshortening <= bilinearForeshortening)) {
         return {};
     }
-    const double blend = std::max(0.0,
-                                  (1.0 - projectiveForeshortening / foreshortening) /
-                                      (1.0 - projectiveForeshortening / bilinearForeshortening));
+    const double blend = std::max(
+        0.0,
+        (1.0 - projectiveForeshortening / foreshortening) / (1.0 - projectiveForeshortening / bilinearForeshortening));
     if (blend >= 1.0) {
         return {};
     }
@@ -109,8 +109,8 @@ Point<double> warpPoint(const GeometryCoordinates& corners, const ImageWarp& war
 }
 
 int16_t toVertexCoordinate(double value) {
-    return static_cast<int16_t>(std::clamp<long>(
-        std::lround(value), std::numeric_limits<int16_t>::min(), std::numeric_limits<int16_t>::max()));
+    return static_cast<int16_t>(
+        std::clamp<long>(std::lround(value), std::numeric_limits<int16_t>::min(), std::numeric_limits<int16_t>::max()));
 }
 
 } // namespace
