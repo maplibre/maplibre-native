@@ -28,7 +28,7 @@ The map computes the zoom, bearing and tilt that put the camera there for the cu
 
 Some limits apply. The tilt is at most the maximum pitch (85 degrees at most) and the zoom stays between the minimum and maximum zoom. Where a limit applies, the camera is not at the eye position. Nothing moves if the eye and the center are the same point.
 
-With 3D terrain the altitudes are in meters with the exaggeration applied. If `setCenterClampedToGround(true)` is on, the center is moved onto the terrain after the call, so turn it off to keep the camera where you put it. To keep the camera over the ground, read `getTerrainElevation` for the eye coordinate and add a margin.
+With 3D terrain the altitudes are in meters with the exaggeration applied. While `setCenterClampedToGround` is on, which is the default, the center is moved onto the terrain after the call, so turn it off to keep the camera where you put it. To keep the camera over the ground, read `getTerrainElevation` for the eye coordinate and add a margin.
 
 ## Center altitude
 

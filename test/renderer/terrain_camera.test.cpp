@@ -315,7 +315,7 @@ PremultipliedImage renderQuadrants(bool terrain) {
 
 } // namespace
 
-// With the clamp on (it is off by default), the centre rides the terrain instead of sea level,
+// With the clamp on, the centre rides the terrain instead of sea level,
 // so pitching over high ground does not leave the camera inside the hillside.
 TEST(TerrainCamera, CentreRidesTheTerrainSurface) {
     TerrainCameraTest test;
@@ -371,6 +371,21 @@ TEST(TerrainCamera, ACameraStartingInsideTheGroundIsLiftedOntoIt) {
     test.renderAndGetAltitude(20);
     EXPECT_NEAR(*test.map.getCameraOptions({}).centerAltitude, plateauMeters, 5.0);
     EXPECT_GT(eyeMeters(), plateauMeters) << "the camera is above the ground";
+}
+
+// Nothing turns the clamp on here and the center height is never set: a map that opens with
+// terrain, as in GL JS, keeps the eye above the ground from zoom 14, where a sea-level center puts
+// it under the 1,000 m plateau.
+TEST(TerrainCamera, TheEyeIsAboveTheGroundByDefaultFromZoom14To16) {
+    for (const double zoom : {14.0, 15.0, 16.0}) {
+        TerrainCameraTest test;
+        EXPECT_TRUE(test.map.getCenterClampedToGround());
+        test.map.jumpTo(CameraOptions().withZoom(zoom).withPitch(60.0));
+        test.renderAndGetAltitude(20);
+
+        const double mercatorToMeters = util::M2PI * util::EARTH_RADIUS_M * std::cos(util::deg2rad(47.2692));
+        EXPECT_GT(test.eye()[2] * mercatorToMeters, plateauMeters) << "zoom " << zoom;
+    }
 }
 
 // The historical worry about a terrain-anchored centre was that raising it re-samples a new

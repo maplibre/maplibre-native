@@ -134,6 +134,8 @@ public:
             return res;
         };
         map.setTerrainLoadMode(options.mode);
+        // The camera stays where the test puts it, so the cover is measured from a known view.
+        map.setCenterClampedToGround(false);
         map.getStyle().loadJSON(deepSourceStyle(options.demMinZoom, options.demMaxZoom, options.demTileSize));
         map.setBounds(BoundOptions().withMaxPitch(85.0));
         map.jumpTo(CameraOptions()

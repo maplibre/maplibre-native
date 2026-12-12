@@ -615,7 +615,7 @@ MLN_EXPORT
  height under it, so pitching over tall ground keeps the camera above the ground
  instead of sinking into it. Has no effect when terrain is not enabled.
 
- The default value of this property is `NO`.
+ The default value of this property is `YES`.
 
  This property is experimental and subject to change.
  */
