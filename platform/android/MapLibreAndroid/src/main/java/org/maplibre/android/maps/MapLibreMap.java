@@ -46,6 +46,7 @@ import org.maplibre.android.style.expressions.Expression;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The general class to interact with in the Android MapLibre SDK. It exposes the entry point for all
@@ -2521,8 +2522,9 @@ public final class MapLibreMap {
   }
 
   /**
-   * If rendered feature info is enabled via {@link MapLibreMapOptions}, returns the number of
-   * features matching the specified filter criteria that were rendered in the last completed frame.
+   * If rendered feature info is enabled via {@link #setCaptureRenderedFeatureInfo(boolean)}, returns
+   * the number of features matching the specified filter criteria that were rendered in the last
+   * completed frame.
    * @param featureId Feature ID to match, or null for any feature
    * @param layerId Layer ID to match, or null for any layer
    * @param sourceId Source ID to match, or null for any source
@@ -2532,6 +2534,81 @@ public final class MapLibreMap {
                                      @Nullable String layerId,
                                      @Nullable String sourceId) {
     return nativeMapView.getRenderedFeatureCount(featureId, layerId, sourceId);
+  }
+
+  /**
+   * Features rendered in the last completed frame, if capture is enabled via
+   * {@link #setCaptureRenderedFeatureInfo(boolean)}. The store is updated after the frame callback
+   * returns, so a query from that callback sees the previous frame.
+   *
+   * @return features grouped by source and style layer. Empty when capture is off or no frame is stored.
+   */
+  @NonNull
+  public Map<RenderingStats.SourceLayerID, List<RenderingStats.FeatureInfo>> getRenderedFeatures() {
+    return getRenderedFeatures(null, null, null);
+  }
+
+  /**
+   * Features rendered in the last completed frame that match the given ids. A null id matches any
+   * value. The store is updated after the frame callback returns.
+   *
+   * @param featureId Feature ID to match, or null for any feature
+   * @param layerId Layer ID to match, or null for any layer
+   * @param sourceId Source ID to match, or null for any source
+   * @return matching features grouped by source and style layer
+   * @see #getRenderedFeatures()
+   */
+  @NonNull
+  public Map<RenderingStats.SourceLayerID, List<RenderingStats.FeatureInfo>> getRenderedFeatures(
+      @Nullable String featureId, @Nullable String layerId, @Nullable String sourceId) {
+    return nativeMapView.getRenderedFeatures(featureId, layerId, sourceId);
+  }
+
+  /**
+   * Retain rendered feature ids, bounds, and source properties. Feature information appears in
+   * {@link RenderingStats} passed to {@link MapView.OnDidFinishRenderingFrameWithStatsListener}.
+   * <p>
+   * Enabling or disabling capture applies only to tiles loaded after the change. Tiles already
+   * parsed are not reloaded.
+   * </p>
+   *
+   * @param capture true to retain rendered features
+   */
+  public void setCaptureRenderedFeatureInfo(boolean capture) {
+    nativeMapView.setCaptureRenderedFeatureInfo(capture);
+  }
+
+  /**
+   * @return true when rendered feature capture is enabled
+   * @see #setCaptureRenderedFeatureInfo(boolean)
+   */
+  public boolean getCaptureRenderedFeatureInfo() {
+    return nativeMapView.getCaptureRenderedFeatureInfo();
+  }
+
+  /**
+   * Source properties retained for rendered features. The default, {@code null}, retains every
+   * property. An empty array retains none. Any other array retains only those names.
+   * <p>
+   * A change applies only to tiles loaded after the call. Tiles already parsed are not reloaded.
+   * Feature ids and bounds are retained either way while capture is enabled.
+   * </p>
+   *
+   * @param propertyNames property names to retain, {@code null} for every property, or empty for none
+   */
+  public void setCaptureRenderedFeatureProperties(@Nullable String[] propertyNames) {
+    nativeMapView.setCaptureRenderedFeatureProperties(propertyNames);
+  }
+
+  /**
+   * Source properties retained for rendered features.
+   *
+   * @return {@code null} when every property is retained, an empty array when none are, otherwise the names
+   * @see #setCaptureRenderedFeatureProperties(String[])
+   */
+  @Nullable
+  public String[] getCaptureRenderedFeatureProperties() {
+    return nativeMapView.getCaptureRenderedFeatureProperties();
   }
 
   //

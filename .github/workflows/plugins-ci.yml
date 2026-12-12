@@ -107,3 +107,11 @@ jobs:
       - name: Test (macOS)
         if: runner.os == 'macOS'
         run: ctest --test-dir build-${{ matrix.preset }}/plugins --output-on-failure
+
+      - name: Upload render test results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-render-test-results-${{ matrix.preset }}
+          path: plugins/plugins/*/render-tests/results/
+          if-no-files-found: ignore

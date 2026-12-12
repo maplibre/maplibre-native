@@ -107,8 +107,7 @@ NativeMapView::NativeMapView(jni::JNIEnv& _env,
         .withConstrainMode(ConstrainMode::HeightOnly)
         .withViewportMode(ViewportMode::Default)
         .withCrossSourceCollisions(NativeMapOptions::crossSourceCollisions(_env, jNativeMapOptions))
-        .withFastPFOREnabled(NativeMapOptions::fastPFOREnabled(_env, jNativeMapOptions))
-        .withRenderedFeatureInfo(NativeMapOptions::featureInfoEnabled(_env, jNativeMapOptions));
+        .withFastPFOREnabled(NativeMapOptions::fastPFOREnabled(_env, jNativeMapOptions));
 
     // Create the core map
     map = std::make_unique<mln::Map>(*rendererFrontend,
@@ -1532,6 +1531,70 @@ int NativeMapView::getRenderedFeatureCount(JNIEnv& env,
     return map->getRenderedFeatureCount(featureId, layerId, sourceId);
 }
 
+jni::Local<jni::Object<java::util::Map>> NativeMapView::getRenderedFeatures(JNIEnv& env,
+                                                                            const jni::String& featureId_,
+                                                                            const jni::String& layerId_,
+                                                                            const jni::String& sourceId_) {
+    const auto featureId = featureId_ ? std::optional<std::string>(jni::Make<std::string>(env, featureId_))
+                                      : std::nullopt;
+    const auto layerId = layerId_ ? std::optional<std::string>(jni::Make<std::string>(env, layerId_)) : std::nullopt;
+    const auto sourceId = sourceId_ ? std::optional<std::string>(jni::Make<std::string>(env, sourceId_)) : std::nullopt;
+
+    const auto& rendered = map->getRenderedFeatures();
+    if (!featureId && !layerId && !sourceId) {
+        return RenderingStats::makeRenderedFeatures(env, rendered);
+    }
+
+    gfx::RenderingStats::FrameRenderedFeaturesMap filtered;
+    for (const auto& [sourceLayer, features] : rendered) {
+        if (sourceId && sourceLayer.sourceID != *sourceId) {
+            continue;
+        }
+        if (layerId && sourceLayer.layerID != *layerId) {
+            continue;
+        }
+        if (!featureId) {
+            filtered.emplace(sourceLayer, features);
+            continue;
+        }
+        if (const auto it = features.find(*featureId); it != features.end()) {
+            gfx::RenderingStats::LayerFeaturesMap matched;
+            matched.emplace(it->first, it->second);
+            filtered.emplace(sourceLayer, std::move(matched));
+        }
+    }
+    return RenderingStats::makeRenderedFeatures(env, filtered);
+}
+
+void NativeMapView::setCaptureRenderedFeatureInfo(JNIEnv&, jni::jboolean capture) {
+    map->setCaptureRenderedFeatureInfo(capture);
+}
+
+jni::jboolean NativeMapView::getCaptureRenderedFeatureInfo(JNIEnv&) {
+    return jni::jboolean(map->captureRenderedFeatureInfo());
+}
+
+void NativeMapView::setCaptureRenderedFeatureProperties(JNIEnv& env, const jni::Array<jni::String>& propertyNames) {
+    if (!propertyNames) {
+        map->setCaptureRenderedFeatureProperties(RenderedFeatureProperties::all());
+        return;
+    }
+    auto names = android::conversion::toVector(env, propertyNames);
+    if (names.empty()) {
+        map->setCaptureRenderedFeatureProperties(RenderedFeatureProperties::none());
+        return;
+    }
+    map->setCaptureRenderedFeatureProperties(RenderedFeatureProperties::named(std::move(names)));
+}
+
+jni::Local<jni::Array<jni::String>> NativeMapView::getCaptureRenderedFeatureProperties(JNIEnv& env) {
+    const auto properties = map->getCaptureRenderedFeatureProperties();
+    if (properties.capturesAll()) {
+        return jni::Local<jni::Array<jni::String>>();
+    }
+    return android::conversion::toArray(env, properties.selectedNames());
+}
+
 // Static methods //
 
 void NativeMapView::registerNative(jni::JNIEnv& env) {
@@ -1684,7 +1747,12 @@ void NativeMapView::registerNative(jni::JNIEnv& env) {
         METHOD(&NativeMapView::isRenderingStatsViewEnabled, "nativeIsRenderingStatsViewEnabled"),
         METHOD(&NativeMapView::enableRenderingStatsView, "nativeEnableRenderingStatsView"),
         METHOD(&NativeMapView::setFrustumOffset, "nativeSetFrustumOffset"),
-        METHOD(&NativeMapView::getRenderedFeatureCount, "nativeGetRenderedFeatureCount"));
+        METHOD(&NativeMapView::getRenderedFeatureCount, "nativeGetRenderedFeatureCount"),
+        METHOD(&NativeMapView::getRenderedFeatures, "nativeGetRenderedFeatures"),
+        METHOD(&NativeMapView::setCaptureRenderedFeatureInfo, "nativeSetCaptureRenderedFeatureInfo"),
+        METHOD(&NativeMapView::getCaptureRenderedFeatureInfo, "nativeGetCaptureRenderedFeatureInfo"),
+        METHOD(&NativeMapView::setCaptureRenderedFeatureProperties, "nativeSetCaptureRenderedFeatureProperties"),
+        METHOD(&NativeMapView::getCaptureRenderedFeatureProperties, "nativeGetCaptureRenderedFeatureProperties"));
 }
 
 void NativeMapView::onRegisterShaders(gfx::ShaderRegistry&) {};

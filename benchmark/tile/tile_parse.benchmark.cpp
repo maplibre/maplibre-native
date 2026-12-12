@@ -125,6 +125,7 @@ public:
                                              nullptr,
                                              fontFaces,
                                              false,
+                                             RenderedFeatureProperties::all(),
                                              nullptr)};
         worker->setLayers(layers, globalState, availableImages, 0);
         // The worker is idle, so this parses at once.

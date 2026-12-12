@@ -12,5 +12,8 @@
             </intent-filter>
         </activity>
         <activity android:name=".DemoActivity" android:exported="true" />
+        <!-- MapLibre keeps its renderer for the lifetime of its process, so each renderer runs in a process of its own. -->
+        <activity android:name=".OpenGLDemoActivity" android:process=":opengl" android:exported="false" />
+        <activity android:name=".VulkanDemoActivity" android:process=":vulkan" android:exported="false" />
     </application>
 </manifest>

@@ -1,6 +1,10 @@
 # Changelog MapLibre Native for Android
 
-## main
+## 13.8.1
+
+### Features and improvements
+
+- Capture feature properties when render introspection is enabled.
 
 ### ✨ Features and improvements
 

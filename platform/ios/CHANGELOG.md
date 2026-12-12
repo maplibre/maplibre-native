@@ -22,6 +22,7 @@ MapLibre welcomes participation and contributions from everyone. Please read [`M
 
 ### Features
 
+- Enable rendered feature capture with `MLNMapView.captureRenderedFeatureInfo` and choose which source properties are kept with `captureRenderedFeatureProperties`. `MLNMapOptions.featureInfoEnabled` and the Interface Builder attribute are removed. A change applies only to tiles loaded after it.
 - Add `MLNFillStyleLayer.fillRoundedCornerDistance` for the new `fill-rounded-corner-distance` paint property, which rounds the corners of fill polygons: the given distance in meters on each side of a corner is cut off and replaced by a curve. A fill layer that uses it can take up to twice as much memory ([#4670](https://github.com/maplibre/maplibre-native/pull/4670)).
 - Add `MLNSource.isVolatile`: a source whose tiles are never written to the ambient cache on disk, as `Source.setVolatile()` on Android ([#4843](https://github.com/maplibre/maplibre-native/issues/4843)).
 - Make symbol guard checks opt-in, so symbol-dense tiles load faster. To keep them, set the environment variable `MLN_SYMBOL_GUARDS=1` before the first map loads ([#4871](https://github.com/maplibre/maplibre-native/pull/4871)).
