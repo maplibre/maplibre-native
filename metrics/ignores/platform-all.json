@@ -33,7 +33,6 @@
     "probes/network/fail-requests-transferred": "Should fail, number of requests higher than expected and amount of transferred data less than expected.",
     "probes/network/fail-transferred": "Should fail, amount of transferred data higher than expected.",
     "query-tests/evaluated/line-width": "Port https://github.com/mapbox/mapbox-gl-js/pull/9198",
-    "query-tests/fill-extrusion-translate/multiple-layers": "https://github.com/mapbox/mapbox-gl-native/issues/12701",
     "query-tests/fill-extrusion/base-in": "https://github.com/mapbox/mapbox-gl-native/issues/13139",
     "query-tests/fill-extrusion/box-in": "https://github.com/mapbox/mapbox-gl-native/issues/13139",
     "query-tests/fill-extrusion/side-in": "https://github.com/mapbox/mapbox-gl-native/issues/13139",
@@ -42,14 +41,10 @@
     "query-tests/fill-extrusion/sort-concave-outer": "https://github.com/mapbox/mapbox-gl-native/issues/13139",
     "query-tests/fill-extrusion/sort-rotated": "https://github.com/mapbox/mapbox-gl-native/issues/13139",
     "query-tests/fill-extrusion/top-in": "https://github.com/mapbox/mapbox-gl-native/issues/13139",
-    "query-tests/fill-translate/multiple-layers": "https://github.com/mapbox/mapbox-gl-native/issues/12701",
     "query-tests/geometry/multilinestring": "needs investigation",
-    "query-tests/geometry/multipolygon": "needs investigation",
-    "query-tests/geometry/polygon": "needs investigation",
     "query-tests/regressions/mapbox-gl-js#6555": "skip - no querySourceFeatures in mbgl-node; needs issue",
     "query-tests/regressions/mapbox-gl-js#7883": "https://github.com/mapbox/mapbox-gl-native/issues/14585",
     "query-tests/world-wrapping/box": "skip - needs issue",
-    "query-tests/regressions/mapbox-gl-js#8999": "https://github.com/mapbox/mapbox-gl-js/pull/9138",
     "render-tests/background-color/colorSpace-hcl": "needs issue",
     "render-tests/background-color/transition": "https://github.com/mapbox/mapbox-gl-native/issues/10619",
     "render-tests/canvas/default": "skip - js specific",
@@ -150,6 +145,7 @@
     "render-tests/terrain/symbol-line": "graded against maplibre-gl-js; with gl-js's tile zooms it scores 0.0011: the line label's glyphs differ from gl-js's by about a pixel",
     "render-tests/terrain/tile-stiching": "graded against maplibre-gl-js; with gl-js's tile zooms (45 tiles at zooms 11 to 15) it scores 0.0028: the outlines of far ridges differ from gl-js's by about a pixel",
     "render-tests/terrain/rtt-mipmap-minification/pitch-70": "graded against maplibre-gl-js; native draws ground in the top 9 rows where gl-js draws nothing, and the checkerboard's fine pattern differs in places (0.06 against the 0.001 allowed)",
-    "render-tests/terrain/fill-extrusion-vertical-gradient-pattern": "native now draws the patterned fill-extrusion on terrain, but the pattern on its walls is shifted against maplibre-gl-js (about half a pattern period up and a few pixels sideways); cause not found yet",
-    "render-tests/terrain/low-zoom": "native draws a black frame at zoom 0 with exaggeration 1000 until https://github.com/maplibre/maplibre-native/pull/5045; with it, native requests raster tiles gl-js does not, which are not in the fixtures"
+    "render-tests/terrain/low-zoom": "native draws a black frame at zoom 0 with exaggeration 1000 until https://github.com/maplibre/maplibre-native/pull/5045; with it, native requests raster tiles gl-js does not, which are not in the fixtures",
+    "render-tests/fill-extrusion-pattern/tile-buffer": "maplibre-gl-js deleted this test (its walls in the tile buffer are drawn twice and hatch there too); native's walls now follow gl-js's, and the image to compare against is still open",
+    "render-tests/within/paint-line": "maplibre-gl-js deleted this test; its polygon crosses itself, and native now fills the overlap twice as gl-js does, but the two earcut ports split the crossing differently"
 }

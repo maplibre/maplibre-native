@@ -103,15 +103,15 @@ void main() {
 
     // Raise the extrusion by the terrain elevation sampled once at the polygon centroid, and
     // drop ground-level floors slightly so buildings don't hang off a slope (as the plain
-    // extrusion shader does, and maplibre-gl-js). The pattern position and the side gradient
-    // keep the height above the ground, so the pattern does not shift with the terrain.
+    // extrusion shader does, and maplibre-gl-js). As in maplibre-gl-js, the wall pattern follows
+    // the raised height and the side gradient keeps the height above the ground.
     float ele = get_elevation(a_centroid, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
     float lifted_z = z + ele - (t > 0.0 || base > 0.0 ? 0.0 : 10.0) * u_dem_enabled;
 
     gl_Position = u_matrix * vec4(a_pos + decimals, lifted_z, 1);
 
     // extrusion top or side
-    vec2 pos = normal.z == 1.0 ? a_pos : vec2(edgedistance, z * u_height_factor);
+    vec2 pos = normal.z == 1.0 ? a_pos : vec2(edgedistance, lifted_z * u_height_factor);
 
     v_pos_a = get_pattern_pos(u_pixel_coord_upper, u_pixel_coord_lower, fromScale * display_size_a, tileRatio, pos);
     v_pos_b = get_pattern_pos(u_pixel_coord_upper, u_pixel_coord_lower, toScale * display_size_b, tileRatio, pos);

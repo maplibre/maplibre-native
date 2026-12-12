@@ -7,5 +7,13 @@
     "render-tests/runtime-styling/image-update-pattern": "Needs investigation (Diff: 0.001953125)",
     "render-tests/sprites/2x-screen-2x-pattern": "Needs investigation (Diff: 0.00042724609375)",
     "render-tests/terrain/fill-extrusion-multiple": "not run on this backend after the centroid fix; baseline unchecked",
-    "render-tests/terrain/fill-extrusion-occluded": "not run on this backend after the centroid fix; baseline unchecked"
+    "render-tests/terrain/fill-extrusion-occluded": "not run on this backend after the centroid fix; baseline unchecked",
+    "render-tests/fill-extrusion-pattern/@2x": "not run on this backend after the fill-extrusion wall pattern fix; baseline unchecked",
+    "render-tests/fill-extrusion-pattern/global-state": "not run on this backend after the fill-extrusion wall pattern fix; baseline unchecked",
+    "render-tests/fill-extrusion-pattern/feature-expression": "not run on this backend after the fill-extrusion wall pattern fix; baseline unchecked",
+    "render-tests/fill-extrusion-pattern/function": "not run on this backend after the fill-extrusion wall pattern fix; baseline unchecked",
+    "render-tests/fill-extrusion-pattern/function-2": "not run on this backend after the fill-extrusion wall pattern fix; baseline unchecked",
+    "render-tests/fill-extrusion-pattern/literal": "not run on this backend after the fill-extrusion wall pattern fix; baseline unchecked",
+    "render-tests/fill-extrusion-pattern/opacity": "not run on this backend after the fill-extrusion wall pattern fix; baseline unchecked",
+    "render-tests/terrain/fill-extrusion-vertical-gradient-pattern": "not run on this backend after the fill-extrusion wall pattern fix; baseline unchecked"
 }
