@@ -70,6 +70,24 @@ public:
         }
     }
 
+    void setMipmapped(bool mipmapped_, uint8_t maxAnisotropy) {
+        mipmapped = mipmapped_;
+        colorTexture->setSamplerConfiguration({.filter = gfx::TextureFilterType::Linear,
+                                               .wrapU = gfx::TextureWrapType::Clamp,
+                                               .wrapV = gfx::TextureWrapType::Clamp,
+                                               .maxAnisotropy = mipmapped ? maxAnisotropy : uint8_t{1},
+                                               .mipmapped = mipmapped});
+    }
+
+    void swap() override {
+        // Presented once the render pass that drew into the texture is over, so once per render
+        if (mipmapped && framebuffer) {
+            auto& context = backend.getContext<Context>();
+            static_cast<Texture2D&>(*colorTexture).generateMips(context.getCommandBuffer());
+            context.renderingStats().numMipmapChainsBuilt++;
+        }
+    }
+
     const vk::UniqueFramebuffer& getFramebuffer() const override { return framebuffer; };
 
     // True once createDepthImage() has picked a combined depth/stencil format; false for a
@@ -250,7 +268,7 @@ public:
         extent.width = textureSize.width;
         extent.height = textureSize.height;
 
-        const std::array<vk::ImageView, 2> framebufferAttachments = {texture.getVulkanImageView().get(),
+        const std::array<vk::ImageView, 2> framebufferAttachments = {texture.getVulkanAttachmentView().get(),
                                                                      depthAllocation->imageView.get()};
 
         const auto framebufferCreateInfo = vk::FramebufferCreateInfo()
@@ -268,6 +286,7 @@ private:
     const gfx::TextureChannelDataType type;
     const bool wantsStencil;
     bool stencilSupported = false;
+    bool mipmapped = false;
 
     gfx::Texture2DPtr colorTexture;
     UniqueImageAllocation depthAllocation;
@@ -289,6 +308,10 @@ bool OffscreenTexture::isRenderable() {
 
 PremultipliedImage OffscreenTexture::readStillImage() {
     return getResource<OffscreenTextureResource>().readStillImage(); // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks)
+}
+
+void OffscreenTexture::setMipmapped(bool mipmapped, uint8_t maxAnisotropy) {
+    getResource<OffscreenTextureResource>().setMipmapped(mipmapped, maxAnisotropy);
 }
 
 const gfx::Texture2DPtr& OffscreenTexture::getTexture() {

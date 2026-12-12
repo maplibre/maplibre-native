@@ -25,6 +25,7 @@ bool ImageAllocation::create(const VmaAllocationCreateInfo& allocInfo, const vk:
 }
 
 void ImageAllocation::destroy() {
+    attachmentView.reset();
     imageView.reset();
     vmaDestroyImage(allocator, VkImage(image), allocation);
     image = nullptr;
@@ -46,9 +47,13 @@ Texture2D::~Texture2D() {
 }
 
 gfx::Texture2D& Texture2D::setSamplerConfiguration(const SamplerState& samplerState_) noexcept {
-    if (samplerState.filter == samplerState_.filter && samplerState.wrapU == samplerState_.wrapU &&
-        samplerState.wrapV == samplerState_.wrapV) {
+    if (samplerState == samplerState_) {
         return *this;
+    }
+
+    // The image has a mip level count to match, so it is made again
+    if (samplerState.mipmapped != samplerState_.mipmapped) {
+        textureDirty = true;
     }
 
     samplerState = samplerState_;
@@ -308,6 +313,10 @@ void Texture2D::createTexture() {
             imageUsage = vk::ImageUsageFlags() | vk::ImageUsageFlagBits::eColorAttachment |
                          vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferSrc;
             imageTiling = vk::ImageTiling::eOptimal;
+
+            if (samplerState.mipmapped) {
+                imageUsage |= vk::ImageUsageFlagBits::eTransferDst;
+            }
             break;
 
         case Texture2DUsage::Read:
@@ -374,6 +383,12 @@ void Texture2D::createTexture() {
 
         imageAllocation->imageView = backend.getDevice()->createImageViewUnique(
             imageViewCreateInfo, nullptr, backend.getDispatcher());
+
+        if (textureUsage == Texture2DUsage::Attachment && imageCreateInfo.mipLevels > 1) {
+            imageViewCreateInfo.setSubresourceRange({vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1});
+            imageAllocation->attachmentView = backend.getDevice()->createImageViewUnique(
+                imageViewCreateInfo, nullptr, backend.getDispatcher());
+        }
     }
 
     // if the image is used as an attachment
@@ -785,8 +800,41 @@ void Texture2D::generateMips(const vk::UniqueCommandBuffer& buffer) {
 
     const auto& dispatcher = context.getBackend().getDispatcher();
 
-    // transfer top level mip to read
-    transitionToTransferReadLayout(buffer);
+    if (textureUsage == Texture2DUsage::Attachment) {
+        // After a render pass level 0 is ready for shader reads. The levels below were last sampled, or
+        // never written, and are rewritten whole, so their contents may be dropped.
+        const std::array<vk::ImageMemoryBarrier, 2> barriers = {
+            vk::ImageMemoryBarrier()
+                .setImage(imageAllocation->image)
+                .setOldLayout(vk::ImageLayout::eShaderReadOnlyOptimal)
+                .setNewLayout(vk::ImageLayout::eTransferSrcOptimal)
+                .setSrcAccessMask(vk::AccessFlagBits::eColorAttachmentWrite)
+                .setDstAccessMask(vk::AccessFlagBits::eTransferRead)
+                .setSrcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                .setDstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                .setSubresourceRange({vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}),
+            vk::ImageMemoryBarrier()
+                .setImage(imageAllocation->image)
+                .setOldLayout(vk::ImageLayout::eUndefined)
+                .setNewLayout(vk::ImageLayout::eTransferDstOptimal)
+                .setSrcAccessMask({})
+                .setDstAccessMask(vk::AccessFlagBits::eTransferWrite)
+                .setSrcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                .setDstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                .setSubresourceRange({vk::ImageAspectFlagBits::eColor, 1, mipLevels - 1, 0, 1})};
+
+        buffer->pipelineBarrier(
+            vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eFragmentShader,
+            vk::PipelineStageFlagBits::eTransfer,
+            {},
+            nullptr,
+            nullptr,
+            barriers,
+            dispatcher);
+    } else {
+        // transfer top level mip to read
+        transitionToTransferReadLayout(buffer);
+    }
 
     int32_t mipWidth = size.width;
     int32_t mipHeight = size.height;
