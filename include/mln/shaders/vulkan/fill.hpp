@@ -9,6 +9,7 @@ namespace shaders {
 constexpr auto fillShaderPrelude = R"(
 
 #define idFillDrawableUBO           idDrawableReservedVertexOnlyUBO
+#define idFillFeatureUBO            idDrawableReservedFragmentOnlyUBO
 #define idFillTilePropsUBO          drawableReservedUBOCount
 #define idFillEvaluatedPropsUBO     layerUBOStartId
 #define idFillPosVertexDrawableUBO        drawableSSBOStartId
@@ -142,7 +143,7 @@ template <>
 struct ShaderSource<BuiltIn::FillShader, gfx::Backend::Type::Vulkan> {
     static constexpr const char* name = "FillShader";
 
-    static const std::array<AttributeInfo, 4> attributes;
+    static const std::array<AttributeInfo, 3> attributes;
     static const std::array<AttributeInfo, 1> instanceAttributes;
     static const std::array<TextureInfo, 0> textures;
 
@@ -162,7 +163,7 @@ struct FillDrawableUBO {
     // Interpolations
     float color_t;
     float opacity_t;
-    float pad1;
+    uint feature_base;
     float pad2;
     vec4 pad3;
     vec4 pad4;
@@ -190,29 +191,14 @@ layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idFillNeighborVertexDrawa
 } neighborVertexVector;
 #endif
 
-#if !defined(HAS_UNIFORM_u_color) || !defined(HAS_UNIFORM_u_opacity) || !defined(HAS_UNIFORM_u_outline_color) || !defined(HAS_UNIFORM_u_pattern_to) || !defined(HAS_UNIFORM_u_pattern_from)
-// Same order as in FillPaintProperties
-struct DataVertex {
-#if !defined(HAS_UNIFORM_u_color)
-    float color[4];
-#endif
-#if !defined(HAS_UNIFORM_u_opacity)
-    float opacity[2];
-#endif
-#if !defined(HAS_UNIFORM_u_outline_color)
-    float outline_color[4];
-#endif
-#if !defined(HAS_UNIFORM_u_pattern_to)
-    uint pattern_to[2];
-#endif
-#if !defined(HAS_UNIFORM_u_pattern_from)
-    uint pattern_from[2];
-#endif
-};
+#ifdef MLN_FEATURE_INDEX
+layout(std430, set = LAYER_SET_INDEX, binding = idFillFeatureUBO) readonly buffer FillFeatures {
+    float features[];
+} featureData;
 
-layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idFillDataVertexDrawableUBO) readonly buffer DataVertexDrawableUBOVector {
-    DataVertex vertex[];
-} dataVertexVector;
+layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idFillDataVertexDrawableUBO) readonly buffer FeatureIndexDrawableUBOVector {
+    uint index[];
+} featureIndexVector;
 #endif
 
 layout(set = LAYER_SET_INDEX, binding = idFillEvaluatedPropsUBO) uniform FillEvaluatedPropsUBO {
@@ -322,11 +308,11 @@ void main() {
 #endif
 
 #if !defined(HAS_UNIFORM_u_color)
-    frag_color = vec4(unpack_mix_color(dataVertexVector.vertex[vertex_index].color, drawable.color_t));
+    frag_color = vec4(unpack_mix_color(featureFloat4(featureData.features, drawable.feature_base, featureIndexVector.index[vertex_index], MLN_FEATURE_color), drawable.color_t));
 #endif
 
 #if !defined(HAS_UNIFORM_u_opacity)
-    frag_opacity = unpack_mix_float(dataVertexVector.vertex[vertex_index].opacity, drawable.opacity_t);
+    frag_opacity = unpack_mix_float(featureFloat2(featureData.features, drawable.feature_base, featureIndexVector.index[vertex_index], MLN_FEATURE_opacity), drawable.opacity_t);
 #endif
 
     gl_Position = drawable.matrix * vec4(position, 0.0, 1.0);
@@ -447,7 +433,7 @@ template <>
 struct ShaderSource<BuiltIn::FillOutlineShader, gfx::Backend::Type::Vulkan> {
     static constexpr const char* name = "FillOutlineShader";
 
-    static const std::array<AttributeInfo, 3> attributes;
+    static const std::array<AttributeInfo, 2> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 0> textures;
 
@@ -456,12 +442,8 @@ struct ShaderSource<BuiltIn::FillOutlineShader, gfx::Backend::Type::Vulkan> {
 
 layout(location = 0) in ivec2 in_position;
 
-#if !defined(HAS_UNIFORM_u_outline_color)
-layout(location = 1) in vec4 in_color;
-#endif
-
-#if !defined(HAS_UNIFORM_u_opacity)
-layout(location = 2) in vec2 in_opacity;
+#ifdef MLN_FEATURE_INDEX
+layout(location = 1) in uint in_feature_index;
 #endif
 
 layout(push_constant) uniform Constants {
@@ -473,7 +455,7 @@ struct FillOutlineDrawableUBO {
     // Interpolations
     float outline_color_t;
     float opacity_t;
-    float pad1;
+    uint feature_base;
     float pad2;
     vec4 pad3;
     vec4 pad4;
@@ -482,6 +464,12 @@ struct FillOutlineDrawableUBO {
 layout(std140, set = LAYER_SET_INDEX, binding = idFillDrawableUBO) readonly buffer FillOutlineDrawableUBOVector {
     FillOutlineDrawableUBO drawable_ubo[];
 } drawableVector;
+
+#ifdef MLN_FEATURE_INDEX
+layout(std430, set = LAYER_SET_INDEX, binding = idFillFeatureUBO) readonly buffer FillFeatures {
+    float features[];
+} featureData;
+#endif
 
 #if !defined(HAS_UNIFORM_u_outline_color)
 layout(location = 0) out vec4 frag_color;
@@ -497,11 +485,11 @@ void main() {
     const FillOutlineDrawableUBO drawable = drawableVector.drawable_ubo[constant.ubo_index];
 
 #if !defined(HAS_UNIFORM_u_outline_color)
-    frag_color = vec4(unpack_mix_color(in_color, drawable.outline_color_t));
+    frag_color = vec4(unpack_mix_color(featureFloat4(featureData.features, drawable.feature_base, in_feature_index, MLN_FEATURE_outline_color), drawable.outline_color_t));
 #endif
 
 #if !defined(HAS_UNIFORM_u_opacity)
-    frag_opacity = unpack_mix_float(in_opacity, drawable.opacity_t);
+    frag_opacity = unpack_mix_float(featureFloat2(featureData.features, drawable.feature_base, in_feature_index, MLN_FEATURE_opacity), drawable.opacity_t);
 #endif
 
     gl_Position = drawable.matrix * vec4(in_position, 0.0, 1.0);
@@ -568,7 +556,7 @@ template <>
 struct ShaderSource<BuiltIn::FillPatternShader, gfx::Backend::Type::Vulkan> {
     static constexpr const char* name = "FillPatternShader";
 
-    static const std::array<AttributeInfo, 6> attributes;
+    static const std::array<AttributeInfo, 3> attributes;
     static const std::array<AttributeInfo, 1> instanceAttributes;
     static const std::array<TextureInfo, 1> textures;
 
@@ -593,7 +581,7 @@ struct FillPatternDrawableUBO {
     float pattern_to_t;
     float opacity_t;
     float color_t;
-    float pad1;
+    uint feature_base;
     float pad2;
     float pad3;
 };
@@ -620,29 +608,14 @@ layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idFillNeighborVertexDrawa
 } neighborVertexVector;
 #endif
 
-#if !defined(HAS_UNIFORM_u_color) || !defined(HAS_UNIFORM_u_opacity) || !defined(HAS_UNIFORM_u_outline_color) || !defined(HAS_UNIFORM_u_pattern_to) || !defined(HAS_UNIFORM_u_pattern_from)
-// Same order as in FillPaintProperties
-struct DataVertex {
-#if !defined(HAS_UNIFORM_u_color)
-    float color[4];
-#endif
-#if !defined(HAS_UNIFORM_u_opacity)
-    float opacity[2];
-#endif
-#if !defined(HAS_UNIFORM_u_outline_color)
-    float outline_color[4];
-#endif
-#if !defined(HAS_UNIFORM_u_pattern_to)
-    uint pattern_to[2];
-#endif
-#if !defined(HAS_UNIFORM_u_pattern_from)
-    uint pattern_from[2];
-#endif
-};
+#ifdef MLN_FEATURE_INDEX
+layout(std430, set = LAYER_SET_INDEX, binding = idFillFeatureUBO) readonly buffer FillFeatures {
+    float features[];
+} featureData;
 
-layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idFillDataVertexDrawableUBO) readonly buffer DataVertexDrawableUBOVector {
-    DataVertex vertex[];
-} dataVertexVector;
+layout(std430, set = DRAWABLE_UBO_SET_INDEX, binding = idFillDataVertexDrawableUBO) readonly buffer FeatureIndexDrawableUBOVector {
+    uint index[];
+} featureIndexVector;
 #endif
 
 struct FillPatternTilePropsUBO {
@@ -776,25 +749,23 @@ void main() {
 #endif
 
 #if !defined(HAS_UNIFORM_u_color)
-    frag_color = unpack_mix_color(dataVertexVector.vertex[vertex_index].color, drawable.color_t);
+    frag_color = unpack_mix_color(featureFloat4(featureData.features, drawable.feature_base, featureIndexVector.index[vertex_index], MLN_FEATURE_color), drawable.color_t);
 #endif
 
 #if !defined(HAS_UNIFORM_u_opacity)
-    frag_opacity = unpack_mix_float(dataVertexVector.vertex[vertex_index].opacity, drawable.opacity_t);
+    frag_opacity = unpack_mix_float(featureFloat2(featureData.features, drawable.feature_base, featureIndexVector.index[vertex_index], MLN_FEATURE_opacity), drawable.opacity_t);
 #endif
 
 #if defined(HAS_UNIFORM_u_pattern_from)
     const vec4 frag_pattern_from = tileProps.pattern_from;
 #else
-    frag_pattern_from = vec4(unpack_uint(dataVertexVector.vertex[vertex_index].pattern_from[0]),
-                             unpack_uint(dataVertexVector.vertex[vertex_index].pattern_from[1]));
+    frag_pattern_from = featureFloat4(featureData.features, drawable.feature_base, featureIndexVector.index[vertex_index], MLN_FEATURE_pattern_from);
 #endif
 
 #if defined(HAS_UNIFORM_u_pattern_to)
     const vec4 frag_pattern_to = tileProps.pattern_to;
 #else
-    frag_pattern_to = vec4(unpack_uint(dataVertexVector.vertex[vertex_index].pattern_to[0]),
-                           unpack_uint(dataVertexVector.vertex[vertex_index].pattern_to[1]));
+    frag_pattern_to = featureFloat4(featureData.features, drawable.feature_base, featureIndexVector.index[vertex_index], MLN_FEATURE_pattern_to);
 #endif
 
     const vec2 pattern_tl_a = frag_pattern_from.xy;
@@ -996,7 +967,7 @@ template <>
 struct ShaderSource<BuiltIn::FillOutlinePatternShader, gfx::Backend::Type::Vulkan> {
     static constexpr const char* name = "FillOutlinePatternShader";
 
-    static const std::array<AttributeInfo, 5> attributes;
+    static const std::array<AttributeInfo, 2> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 1> textures;
 
@@ -1005,20 +976,8 @@ struct ShaderSource<BuiltIn::FillOutlinePatternShader, gfx::Backend::Type::Vulka
 
 layout(location = 0) in ivec2 in_position;
 
-#if !defined(HAS_UNIFORM_u_color)
-layout(location = 1) in vec4 in_color;
-#endif
-
-#if !defined(HAS_UNIFORM_u_opacity)
-layout(location = 2) in vec2 in_opacity;
-#endif
-
-#if !defined(HAS_UNIFORM_u_pattern_from)
-layout(location = 3) in mediump uvec4 in_pattern_from;
-#endif
-
-#if !defined(HAS_UNIFORM_u_pattern_to)
-layout(location = 4) in mediump uvec4 in_pattern_to;
+#ifdef MLN_FEATURE_INDEX
+layout(location = 1) in uint in_feature_index;
 #endif
 
 layout(push_constant) uniform Constants {
@@ -1035,7 +994,7 @@ struct FillOutlinePatternDrawableUBO {
     float pattern_to_t;
     float opacity_t;
     float color_t;
-    float pad1;
+    uint feature_base;
     float pad2;
     float pad3;
 };
@@ -1043,6 +1002,12 @@ struct FillOutlinePatternDrawableUBO {
 layout(std140, set = LAYER_SET_INDEX, binding = idFillDrawableUBO) readonly buffer FillOutlinePatternDrawableUBOVector {
     FillOutlinePatternDrawableUBO drawable_ubo[];
 } drawableVector;
+
+#ifdef MLN_FEATURE_INDEX
+layout(std430, set = LAYER_SET_INDEX, binding = idFillFeatureUBO) readonly buffer FillFeatures {
+    float features[];
+} featureData;
+#endif
 
 struct FillOutlinePatternTilePropsUBO {
     vec4 pattern_from;
@@ -1077,16 +1042,16 @@ layout(location = 2) out vec2 frag_pos;
 layout(location = 3) out vec4 frag_color;
 #endif
 
-#if !defined(HAS_UNIFORM_u_opacity)
-layout(location = 4) out lowp float frag_opacity;
-#endif
-
 #if !defined(HAS_UNIFORM_u_pattern_from)
-layout(location = 5) out mediump vec4 frag_pattern_from;
+layout(location = 4) out mediump vec4 frag_pattern_from;
 #endif
 
 #if !defined(HAS_UNIFORM_u_pattern_to)
-layout(location = 6) out mediump vec4 frag_pattern_to;
+layout(location = 5) out mediump vec4 frag_pattern_to;
+#endif
+
+#if !defined(HAS_UNIFORM_u_opacity)
+layout(location = 6) out lowp float frag_opacity;
 #endif
 
 void main() {
@@ -1094,23 +1059,23 @@ void main() {
     const FillOutlinePatternTilePropsUBO tileProps = tilePropsVector.tile_props_ubo[constant.ubo_index];
 
 #if !defined(HAS_UNIFORM_u_color)
-    frag_color = unpack_mix_color(in_color, drawable.color_t);
-#endif
-
-#if !defined(HAS_UNIFORM_u_opacity)
-    frag_opacity = unpack_mix_float(in_opacity, drawable.opacity_t);
+    frag_color = unpack_mix_color(featureFloat4(featureData.features, drawable.feature_base, in_feature_index, MLN_FEATURE_color), drawable.color_t);
 #endif
 
 #if defined(HAS_UNIFORM_u_pattern_from)
     const vec4 frag_pattern_from = tileProps.pattern_from;
 #else
-    frag_pattern_from = in_pattern_from;
+    frag_pattern_from = featureFloat4(featureData.features, drawable.feature_base, in_feature_index, MLN_FEATURE_pattern_from);
 #endif
 
 #if defined(HAS_UNIFORM_u_pattern_to)
     const vec4 frag_pattern_to = tileProps.pattern_to;
 #else
-    frag_pattern_to = in_pattern_to;
+    frag_pattern_to = featureFloat4(featureData.features, drawable.feature_base, in_feature_index, MLN_FEATURE_pattern_to);
+#endif
+
+#if !defined(HAS_UNIFORM_u_opacity)
+    frag_opacity = unpack_mix_float(featureFloat2(featureData.features, drawable.feature_base, in_feature_index, MLN_FEATURE_opacity), drawable.opacity_t);
 #endif
 
     const vec2 pattern_tl_a = frag_pattern_from.xy;
@@ -1146,16 +1111,16 @@ layout(location = 2) in vec2 frag_pos;
 layout(location = 3) in vec4 frag_color;
 #endif
 
-#if !defined(HAS_UNIFORM_u_opacity)
-layout(location = 4) in lowp float frag_opacity;
-#endif
-
 #if !defined(HAS_UNIFORM_u_pattern_from)
-layout(location = 5) in vec4 frag_pattern_from;
+layout(location = 4) in vec4 frag_pattern_from;
 #endif
 
 #if !defined(HAS_UNIFORM_u_pattern_to)
-layout(location = 6) in vec4 frag_pattern_to;
+layout(location = 5) in vec4 frag_pattern_to;
+#endif
+
+#if !defined(HAS_UNIFORM_u_opacity)
+layout(location = 6) in lowp float frag_opacity;
 #endif
 
 layout(location = 0) out vec4 out_color;
@@ -1200,18 +1165,6 @@ void main() {
 
     const FillOutlinePatternTilePropsUBO tileProps = tilePropsVector.tile_props_ubo[constant.ubo_index];
 
-#if defined(HAS_UNIFORM_u_color)
-    const vec4 color = props.color;
-#else
-    const vec4 color = frag_color;
-#endif
-
-#if defined(HAS_UNIFORM_u_opacity)
-    const float opacity = props.opacity;
-#else
-    const float opacity = frag_opacity;
-#endif
-
 #if defined(HAS_UNIFORM_u_pattern_from)
     const vec4 pattern_from = tileProps.pattern_from;
 #else
@@ -1222,6 +1175,18 @@ void main() {
     const vec4 pattern_to = tileProps.pattern_to;
 #else
     const vec4 pattern_to = frag_pattern_to;
+#endif
+
+#if defined(HAS_UNIFORM_u_opacity)
+    const float opacity = props.opacity;
+#else
+    const float opacity = frag_opacity;
+#endif
+
+#if defined(HAS_UNIFORM_u_color)
+    const vec4 color = props.color;
+#else
+    const vec4 color = frag_color;
 #endif
 
     const vec2 pattern_tl_a = pattern_from.xy;
