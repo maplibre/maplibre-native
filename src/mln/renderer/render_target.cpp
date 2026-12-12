@@ -331,6 +331,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         // building one. A decision to keep the bake (below) holds only while it is.
         const bool contentComing = !renderTree.getParameters().loaded || context.newTileBuildWasDeferred();
         if (bakedSignature && *bakedSignature == targetSignature && (!holdingForContent || contentComing)) {
+            deferredSinceFrame.reset();
             return RenderResult::Skipped;
         }
 
@@ -349,6 +350,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         if (coverage.sameContentAs(bakedCoverage)) {
             bakedSignature = targetSignature;
             holdingForContent = false;
+            deferredSinceFrame.reset();
             return RenderResult::Skipped;
         }
 
@@ -374,6 +376,7 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
             // evaluation, preserving the anti-flicker intent.
             bakedSignature = targetSignature;
             holdingForContent = true;
+            deferredSinceFrame.reset();
             return RenderResult::Skipped;
         }
 
@@ -384,12 +387,16 @@ RenderTarget::RenderResult RenderTarget::render(RenderOrchestrator& orchestrator
         // rendered on a subsequent frame. A never-rendered target falls through (rendering
         // it now avoids a blank tile), so bursts of *new* targets are not deferred.
         if (!canRerender && hasRenderedContent) {
+            if (!deferredSinceFrame) {
+                deferredSinceFrame = parameters.frameCount;
+            }
             return RenderResult::Deferred;
         }
 
         bakedCoverage = coverage;
         bakedSignature = targetSignature;
         holdingForContent = false;
+        deferredSinceFrame.reset();
 
         // Committed to re-rendering this drape (a cache miss). Count it so the
         // measure-first overlay can show drape churn per frame.
