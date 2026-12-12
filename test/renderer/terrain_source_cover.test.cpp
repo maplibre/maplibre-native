@@ -48,8 +48,9 @@ std::string makeFlatDEMTile() {
 // The flat DEM tile above decodes to this height everywhere.
 constexpr double flatDEMMeters = 1000.0;
 
-// A vector source whose minzoom is deeper than the far field needs, beside the DEM. The
-// vector layer starts hidden, so the DEM can load before the source asks for anything.
+// A vector source whose minzoom is deeper than the far field needs, beside the DEM, and a "ground"
+// source served from zoom 0, whose tile over a piece of ground has the zoom of that ground. The
+// vector layers start hidden, so the DEM can load before the sources ask for anything.
 std::string deepSourceStyle(int demMinZoom, int demMaxZoom, int demTileSize = 64) {
     return R"STYLE({
   "version": 8,
@@ -70,6 +71,11 @@ std::string deepSourceStyle(int demMinZoom, int demMaxZoom, int demTileSize = 64
       "tiles": ["http://example.com/parcels/{z}-{x}-{y}.pbf"],
       "minzoom": 13,
       "maxzoom": 14
+    },
+    "ground": {
+      "type": "vector",
+      "tiles": ["http://example.com/ground/{z}-{x}-{y}.pbf"],
+      "maxzoom": 14
     }
   },
   "terrain": {"source": "dem", "exaggeration": 1.0},
@@ -78,6 +84,12 @@ std::string deepSourceStyle(int demMinZoom, int demMaxZoom, int demTileSize = 64
     "type": "fill",
     "source": "parcels",
     "source-layer": "parcels",
+    "layout": {"visibility": "none"}
+  }, {
+    "id": "ground",
+    "type": "fill",
+    "source": "ground",
+    "source-layer": "ground",
     "layout": {"visibility": "none"}
   }]
 })STYLE";
@@ -127,6 +139,9 @@ public:
             if (resource.url.find("/parcels/") != std::string::npos) {
                 parcelTiles.insert(tileIDFromURL(resource.url));
                 res.noContent = true;
+            } else if (resource.url.find("/ground/") != std::string::npos) {
+                groundTiles.insert(tileIDFromURL(resource.url));
+                res.noContent = true;
             } else {
                 demTiles.insert(tileIDFromURL(resource.url));
                 res.data = std::make_shared<std::string>(demTile);
@@ -165,6 +180,7 @@ public:
     }
 
     void showParcels() { map.getStyle().getLayer("parcels")->setVisibility(style::VisibilityType::Visible); }
+    void showGround() { map.getStyle().getLayer("ground")->setVisibility(style::VisibilityType::Visible); }
 
     size_t sourceTileLimit() const {
         return terrainLoadBudget(map.getTerrainLoadMode()).maxMeshTiles * RenderTerrain::sourceTilesPerMeshTile;
@@ -217,6 +233,7 @@ public:
     HeadlessFrontend frontend;
     MapAdapter map;
     std::set<CanonicalTileID> parcelTiles;
+    std::set<CanonicalTileID> groundTiles;
     std::set<CanonicalTileID> demTiles;
 };
 
@@ -264,26 +281,40 @@ TEST(TerrainSourceCover, TheCapFollowsTheTerrainLoadMode) {
     expectOnlyTheTilesNearestTheCamera({.mode = TerrainLoadMode::Performance});
 }
 
-// A little past the pitch threshold with the map at the source's min zoom, all the ground in view
-// is within the source's reach, and it asks for what it did without the rule: 16 tiles on a phone's
-// screen. With a reach of one zoom it asked for 13, the farthest three left out in view.
-TEST(TerrainSourceCover, ASourceAtItsMinZoomKeepsItsCoverAtPitch65) {
+// A little past the pitch threshold with the map at the source's min zoom, the far ground in view
+// is below that zoom. The source ends where it does, as in GL JS: of its whole cover it asks for
+// the tiles over ground at its min zoom, and for none over the ground below it.
+TEST(TerrainSourceCover, ASourceAtItsMinZoomEndsWhereTheGroundDropsBelowItAtPitch65) {
     const TerrainSourceCoverTest::Options options{
         .mode = TerrainLoadMode::Balanced, .pitch = 65.0, .zoom = 13.0, .size = {393, 852}};
-    const auto parcelsAskedFor = [&] {
+    std::set<CanonicalTileID> whole;
+    {
+        const CoveringAllTheGround use;
         TerrainSourceCoverTest test(options);
         test.settleDEM();
         test.showParcels();
         test.render(10);
-        return test.parcelTiles;
-    };
-    std::set<CanonicalTileID> whole;
-    {
-        const CoveringAllTheGround use;
-        whole = parcelsAskedFor();
+        whole = test.parcelTiles;
     }
-    ASSERT_GT(whole.size(), 8u);
-    EXPECT_EQ(parcelsAskedFor(), whole);
+    TerrainSourceCoverTest test(options);
+    test.settleDEM();
+    test.showParcels();
+    test.showGround();
+    test.render(10);
+
+    // The map is at zoom 13, so the source's tiles are all at zoom 13, and the ground source asks for
+    // the same tile where the ground is at zoom 13 and for one that holds it where the ground is below.
+    std::set<CanonicalTileID> atMinZoom;
+    for (const auto& id : whole) {
+        if (test.groundTiles.count(id)) atMinZoom.insert(id);
+    }
+    std::printf("whole cover %zu, over ground at zoom 13 %zu, asked for %zu\n",
+                whole.size(),
+                atMinZoom.size(),
+                test.parcelTiles.size());
+    ASSERT_FALSE(atMinZoom.empty());
+    ASSERT_LT(atMinZoom.size(), whole.size()) << "the view has ground below zoom 13";
+    EXPECT_EQ(test.parcelTiles, atMinZoom);
 }
 
 // The mesh draws each of its tiles from the DEM tile of the same id or an ancestor of it. Here the

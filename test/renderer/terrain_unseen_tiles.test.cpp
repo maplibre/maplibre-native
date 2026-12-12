@@ -97,6 +97,29 @@ const char* appStyle = R"STYLE({
   ]
 })STYLE";
 
+// The min zoom of each overlay source of appStyle.
+const std::map<std::string, int> overlayMinZooms = {{"backcountry_tile_features", 8},
+                                                    {"public_land_label_points", 11},
+                                                    {"mvum_roads", 9},
+                                                    {"reference_trails", 9},
+                                                    {"reference_streams", 8},
+                                                    {"backcountry_label_points", 7},
+                                                    {"public_land_units", 5}};
+
+// appStyle with one more source, "ground", served from zoom 0: the zoom of the tile it asks for over a
+// piece of ground is the level of detail of that ground.
+std::string withGround() {
+    std::string style = appStyle;
+    const std::string sources = R"("sources": {)";
+    style.insert(style.find(sources) + sources.size(), R"(
+    "ground": {"type": "vector", "tiles": ["https://t.test/ground/{z}/{x}/{y}"], "maxzoom": 14},)");
+    const std::string layers = R"("layers": [)";
+    style.insert(style.find(layers) + layers.size(), R"(
+    {"id": "ground", "type": "fill", "source": "ground", "source-layer": "overlay",
+     "layout": {"visibility": "none"}},)");
+    return style;
+}
+
 // The layers of appStyle but the DEM, the ones the test shows once the DEM is in.
 const char* const overlayLayers[] = {"imagery",
                                      "units-fill",
@@ -220,7 +243,7 @@ using TilesBySource = std::map<std::string, std::set<CanonicalTileID>>;
 // covers. The DEM is in before the overlays are shown, so the covers are the ones of a settled view.
 class FarFieldView {
 public:
-    explicit FarFieldView(bool vectorContent)
+    explicit FarFieldView(bool vectorContent, const std::string& style = appStyle)
         : fileSource(std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions())),
           dem(demTile()),
           imagery(imageryTile()),
@@ -250,7 +273,7 @@ public:
         };
         map.setTerrainLoadMode(TerrainLoadMode::Balanced);
         map.setBounds(BoundOptions().withMaxPitch(85.0));
-        map.getStyle().loadJSON(appStyle);
+        map.getStyle().loadJSON(style);
         // The ground the app puts the center on, which lifts the camera onto it
         map.setCenterClampedToGround(true);
     }
@@ -294,6 +317,9 @@ public:
         for (const char* id : overlayLayers) {
             map.getStyle().getLayer(id)->setVisibility(style::VisibilityType::Visible);
         }
+        if (auto* ground = map.getStyle().getLayer("ground")) {
+            ground->setVisibility(style::VisibilityType::Visible);
+        }
         shown = true;
         return settle();
     }
@@ -329,17 +355,20 @@ public:
     ~LeavingOut() { RenderTerrain::setLeaveOutEmptyTilesForTesting(true); }
 };
 
-// Turns the ending of a source where the ground is far below its minzoom on or off, and back on.
+// Turns the ending of a source where the ground is below its minzoom on or off, and back on.
 class EndingBelowMinZoom {
 public:
     explicit EndingBelowMinZoom(bool on) { RenderTerrain::setSourcesEndBelowMinZoomForTesting(on); }
     ~EndingBelowMinZoom() { RenderTerrain::setSourcesEndBelowMinZoomForTesting(true); }
 };
 
-TilesBySource tilesRequested(bool leaveOut, double pitch, bool endBelowMinZoom = false) {
+TilesBySource tilesRequested(bool leaveOut, double pitch, bool endBelowMinZoom = false, bool ground = false) {
     const LeavingOut use(leaveOut);
     const EndingBelowMinZoom end(endBelowMinZoom);
-    FarFieldView view(false);
+    FarFieldView view(false, ground ? withGround() : appStyle);
+    // With the ground source, every tile asked for is one of the view's cover: the coarser tiles asked
+    // for first to show something sooner would read as ground at their zoom.
+    if (ground) view.map.setPrefetchZoomDelta(0);
     EXPECT_TRUE(view.open(pitch));
     return view.requested;
 }
@@ -347,7 +376,7 @@ TilesBySource tilesRequested(bool leaveOut, double pitch, bool endBelowMinZoom =
 size_t total(const TilesBySource& tiles) {
     size_t sum = 0;
     for (const auto& [source, ids] : tiles) {
-        if (source != "dem") sum += ids.size();
+        if (source != "dem" && source != "ground") sum += ids.size();
     }
     return sum;
 }
@@ -356,6 +385,21 @@ void print(const char* what, double pitch, const TilesBySource& tiles) {
     std::printf("%-12s pitch %2.0f:", what, pitch);
     for (const auto& [source, ids] : tiles) std::printf(" %s=%zu", source.c_str(), ids.size());
     std::printf("  (overlays %zu)\n", total(tiles));
+}
+
+const std::set<CanonicalTileID>& tilesOf(const TilesBySource& tiles, const std::string& source) {
+    static const std::set<CanonicalTileID> none;
+    const auto it = tiles.find(source);
+    return it == tiles.end() ? none : it->second;
+}
+
+// The zoom of the ground under `tile`: that of the tile the ground source asks for there, the same tile
+// or one that holds it. -1 where it asks for none.
+int groundZoom(const std::set<CanonicalTileID>& ground, const CanonicalTileID& tile) {
+    for (const auto& id : ground) {
+        if (id == tile || tile.isChildOf(id)) return id.z;
+    }
+    return -1;
 }
 
 // Sources none of whose layers draws over the first zoom levels of the source: the style gives
@@ -430,20 +474,41 @@ TEST(TerrainUnseenTiles, ASourceDoesNotAskForTilesThatBuildNothingAtPitch85) {
 }
 
 // A source with a deep minzoom was covered at it over the far field, as far as the tile limit
-// let it. It ends where the ground is more than two zooms below its minzoom.
-TEST(TerrainUnseenTiles, ASourceEndsWhereTheGroundIsFarBelowItsMinZoom) {
+// let it, and then down to two zooms below it. It ends at its min zoom, as in GL JS: it asks for
+// no tile over ground whose level of detail is below its min zoom, and for every tile of its whole
+// cover over the rest.
+TEST(TerrainUnseenTiles, ASourceEndsWhereTheGroundIsBelowItsMinZoom) {
     for (const double pitch : {77.0, 85.0}) {
-        const TilesBySource whole = tilesRequested(true, pitch);
-        const TilesBySource now = tilesRequested(true, pitch, true);
+        const TilesBySource whole = tilesRequested(true, pitch, false, true);
+        const TilesBySource now = tilesRequested(true, pitch, true, true);
         print("whole cover", pitch, whole);
         print("ends", pitch, now);
 
-        for (const auto& [source, ids] : now) {
-            const auto it = whole.find(source);
-            ASSERT_NE(it, whole.end()) << source << ", pitch " << pitch;
-            EXPECT_LE(ids.size(), it->second.size()) << source << ", pitch " << pitch;
+        // The ground source has no min zoom to end at, and asks for its whole cover under the cap.
+        const std::set<CanonicalTileID> ground = tilesOf(whole, "ground");
+        ASSERT_EQ(ground, tilesOf(now, "ground")) << "pitch " << pitch;
+        const size_t cap = terrainLoadBudget(TerrainLoadMode::Balanced).maxMeshTiles *
+                           RenderTerrain::sourceTilesPerMeshTile;
+        ASSERT_LT(ground.size(), cap) << "pitch " << pitch;
+
+        size_t belowMinZoom = 0;
+        for (const auto& [source, minZoom] : overlayMinZooms) {
+            std::set<CanonicalTileID> expected;
+            for (const auto& id : tilesOf(whole, source)) {
+                if (groundZoom(ground, id) >= minZoom) expected.insert(id);
+            }
+            belowMinZoom += tilesOf(whole, source).size() - expected.size();
+
+            size_t asked = 0;
+            for (const auto& id : tilesOf(now, source)) {
+                if (groundZoom(ground, id) < minZoom) ++asked;
+            }
+            EXPECT_EQ(asked, 0u) << source << ", pitch " << pitch << ": tiles over ground below zoom " << minZoom;
+            EXPECT_EQ(tilesOf(now, source), expected) << source << ", pitch " << pitch;
         }
-        EXPECT_LT(total(now) * 2, total(whole)) << "pitch " << pitch;
+        std::printf(
+            "pitch %2.0f: %zu tiles of the whole covers over ground below their min zoom\n", pitch, belowMinZoom);
+        EXPECT_GT(belowMinZoom, 0u) << "the view has ground below the sources' min zooms, pitch " << pitch;
         EXPECT_EQ(whole.at("imagery"), now.at("imagery")) << "pitch " << pitch;
         EXPECT_EQ(whole.at("dem"), now.at("dem")) << "pitch " << pitch;
     }
