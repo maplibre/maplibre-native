@@ -7,6 +7,7 @@
 #include <mln/map/map.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/map/transform_state.hpp>
 #include <mln/math/wrap.hpp>
 #if MLN_RENDER_BACKEND_METAL
 #include <mln/mtl/mtl_fwd.hpp>
@@ -17,6 +18,7 @@
 #include <mln/plugin/plugin_layer_impl.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/renderer.hpp>
+#include <mln/renderer/terrain_elevation_index.hpp>
 #include <mln/storage/network_status.hpp>
 #include <mln/storage/resource_options.hpp>
 #include <mln/style/image.hpp>
@@ -471,6 +473,13 @@ public:
   MLNAnnotationTag _selectedAnnotationTag;
 
   BOOL _userLocationAnnotationIsSelected;
+  std::weak_ptr<const mln::TerrainElevationIndex> _userLocationTerrainBeforeFrame;
+  // UIKit may update the puck repeatedly with the same camera, GPS fix and terrain.
+  std::weak_ptr<const mln::TerrainElevationIndex> _userLocationVisibilityIndex;
+  mln::mat4 _userLocationVisibilityMatrix;
+  mln::LatLng _userLocationVisibilityCoordinate;
+  uint32_t _userLocationVisibilityHeight;
+  BOOL _userLocationOccluded;
   /// Size of the rectangle formed by unioning the maximum slop area around every annotation image
   /// and annotation image view.
   CGSize _unionedAnnotationRepresentationSize;
@@ -3440,11 +3449,15 @@ static void *windowScreenContext = &windowScreenContext;
   return path;
 }
 
+- (BOOL)hasAccessibleUserLocationAnnotation {
+  return self.userLocationAnnotationView && !self.userLocationAnnotationView.hidden;
+}
+
 - (NSInteger)accessibilityElementCount {
   if (self.calloutViewForSelectedAnnotation) {
     return 2 /* calloutViewForSelectedAnnotation, mapViewProxyAccessibilityElement */;
   }
-  return !!self.userLocationAnnotationView + self.accessibilityAnnotationCount +
+  return self.hasAccessibleUserLocationAnnotation + self.accessibilityAnnotationCount +
          self.visiblePlaceFeatures.count + self.visibleRoadFeatures.count +
          2 /* compass, attributionButton */;
 }
@@ -3475,7 +3488,7 @@ static void *windowScreenContext = &windowScreenContext;
 
   // User location annotation
   NSRange userLocationAnnotationRange =
-      NSMakeRange(compassIndex + 1, !!self.userLocationAnnotationView);
+      NSMakeRange(compassIndex + 1, self.hasAccessibleUserLocationAnnotation);
   if (NSLocationInRange(index, userLocationAnnotationRange)) {
     return self.userLocationAnnotationView;
   }
@@ -3733,9 +3746,9 @@ static void *windowScreenContext = &windowScreenContext;
 
   // User location annotation
   NSRange userLocationAnnotationRange =
-      NSMakeRange(compassIndex + 1, !!self.userLocationAnnotationView);
+      NSMakeRange(compassIndex + 1, self.hasAccessibleUserLocationAnnotation);
   if (element == self.userLocationAnnotationView) {
-    return userLocationAnnotationRange.location;
+    return userLocationAnnotationRange.length ? userLocationAnnotationRange.location : NSNotFound;
   }
 
   CGPoint centerPoint = self.contentCenter;
@@ -6503,6 +6516,7 @@ static void *windowScreenContext = &windowScreenContext;
   [self didUpdateLocationWithUserTrackingDuration:cameraDuration completionHandler:completion];
 
   if (self.userTrackingMode == MLNUserTrackingModeNone &&
+      self.hasAccessibleUserLocationAnnotation &&
       self.userLocationAnnotationView.accessibilityElementIsFocused &&
       [UIApplication sharedApplication].applicationState == UIApplicationStateActive) {
     UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,
@@ -7151,6 +7165,10 @@ static void *windowScreenContext = &windowScreenContext;
     return;
   }
 
+  if (self.userLocationAnnotationView) {
+    _userLocationTerrainBeforeFrame = _mbglMap->getTerrainElevationIndex();
+  }
+
   if ([self.delegate respondsToSelector:@selector(mapViewWillStartRenderingFrame:)]) {
     [self.delegate mapViewWillStartRenderingFrame:self];
   }
@@ -7160,6 +7178,16 @@ static void *windowScreenContext = &windowScreenContext;
                                      renderingStats:(const mln::gfx::RenderingStats &)stats {
   if (!_mbglMap) {
     return;
+  }
+
+  if (self.userLocationAnnotationView) {
+    // Keep the normal pre-render update. Refresh once more if the renderer published a
+    // different mesh so the last DEM tile can hide or reveal the puck before the map idles.
+    const auto terrain = _mbglMap->getTerrainElevationIndex();
+    if (terrain.owner_before(_userLocationTerrainBeforeFrame) ||
+        _userLocationTerrainBeforeFrame.owner_before(terrain)) {
+      [self updateUserLocationAnnotationView];
+    }
   }
 
   if (_isChangingAnnotationLayers) {
@@ -7581,8 +7609,32 @@ static void *windowScreenContext = &windowScreenContext;
   }
 }
 
+- (BOOL)isUserLocationOccludedByTerrain {
+  const auto terrain = self.mbglMap.getTerrainElevationIndex();
+  if (!terrain) return NO;
+
+  const auto state = self.mbglMap.getTransformState();
+  const auto coordinate =
+      state.latLngNearCenter(MLNLatLngFromLocationCoordinate2D(self.userLocation.coordinate));
+  const auto &matrix = state.getProjectionMatrix();
+  const auto height = state.getSize().height;
+  if (terrain != _userLocationVisibilityIndex.lock() ||
+      coordinate != _userLocationVisibilityCoordinate || matrix != _userLocationVisibilityMatrix ||
+      height != _userLocationVisibilityHeight) {
+    // The UIKit view is drawn above Metal. Use the same mesh visibility test as the core puck.
+    const auto elevation = terrain->getElevation(coordinate).value_or(0.0);
+    _userLocationOccluded = terrain->isAnchorOccluded(state, coordinate, elevation);
+    _userLocationVisibilityIndex = terrain;
+    _userLocationVisibilityCoordinate = coordinate;
+    _userLocationVisibilityMatrix = matrix;
+    _userLocationVisibilityHeight = height;
+  }
+  return _userLocationOccluded;
+}
+
 - (void)updateUserLocationAnnotationViewAnimatedWithDuration:(NSTimeInterval)duration {
   MLNUserLocationAnnotationView *annotationView = self.userLocationAnnotationView;
+  if (!annotationView) return;
   if (!CLLocationCoordinate2DIsValid(self.userLocation.coordinate)) {
     annotationView.hidden = YES;
     return;
@@ -7605,7 +7657,8 @@ static void *windowScreenContext = &windowScreenContext;
 
   if (CGRectContainsPoint(CGRectInset(self.bounds, -MLNAnnotationUpdateViewportOutset.width,
                                       -MLNAnnotationUpdateViewportOutset.height),
-                          userPoint)) {
+                          userPoint) &&
+      ![self isUserLocationOccludedByTerrain]) {
     // Smoothly move the user location annotation view and callout view to
     // the new location.
 
@@ -7618,7 +7671,13 @@ static void *windowScreenContext = &windowScreenContext;
       annotationView.center = userPoint;
     };
 
-    if (duration > 0) {
+    if (annotationView.hidden) {
+      // The last visible position can be on the other side of a ridge. Reveal the puck at
+      // the new fix, even if a position animation was still running when it disappeared.
+      [annotationView.layer removeAnimationForKey:@"position"];
+      [UIView performWithoutAnimation:animation];
+      duration = 0;
+    } else if (duration > 0) {
       [UIView animateWithDuration:duration
                             delay:0
                           options:(UIViewAnimationOptionCurveLinear |
@@ -7634,8 +7693,7 @@ static void *windowScreenContext = &windowScreenContext;
     annotationView.hidden = NO;
     [annotationView update];
   } else {
-    // User has moved far enough outside of the viewport that showing it or
-    // its callout would be useless.
+    // Hide the view and its callout when it leaves the viewport or a ridge hides the user.
     annotationView.hidden = YES;
 
     if (_userLocationAnnotationIsSelected) {

@@ -34,6 +34,7 @@
 
 ### 🐞 Bug fixes
 
+- [core] On 3D terrain, the location indicator and its accuracy disk follow the ground at the reported position. A foreground ridge can hide the indicator.
 - *...Add new stuff here...*
 - [core] Apply feature state to a tile once, then only its changes, instead of re-applying the whole stored state to every rendered tile on every frame.
 - [core] Stop custom geometry tile callbacks before cancelled tiles are released on a worker thread.
