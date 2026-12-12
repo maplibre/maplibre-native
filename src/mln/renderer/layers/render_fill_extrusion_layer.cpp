@@ -110,7 +110,7 @@ void RenderFillExtrusionLayer::captureRenderedFeatures(
             return vec3{vertex[0] + 0.0, vertex[1] + 0.0, z};
         };
         if (const auto bound = computeFeatureNDCBound(2 * vertexCount, *tileMatrix, getVertex)) {
-            stats.addRenderedFeature(featureID, *bound, {tileID});
+            stats.addRenderedFeature(featureID, *bound, {tileID}, featureEntry.properties);
         }
     }
 }
@@ -179,7 +179,7 @@ bool RenderFillExtrusionLayer::queryIntersectsFeature(const GeometryCoordinates&
 void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
                                       gfx::Context& context,
                                       const TransformState& state,
-                                      const std::shared_ptr<UpdateParameters>& updateParameters,
+                                      const std::shared_ptr<UpdateParameters>&,
                                       [[maybe_unused]] const PaintParameters& paintParameters,
                                       const RenderTree& renderTree,
                                       UniqueChangeRequestVec& changes) {
@@ -297,7 +297,7 @@ void RenderFillExtrusionLayer::update(gfx::ShaderRegistry& shaders,
         auto& binders = bucket.paintPropertyBinders.at(getID());
 
         // Capture rendered features if requested
-        if (updateParameters && updateParameters->captureRenderedFeatures) {
+        if (bucket.retainsFeaturesById()) {
             const auto& params = renderTree.getParameters().transformParams;
             captureRenderedFeatures(bucket, tile, binders, evaluated, state, params);
         }

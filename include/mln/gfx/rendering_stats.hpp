@@ -3,9 +3,11 @@
 #include <mln/tile/tile_id.hpp>
 #include <mln/util/color.hpp>
 #include <mln/util/containers.hpp>
+#include <mln/util/feature.hpp>
 #include <mln/util/hash.hpp>
 
 #include <cstddef>
+#include <memory>
 #include <string>
 
 namespace mln {
@@ -170,11 +172,19 @@ struct RenderingStats {
         // The tiles in which this item was rendered (including overdraw)
         mln::unordered_set<OverscaledTileID> tileIDs;
 
-        void mergeFrom(const NDCBound& bound, const mln::unordered_set<OverscaledTileID>& ids) {
+        // Source properties captured when the tile was loaded. Empty when property capture is disabled.
+        std::shared_ptr<const PropertyMap> properties;
+
+        void mergeFrom(const NDCBound& bound,
+                       const mln::unordered_set<OverscaledTileID>& ids,
+                       const std::shared_ptr<const PropertyMap>& props) {
             ndcBound.include(bound);
             tileIDs.insert(ids.begin(), ids.end());
+            if (!properties && props) {
+                properties = props;
+            }
         }
-        void mergeFrom(const FeatureInfo& other) { mergeFrom(other.ndcBound, other.tileIDs); }
+        void mergeFrom(const FeatureInfo& other) { mergeFrom(other.ndcBound, other.tileIDs, other.properties); }
     };
 
     struct SourceLayerID {
@@ -192,7 +202,7 @@ struct RenderingStats {
         }
     };
 
-    /// Collected feature information by layer, if enabled via `MapOptions::withRenderedFeatureInfo()`
+    /// Collected feature information by layer, if enabled via `Map::setCaptureRenderedFeatureInfo()`
     using LayerFeaturesMap = mln::unordered_map<std::string, FeatureInfo>;
     using FrameRenderedFeaturesMap = mln::unordered_map<SourceLayerID, LayerFeaturesMap, SourceLayerIDHash>;
     FrameRenderedFeaturesMap frameRenderedFeatures{};

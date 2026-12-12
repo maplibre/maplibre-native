@@ -246,6 +246,7 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
                                   .dynamicTextureAtlas = dynamicTextureAtlas,
                                   .globalState = globalState,
                                   .captureRenderedFeatures = updateParameters->captureRenderedFeatures,
+                                  .renderedFeatureProperties = updateParameters->renderedFeatureProperties,
                                   .layoutResourceManager = layoutResourceManager};
 
     glyphManager->setURL(updateParameters->glyphURL);

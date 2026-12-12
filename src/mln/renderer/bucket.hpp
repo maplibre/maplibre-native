@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/layout/symbol_instance.hpp>
+#include <mln/map/rendered_feature_properties.hpp>
 #include <mln/style/image_impl.hpp>
 #include <mln/style/layer_impl.hpp>
 #include <mln/tile/geometry_tile_data.hpp>
@@ -98,9 +99,13 @@ public:
     void setRenderThreadID(std::optional<std::thread::id> id) { renderThreadID = id; }
 
     void setRetainFeaturesById(bool value) { retainFeaturesById = value; }
+    bool retainsFeaturesById() const { return retainFeaturesById; }
+    void setRenderedFeatureProperties(RenderedFeatureProperties value) { renderedFeatureProperties = std::move(value); }
     void retainFeature(const GeometryTileFeature& feature, std::size_t vertexOffset, std::size_t vertexCount) {
-        retainedFeatures.emplace_back(RetainedFeature{
-            .featureId = getRetainFeatureID(feature), .vertexOffset = vertexOffset, .vertexCount = vertexCount});
+        retainedFeatures.emplace_back(RetainedFeature{.featureId = getRetainFeatureID(feature),
+                                                      .vertexOffset = vertexOffset,
+                                                      .vertexCount = vertexCount,
+                                                      .properties = renderedFeatureProperties.capture(feature)});
     }
     const auto& getRetainedFeatures() const { return retainedFeatures; }
 
@@ -117,11 +122,13 @@ protected:
     std::optional<std::thread::id> renderThreadID;
 
     bool retainFeaturesById = false;
+    RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
 
     struct RetainedFeature {
         std::string featureId;
         std::size_t vertexOffset;
         std::size_t vertexCount;
+        std::shared_ptr<const PropertyMap> properties;
     };
     std::vector<RetainedFeature> retainedFeatures;
 };

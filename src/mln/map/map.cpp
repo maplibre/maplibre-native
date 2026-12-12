@@ -768,6 +768,22 @@ const std::unique_ptr<util::ActionJournal>& Map::getActionJournal() {
     return impl->actionJournal;
 }
 
+void Map::setCaptureRenderedFeatureInfo(bool capture) {
+    impl->captureRenderedFeatures = capture;
+}
+
+bool Map::captureRenderedFeatureInfo() const {
+    return impl->captureRenderedFeatures;
+}
+
+void Map::setCaptureRenderedFeatureProperties(RenderedFeatureProperties properties) {
+    impl->renderedFeatureProperties = std::move(properties);
+}
+
+RenderedFeatureProperties Map::getCaptureRenderedFeatureProperties() const {
+    return impl->renderedFeatureProperties;
+}
+
 void Map::getRenderedFeatures(const std::optional<std::string>& featureId,
                               const std::optional<std::string>& layerId,
                               const std::optional<std::string>& sourceId,

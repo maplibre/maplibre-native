@@ -25,6 +25,8 @@ MLN_EXPORT
 /// NDC positive is up/right
 @property (readonly, nonatomic) CGRect ndcBound;
 @property (readonly, nonatomic) NSSet<MLNOverscaledTileID *> *tileIDs;
+/// Source properties captured with this feature. Empty when property capture is disabled.
+@property (readonly, nonatomic) NSDictionary<NSString *, id> *properties;
 @end
 
 MLN_EXPORT
@@ -113,7 +115,7 @@ MLN_EXPORT
 /// retry is bounded, so at most 4 per empty stretch.
 @property (readonly, nonatomic) int numTerrainCoverPendingFrames;
 
-/* Collected feature information by layer, if enabled via MLNMapOptions.featureInfoEnabled
+/* Collected feature information by layer, if enabled via MLNMapView.captureRenderedFeatureInfo
     (MLNSourceLayerID -> [MLNFeatureInfo])
  */
 @property (readonly, nonatomic) NSDictionary *frameRenderedFeatures;
