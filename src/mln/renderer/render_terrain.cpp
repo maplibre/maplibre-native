@@ -244,7 +244,7 @@ size_t RenderTerrain::meshTileCap(const size_t modeCap,
 }
 
 std::optional<uint8_t> RenderTerrain::sourceMinZoomReach() {
-    return sourcesEndBelowMinZoom ? std::optional<uint8_t>{2} : std::nullopt;
+    return sourcesEndBelowMinZoom ? std::optional<uint8_t>{0} : std::nullopt;
 }
 
 void RenderTerrain::setSourcesEndBelowMinZoomForTesting(bool end) {

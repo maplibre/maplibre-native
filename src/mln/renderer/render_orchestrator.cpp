@@ -368,9 +368,9 @@ std::unique_ptr<RenderTree> RenderOrchestrator::createRenderTree(
         tileParameters.tileLodOrigin = RenderTerrain::meshTileCapOrigin(updateParameters->transformState);
     }
 
-    // A source whose minzoom is deeper than the far field's zoom is covered at that minzoom out
-    // to the horizon: thousands of tiles at a steep pitch, each kept with its geometry for as
-    // long as the view holds. The terrain mesh is capped to the tiles nearest the camera
+    // A source is covered only where the ground is at or above its minzoom
+    // (RenderTerrain::sourceMinZoomReach), but over a steep view that can still be more tiles than
+    // the terrain mesh draws. The mesh is capped to the tiles nearest the camera
     // (RenderTerrain::computeMeshCover), so keep the nearest few per mesh tile, measured from
     // the same point. The DEM source keeps its own cover.
     const size_t coverTileLimit = terrainEnabled ? terrainLoadBudget(updateParameters->terrainLoadMode).maxMeshTiles *
