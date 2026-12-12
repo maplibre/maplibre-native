@@ -2131,6 +2131,52 @@ TEST(TerrainLoadBudget, DeferredDrapeTargetsAreCounted) {
         << "Quality has no budget to defer by";
 }
 
+// A drape whose content changes on every frame reaches every target in turn: the budget serves the
+// targets it put off first. The area's color changes before each still, as an app moving the light of
+// a draped hillshade changes it. Performance re-renders four targets a still and has at most 24, so
+// once the budget could have gone round them all twice, no ground may still show the color the area
+// had before the changes began.
+TEST(TerrainLoadBudget, ADrapeChangingEveryFrameReachesEveryTarget) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    const std::string tile = makeFlatDEMTile();
+    fileSource->tileResponse = [&](const Resource&) {
+        Response res;
+        res.data = std::make_shared<std::string>(tile);
+        return res;
+    };
+    HeadlessFrontend frontend{{390, 844}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(drapedFillStyle);
+    map.setTerrainLoadMode(TerrainLoadMode::Performance);
+    map.setBounds(BoundOptions().withMaxPitch(85.0));
+    map.jumpTo(CameraOptions().withCenter(LatLng{47.2692, 11.4041}).withZoom(5.0).withPitch(60.0));
+
+    // Ground still showing the first color, #c33
+    const auto firstColor = [](const PremultipliedImage& image) {
+        int count = 0;
+        for (size_t i = 0; i < image.bytes(); i += 4) {
+            if (image.data[i] > 150 && image.data[i + 2] < 100) ++count;
+        }
+        return count;
+    };
+    ASSERT_GT(firstColor(frontend.render(map).image), 0) << "the first still shows no area";
+
+    const auto budget = terrainLoadBudget(TerrainLoadMode::Performance);
+    const int stills = 2 * static_cast<int>(budget.maxMeshTiles) / budget.drapeRerendersPerFrame + 2;
+    auto* area = static_cast<style::FillLayer*>(map.getStyle().getLayer("area"));
+    PremultipliedImage image;
+    for (int i = 1; i <= stills; ++i) {
+        area->setFillColor(Color{0.0f, static_cast<float>(i) / static_cast<float>(stills), 1.0f, 1.0f});
+        image = frontend.render(map).image;
+    }
+    EXPECT_EQ(0, firstColor(image)) << "pixels of ground still show the first color after " << stills
+                                    << " stills that each changed it";
+}
+
 // A terrain without a DEM source is no terrain: no drape cover to wait for, so no follow-up frames.
 TEST(TerrainLoadBudget, ATerrainWithoutADEMSourceWaitsForNoDrapeCover) {
     TerrainCameraTest test;
