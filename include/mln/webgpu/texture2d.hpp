@@ -25,6 +25,15 @@ public:
     void setSizeChangedCallback(std::function<void(const Size&)>) noexcept;
     WGPUTextureFormat getNativeFormat() const noexcept { return nativeFormat; }
 
+    /// Give the texture a full mip chain from its next creation on, for a render target that rebuilds the
+    /// chain from level 0 after each render (generateMipChain). The sampled view spans every level; a
+    /// render pass draws into getAttachmentView(), level 0 alone.
+    Texture2D& setMipChain(bool) noexcept;
+    uint32_t getMipLevelCount() const noexcept { return mipLevelCount; }
+    /// Record a downsampling pass per level below the first, each reading the level above it.
+    /// Returns whether a chain was recorded.
+    bool generateMipChain(WGPUCommandEncoder encoder);
+
     gfx::TexturePixelType getFormat() const noexcept override { return pixelFormat; }
     Size getSize() const noexcept override { return size; }
     size_t getDataSize() const noexcept override;
@@ -39,6 +48,7 @@ public:
 
     WGPUTexture getTexture() const { return texture; }
     WGPUTextureView getTextureView() const { return textureView; }
+    WGPUTextureView getAttachmentView() const { return attachmentView ? attachmentView : textureView; }
     WGPUSampler getSampler() const { return sampler; }
     const SamplerState& getSamplerState() const noexcept { return samplerState; }
 
@@ -46,6 +56,7 @@ protected:
     Context& context;
     WGPUTexture texture = nullptr;
     WGPUTextureView textureView = nullptr;
+    WGPUTextureView attachmentView = nullptr; // level 0 alone, when there is a mip chain
     WGPUSampler sampler = nullptr;
     uint32_t usageFlags = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst | WGPUTextureUsage_CopySrc;
     WGPUTextureFormat nativeFormat = WGPUTextureFormat_Undefined;
@@ -56,6 +67,9 @@ protected:
     SamplerState samplerState;
     std::shared_ptr<PremultipliedImage> image;
     bool dirty = false;
+    bool mipChain = false;
+    bool recreate = false;
+    uint32_t mipLevelCount = 1;
     std::function<void(const Size&)> sizeChangedCallback;
 };
 

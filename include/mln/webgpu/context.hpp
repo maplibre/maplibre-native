@@ -118,6 +118,14 @@ public:
     /// Buffer writes go through here so that a frame's writes are uploaded together
     BufferUploader& getBufferUploader() { return bufferUploader; }
 
+    struct MipChainPipeline {
+        WGPURenderPipeline pipeline = nullptr;
+        WGPUBindGroupLayout bindGroupLayout = nullptr;
+        WGPUSampler sampler = nullptr;
+    };
+    /// The pipeline that draws a mip level of a texture in `format` by filtering the level above it
+    const MipChainPipeline* getMipChainPipeline(WGPUTextureFormat format);
+
     // Command encoder tracking
     class CommandEncoder* getCurrentCommandEncoder() const { return currentCommandEncoder; }
     void setCurrentCommandEncoder(class CommandEncoder* encoder) { currentCommandEncoder = encoder; }
@@ -163,6 +171,12 @@ private:
     std::size_t clipMaskSlotsUsed = 0;
 
     void releaseClipMaskBindGroups();
+
+    WGPUShaderModule mipChainShader = nullptr;
+    WGPUBindGroupLayout mipChainBindGroupLayout = nullptr;
+    WGPUPipelineLayout mipChainPipelineLayout = nullptr;
+    WGPUSampler mipChainSampler = nullptr;
+    std::map<WGPUTextureFormat, MipChainPipeline> mipChainPipelines;
 };
 
 } // namespace webgpu

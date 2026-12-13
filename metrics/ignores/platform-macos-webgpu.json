@@ -12,7 +12,5 @@
     "render-tests/fill-extrusion-pattern/global-state": "https://github.com/mapbox/mapbox-gl-js/issues/3327",
     "render-tests/fill-extrusion-pattern/literal": "https://github.com/mapbox/mapbox-gl-js/issues/3327",
     "render-tests/fill-extrusion-pattern/opacity": "https://github.com/mapbox/mapbox-gl-js/issues/3327",
-    "render-tests/fill-extrusion-pattern/tile-buffer": "https://github.com/mapbox/mapbox-gl-js/issues/3327",
-    "render-tests/terrain/field-of-view": "graded against maplibre-gl-js; on WebGPU (Dawn and wgpu) the edges of the draped lines differ by about a pixel across the frame (0.0025; 0.0001 on OpenGL)",
-    "render-tests/terrain/symbol": "graded against maplibre-gl-js; on WebGPU (Dawn and wgpu) the edges of the draped lines differ by about a pixel across the frame (0.0025; 0.0001 on OpenGL)"
+    "render-tests/fill-extrusion-pattern/tile-buffer": "https://github.com/mapbox/mapbox-gl-js/issues/3327"
 }
