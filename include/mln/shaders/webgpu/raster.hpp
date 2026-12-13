@@ -22,12 +22,14 @@ struct VertexInput {
 
 struct VertexOutput {
     @builtin(position) position: vec4<f32>,
-    @location(0) pos0: vec2<f32>,
-    @location(1) pos1: vec2<f32>,
+    @location(0) pos0: vec3<f32>,
+    @location(1) pos1: vec3<f32>,
 };
 
 struct RasterDrawableUBO {
     matrix: mat4x4<f32>,
+    image_warp: vec3<f32>,
+    pad1: f32,
 };
 
 struct RasterEvaluatedPropsUBO {
@@ -79,8 +81,15 @@ fn main(in: VertexInput) -> VertexOutput {
 
     let tex = vec2<f32>(f32(in.texcoord.x), f32(in.texcoord.y));
     let pos0 = (((tex / 8192.0) - vec2<f32>(0.5, 0.5)) / props.buffer_scale) + vec2<f32>(0.5, 0.5);
-    out.pos0 = pos0;
-    out.pos1 = pos0 * props.scale_parent + props.tl_parent;
+    let pos1 = pos0 * props.scale_parent + props.tl_parent;
+
+    // An image source is mapped projectively onto its corners: the texture position is weighted by
+    // the reciprocal of the mapping's denominator here and divided by it per fragment. image_warp.z
+    // blends towards the bilinear mapping, whose weight is one, and is one for raster tiles.
+    let denominator = dot(drawable.image_warp.xy, tex / 8192.0) + 1.0;
+    let perspective_ratio = mix(1.0 / denominator, 1.0, drawable.image_warp.z);
+    out.pos0 = vec3<f32>(pos0 * perspective_ratio, perspective_ratio);
+    out.pos1 = vec3<f32>(pos1 * perspective_ratio, perspective_ratio);
 
     return out;
 }
@@ -88,8 +97,8 @@ fn main(in: VertexInput) -> VertexOutput {
 
     static constexpr auto fragment = R"(
 struct FragmentInput {
-    @location(0) pos0: vec2<f32>,
-    @location(1) pos1: vec2<f32>,
+    @location(0) pos0: vec3<f32>,
+    @location(1) pos1: vec3<f32>,
 };
 
 struct RasterEvaluatedPropsUBO {
@@ -114,8 +123,8 @@ struct RasterEvaluatedPropsUBO {
 
 @fragment
 fn main(in: FragmentInput) -> @location(0) vec4<f32> {
-    var color0 = textureSample(image0, texture_sampler, in.pos0);
-    var color1 = textureSample(image1, texture_sampler, in.pos1);
+    var color0 = textureSample(image0, texture_sampler, in.pos0.xy / in.pos0.z);
+    var color1 = textureSample(image1, texture_sampler, in.pos1.xy / in.pos1.z);
 
     if (color0.a > 0.0) {
         color0 = vec4<f32>(color0.rgb / color0.a, color0.a);
