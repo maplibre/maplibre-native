@@ -40,8 +40,8 @@ public:
         std::vector<float> heights;
         /// Highest of `heights`, unexaggerated
         float maxHeight = 0.0f;
-        /// Lowest of `heights` no deeper than `lowestGroundMeters`, unexaggerated; 0 when none is
-        /// below sea level
+        /// Lowest of `heights` no deeper than `lowestGroundMeters`, unexaggerated; 0 when there is
+        /// none
         float minHeight = 0.0f;
 
         float get(int32_t x, int32_t y) const {
@@ -78,6 +78,10 @@ public:
     /// Exaggerated height in metres of the lowest point in any of the tiles, 0 when none is below
     /// sea level; where the terrain pick ends its march (pickTerrainSurface).
     double getMinElevation() const { return minElevation; }
+    /// Exaggerated height in metres of the lowest point of the DEM tiles the terrain mesh draws from
+    /// (each mesh tile's own, or the ancestor it reads); nullopt without a mesh tile on one. Below sea
+    /// level, the far plane has to reach down to it (TransformState::setLowestGround).
+    std::optional<double> getLowestDrawnElevation() const { return lowestDrawnElevation; }
     const std::vector<Tile>& getTiles() const { return tiles; }
     const std::vector<UnwrappedTileID>& getMeshTiles() const { return meshTiles; }
 
@@ -110,6 +114,7 @@ private:
     float exaggeration;
     double maxElevation = 0.0;
     double minElevation = 0.0;
+    std::optional<double> lowestDrawnElevation;
 };
 
 /// Coordinate of the terrain surface under a screen pixel (y-down view pixels, as rendered-feature

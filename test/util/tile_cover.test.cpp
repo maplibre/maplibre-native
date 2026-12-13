@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <set>
+#include <string>
 
 #include <algorithm>
 #include <map>
@@ -995,4 +996,173 @@ TEST(TileCover, KeepNearestTilesMeasuresAcrossZoomsAndWraps) {
 
     ASSERT_EQ(tiles.size(), 1u);
     EXPECT_EQ(tiles[0], OverscaledTileID(1, 0, {1, 1, 0}));
+}
+
+namespace {
+
+// A provider with a DEM loaded whose tiles are all at sea level: the cover reads a height for every
+// node, finds it flat, and has to come out as it does with no provider at all.
+struct FlatElevation : util::TileElevationProvider {
+    std::optional<Range<double>> getTileElevationRange(const CanonicalTileID&) const override {
+        return Range<double>{0.0, 0.0};
+    }
+};
+
+} // namespace
+
+// Without an elevation provider the cover skips the elevation work, and in any mode other than
+// adaptive it skips the adaptive zoom function. Neither may change what is covered: the cover
+// has to match the one computed through a provider that finds every tile flat or has no DEM yet.
+TEST(TileCover, CoverWithoutElevationMatchesFlatProvidersAcrossPitchedViews) {
+    struct View {
+        LatLng center;
+        double zoom;
+        double bearing;
+        double pitch;
+    };
+    const std::array<View, 6> views{{
+        {{0.1, -0.1}, 8.0, 5.0, 0.0},
+        {{0.1, -0.1}, 8.0, 5.0, 40.0},
+        {{38.692, -120.095}, 12.0, 30.0, 62.0},
+        {{38.692, -120.095}, 11.0, 200.0, 75.0},
+        {{-33.9, 151.2}, 9.5, 310.0, 80.0},
+        {{60.0, 10.0}, 5.0, 0.0, 85.0},
+    }};
+    const CountingElevation noDem;
+    const FlatElevation flat;
+
+    for (const auto& view : views) {
+        Transform transform;
+        transform.resize({512, 512});
+        transform.setMaxPitch(85.0);
+        transform.jumpTo(CameraOptions()
+                             .withCenter(view.center)
+                             .withZoom(view.zoom)
+                             .withBearing(view.bearing)
+                             .withPitch(view.pitch));
+        const auto z = static_cast<uint8_t>(std::floor(view.zoom));
+
+        for (const auto mode : {TileLodMode::Default, TileLodMode::Distance, TileLodMode::Adaptive}) {
+            for (const size_t limit : {size_t{0}, size_t{60}}) {
+                // The options that reach the level of detail, or the tile ids, on top of the plain cover.
+                for (int variant = 0; variant < 4; variant++) {
+                    util::TileCoverParameters params{.transformState = transform.getState(), .tileLodMode = mode};
+                    params.tileLimit = limit;
+                    params.tileLimitOrigin = {{0.5, 0.5}};
+                    std::optional<uint8_t> overscaledZ;
+                    if (variant == 1) {
+                        params.roundZoom = true;
+                        overscaledZ = static_cast<uint8_t>(z + 1);
+                    } else if (variant == 2) {
+                        params.tileLodOrigin = std::array<double, 2>{{0.52, 0.48}};
+                    } else if (variant == 3) {
+                        params.minZoomReach = 2;
+                    }
+                    const std::string where = "pitch " + std::to_string(view.pitch) + " mode " +
+                                              std::to_string(static_cast<int>(mode)) + " limit " +
+                                              std::to_string(limit) + " variant " + std::to_string(variant);
+
+                    const auto bare = util::tileCover(params, z, zoomRange, overscaledZ);
+                    ASSERT_FALSE(bare.empty()) << where;
+
+                    params.elevationProvider = &noDem;
+                    EXPECT_EQ(bare, util::tileCover(params, z, zoomRange, overscaledZ)) << "no DEM, " << where;
+
+                    params.elevationProvider = &flat;
+                    EXPECT_EQ(bare, util::tileCover(params, z, zoomRange, overscaledZ)) << "flat DEM, " << where;
+                }
+            }
+        }
+    }
+}
+
+// Pins the adaptive cover, which no other test in this file reads. The cover without a provider
+// is compared against providers elsewhere, so a change that moves the adaptive cover the same way
+// for all of them would pass that test; this one fails on it.
+TEST(TileCover, AdaptiveCoverPerZoomIsPinned) {
+    struct Case {
+        LatLng center;
+        double zoom;
+        double bearing;
+        double pitch;
+        bool roundZoom;
+        std::string perZoom; // "zoom=count" for every zoom the cover uses
+    };
+    const std::array<Case, 6> cases{{
+        {{38.692, -120.095}, 12.0, 30.0, 62.0, false, "9=1 10=1 11=3 13=5"},
+        {{38.692, -120.095}, 12.0, 30.0, 62.0, true, "10=2 11=1 12=3 13=5"},
+        {{38.692, -120.095}, 11.0, 200.0, 75.0, false, "3=1 4=1 5=3 6=1 7=1 8=1 9=2 10=4 11=3 12=2"},
+        {{38.692, -120.095}, 11.0, 200.0, 75.0, true, "3=1 4=1 5=3 6=1 7=1 8=1 9=2 10=4 11=2 12=5"},
+        {{-33.9, 151.2}, 9.5, 310.0, 80.0, false, "1=1 2=1 3=1 4=1 5=3 7=1 8=3 9=3 10=3 11=2"},
+        {{-33.9, 151.2}, 9.5, 310.0, 80.0, true, "1=1 2=1 3=1 4=1 5=3 7=1 8=3 9=3 10=3 11=1 12=1"},
+    }};
+    for (const auto& c : cases) {
+        Transform transform;
+        transform.resize({512, 512});
+        transform.setMaxPitch(85.0);
+        transform.jumpTo(
+            CameraOptions().withCenter(c.center).withZoom(c.zoom).withBearing(c.bearing).withPitch(c.pitch));
+        util::TileCoverParameters params{.transformState = transform.getState(), .tileLodMode = TileLodMode::Adaptive};
+        params.roundZoom = c.roundZoom;
+        std::map<int, int> counts;
+        for (const auto& tile : util::tileCover(params, static_cast<uint8_t>(std::floor(c.zoom)), zoomRange)) {
+            counts[tile.canonical.z]++;
+        }
+        std::string got;
+        for (const auto& [zoom, count] : counts)
+            got += (got.empty() ? "" : " ") + std::to_string(zoom) + "=" + std::to_string(count);
+        EXPECT_EQ(c.perZoom, got) << "pitch " << c.pitch << " roundZoom " << c.roundZoom;
+    }
+}
+
+// GL JS measures the adaptive rule's camera distances from the map center at its own height. Native
+// measured them from where the view's center ray meets sea level, which over high ground lies well
+// beyond the center, so the camera seemed farther away and the cover went a zoom finer than GL JS's
+// (render test terrain/field-of-view-number: zoom 18 where GL JS draws 17). The same view over a
+// plateau, with the center on it, has to give the same cover at any plateau height.
+TEST(TileCover, AdaptiveCoverDoesNotDependOnTheCenterHeight) {
+    struct View {
+        LatLng center;
+        double zoom;
+        double bearing;
+        double pitch;
+    };
+    // The far edge is left out: the far plane is placed from sea level, so how far a raised
+    // ground reaches does depend on its height. These views end before it.
+    const std::array<View, 2> views{{
+        {{31.556437, 35.372566}, 16.25, 81.6, 60.0},
+        {{31.59598, 35.33178}, 12.5, 20.0, 55.0},
+    }};
+    const auto coverAt = [](const View& view, double height) {
+        Transform transform;
+        transform.resize({512, 512});
+        transform.setMaxPitch(85.0);
+        transform.jumpTo(CameraOptions()
+                             .withCenter(view.center)
+                             .withZoom(view.zoom)
+                             .withBearing(view.bearing)
+                             .withPitch(view.pitch)
+                             .withCenterAltitude(height));
+        const PlateauElevation plateau(height);
+        util::TileCoverParameters params{.transformState = transform.getState(),
+                                         .tileLodMode = TileLodMode::Adaptive,
+                                         .roundZoom = true,
+                                         .elevationProvider = &plateau};
+        // A raster source with 256 px tiles, as in the render tests.
+        const auto z = static_cast<uint8_t>(util::coveringZoomLevel(view.zoom, style::SourceType::Raster, 256));
+        std::vector<UnwrappedTileID> cover;
+        for (const auto& id : util::tileCover(params, z, Range<uint8_t>{0, 22}, z)) {
+            cover.push_back(id.toUnwrapped());
+        }
+        std::sort(cover.begin(), cover.end());
+        return cover;
+    };
+    for (const auto& view : views) {
+        const auto low = coverAt(view, 1.0);
+        ASSERT_FALSE(low.empty());
+        for (const double height : {900.0, 3000.0}) {
+            EXPECT_EQ(low, coverAt(view, height))
+                << "zoom " << view.zoom << " pitch " << view.pitch << " plateau " << height << " m";
+        }
+    }
 }

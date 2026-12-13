@@ -1030,6 +1030,38 @@ TEST(Map, DontLoadUnneededTiles) {
     }
 }
 
+// The adaptive tile rule asks a source at the map center for the view's zoom plus log2(512 / tile
+// size), as GL JS does. It used to read that from the source's covering zoom, which a raster source
+// rounds, so from half way between two zooms it asked one zoom finer: at zoom 12.5 a 256 px source
+// went to zoom 15, where GL JS stays at 14 (13.5 plus 0.08 under the center at pitch 0, rounded).
+TEST(Map, AdaptiveTileRuleAsksTheSameZoomEitherSideOfAHalfZoom) {
+    // A new map for each zoom, so each one requests its whole cover.
+    const auto finestAt = [](double zoom) {
+        MapTest<> test;
+        int finest = 0;
+        test.fileSource->tileResponse = [&](const Resource& rsc) {
+            finest = std::max(finest, std::stoi(rsc.url.substr(2, rsc.url.find('/', 2) - 2)));
+            Response res;
+            res.noContent = true;
+            return res;
+        };
+        test.map.getStyle().loadJSON(R"STYLE({
+  "version": 8,
+  "sources": {
+    "a": { "type": "raster", "tiles": [ "a/{z}/{x}/{y}" ], "tileSize": 256 }
+  },
+  "layers": [{ "id": "a", "type": "raster", "source": "a" }]
+})STYLE");
+        test.map.setTileLodMode(TileLodMode::Adaptive);
+        test.map.jumpTo(CameraOptions().withCenter(LatLng{38.0, -120.0}).withZoom(zoom));
+        test.frontend.render(test.map);
+        return finest;
+    };
+    EXPECT_EQ(14, finestAt(12.49));
+    EXPECT_EQ(14, finestAt(12.5));
+    EXPECT_EQ(14, finestAt(12.51));
+}
+
 TEST(Map, TEST_DISABLED_ON_CI(ContinuousRendering)) {
     util::RunLoop runLoop;
 

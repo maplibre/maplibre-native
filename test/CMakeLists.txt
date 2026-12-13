@@ -28,6 +28,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/hillshade_layer.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/image_manager.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/pattern_atlas.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/image_source_warp.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/raster_bucket.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/renderable.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/color_relief.test.cpp
@@ -37,6 +38,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_mipmaps.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_elevation_index.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_first_frame.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_ground_placeholder.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_fill_pattern_drape.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_image_source_drape.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_fill_outline_drape.test.cpp
@@ -44,6 +46,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_resolution.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_drape_zoom_out.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_dem_cache.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_dem_finer_than_labels.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_occlusion.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_custom_layer.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_elevation.test.cpp
@@ -56,6 +59,7 @@ add_library(
     ${PROJECT_SOURCE_DIR}/test/renderer/layer_min_zoom_tiles.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_cache_policy.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_mesh_cover.test.cpp
+    ${PROJECT_SOURCE_DIR}/test/renderer/terrain_ground_background.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_line_edges.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_source_cover.test.cpp
     ${PROJECT_SOURCE_DIR}/test/renderer/terrain_skirt_edges.test.cpp

@@ -10,6 +10,7 @@
 #include <mln/util/image.hpp>
 #include <mln/util/mat4.hpp>
 
+#include <array>
 #include <memory>
 
 namespace mln {
@@ -62,6 +63,11 @@ public:
     TriangleIndexVector& indices = *sharedTriangles;
 
     SegmentVector segments;
+
+    /// For image sources: the perspective terms of the projective mapping of the image onto its
+    /// corners, and how far that mapping is blended towards the bilinear one. The raster shaders
+    /// divide by the mapping's denominator per fragment. (0, 0, 1) maps the image affinely.
+    std::array<float, 3> imageWarp = {0.0f, 0.0f, 1.0f};
 };
 
 } // namespace mln

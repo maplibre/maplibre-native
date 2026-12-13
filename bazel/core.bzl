@@ -196,6 +196,7 @@ MLN_CORE_SOURCE = [
     "src/mln/map/map_impl.hpp",
     "src/mln/map/map_options.cpp",
     "src/mln/map/map_projection.cpp",
+    "src/mln/map/rendered_feature_properties.cpp",
     "src/mln/map/transform.cpp",
     "src/mln/map/transform.hpp",
     "src/mln/map/transform_state.cpp",
@@ -712,6 +713,7 @@ MLN_CORE_HEADERS = [
     "include/mln/map/map_projection.hpp",
     "include/mln/map/mode.hpp",
     "include/mln/map/projection_mode.hpp",
+    "include/mln/map/rendered_feature_properties.hpp",
     "include/mln/math/angles.hpp",
     "include/mln/math/clamp.hpp",
     "include/mln/math/log2.hpp",
@@ -1068,6 +1070,7 @@ MLN_DRAWABLES_GL_SOURCE = [
     "src/mln/gl/uniform_buffer_gl.cpp",
     "src/mln/gl/vertex_attribute_gl.cpp",
     "src/mln/shaders/gl/shader_info.cpp",
+    "src/mln/shaders/gl/shader_group_gl.cpp",
     "src/mln/shaders/gl/shader_program_gl.cpp",
 ]
 
@@ -1106,6 +1109,7 @@ MLN_DRAWABLES_MTL_SOURCE = [
     "src/mln/mtl/upload_pass.cpp",
     "src/mln/mtl/vertex_attribute.cpp",
     "src/mln/mtl/vertex_buffer_resource.cpp",
+    "src/mln/shaders/mtl/shader_group.cpp",
     "src/mln/shaders/mtl/shader_program.cpp",
     "src/mln/shaders/mtl/background.cpp",
     "src/mln/shaders/mtl/circle.cpp",

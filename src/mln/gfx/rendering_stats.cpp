@@ -73,6 +73,7 @@ RenderingStats& RenderingStats::operator+=(const RenderingStats& r) {
     numDEMTexturesRefreshed += r.numDEMTexturesRefreshed;
     numDepthPasses += r.numDepthPasses;
     numTerrainTiles += r.numTerrainTiles;
+    numTerrainDepthTiles += r.numTerrainDepthTiles;
     numDrapeTargetsDeferred += r.numDrapeTargetsDeferred;
     numNewTileBuildsDeferred += r.numNewTileBuildsDeferred;
     numTerrainCoverPendingFrames += r.numTerrainCoverPendingFrames;
@@ -139,6 +140,7 @@ std::string RenderingStats::toString(std::string_view sep) const {
     optionalStatLine(ss, numDEMTexturesRefreshed, "numDEMTexturesRefreshed", sep);
     optionalStatLine(ss, numDepthPasses, "numDepthPasses", sep);
     optionalStatLine(ss, numTerrainTiles, "numTerrainTiles", sep);
+    optionalStatLine(ss, numTerrainDepthTiles, "numTerrainDepthTiles", sep);
     optionalStatLine(ss, numDrapeTargetsDeferred, "numDrapeTargetsDeferred", sep);
     optionalStatLine(ss, numNewTileBuildsDeferred, "numNewTileBuildsDeferred", sep);
     optionalStatLine(ss, numTerrainCoverPendingFrames, "numTerrainCoverPendingFrames", sep);

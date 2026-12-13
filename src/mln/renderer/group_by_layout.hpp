@@ -5,6 +5,7 @@
 #include <mln/style/layer_properties.hpp>
 
 #include <memory>
+#include <string_view>
 #include <vector>
 
 namespace mln {
@@ -12,15 +13,17 @@ namespace mln {
 struct LayoutGroupKey {
     // Direct comparable fields (fast path)
     const style::LayerTypeInfo* typeInfo;
-    std::string source;
-    std::string sourceLayer;
+    // Views into the layer's impl, which the group's layers keep alive: building a key for every
+    // layer must not copy two strings.
+    std::string_view source;
+    std::string_view sourceLayer;
     float minZoom;
     float maxZoom;
     style::VisibilityType visibility;
 
-    // Filter: the expression (compared by address first, then by contents) and the hash of its
-    // contents, so layers with equal filters parsed separately still meet in one hash slot.
-    std::shared_ptr<const style::expression::Expression> filterExpression;
+    // Filter: the expression (compared by address, then by the hash of its contents) and that
+    // hash, so layers with equal filters parsed separately still meet in one hash slot.
+    const style::expression::Expression* filterExpression;
     std::size_t filterHash;
 
     // Reference to impl for layout comparison

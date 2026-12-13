@@ -203,7 +203,10 @@ void BufferResource::update(const void* newData, std::size_t updateSize, std::si
 
     const bool unchanged = memcmp(data, newData, updateSize) == 0;
     if (unchanged) {
-        if (!bufferWindowSize || bufferWindowVersions[context.getCurrentFrameResourceIndex()] == version) {
+        // A new buffer has no version yet. Its memory may be reused and already hold these bytes, so it still has to
+        // take a version, or the other windows are never updated from this one.
+        if (!bufferWindowSize ||
+            (version != VersionType{} && bufferWindowVersions[context.getCurrentFrameResourceIndex()] == version)) {
             return;
         }
     } else {

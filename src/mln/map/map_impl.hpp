@@ -5,6 +5,7 @@
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/map/rendered_feature_properties.hpp>
 #include <mln/map/transform.hpp>
 #include <mln/renderer/renderer_frontend.hpp>
 #include <mln/renderer/renderer_observer.hpp>
@@ -98,7 +99,10 @@ public:
     const float pixelRatio;
     const bool crossSourceCollisions;
     const bool fastPFOREnabled;
-    const bool captureRenderedFeatures;
+
+    // Used when a tile is created. Changing either value does not rebuild tiles already loaded.
+    bool captureRenderedFeatures = false;
+    RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
 
     MapDebugOptions debugOptions{MapDebugOptions::NoDebug};
     std::unique_ptr<gfx::RenderingStatsView> renderingStatsView;
@@ -122,6 +126,9 @@ public:
     /// from the moved one.
     double renderedCenterAltitude = 0.0;
     double frameCenterAltitude = 0.0;
+    /// The same for the lowest ground the far plane reaches down to (lowestDrawnGround)
+    double renderedLowestGround = 0.0;
+    double frameLowestGround = 0.0;
     int stillFramesForCenterClamp = 0;
 
     double tileLodMinRadius = 3;
@@ -196,7 +203,11 @@ public:
     /// Applies the clamp for the heights last reported, or leaves it to the end of a running
     /// transition.
     void applyCenterClamp();
+    /// Slides the center along the line of sight onto the ground it meets there, from the loaded
+    /// heights; where they do not say, to the height last reported under the center.
     void anchorCenterOnTerrain();
+    /// Slides the center along the line of sight to the height last reported under it.
+    void anchorCenterOnReportedGround();
     /// Slides the centre along the line of sight to `altitudeMeters`, the zoom following, so the
     /// camera stays where it is. False, changing nothing, when there was nothing to move, the line
     /// of sight nearly grazes the plane at that altitude, the plane is (nearly) at the camera, or
@@ -223,6 +234,9 @@ public:
     /// The renderer's terrain heights, copied for this side (onTerrainElevationIndexChanged); null
     /// without terrain. Map's terrain projection reads it so it never waits on the renderer.
     std::shared_ptr<const TerrainElevationIndex> terrainElevationIndex;
+    /// The lowest ground the terrain mesh draws, where it is below sea level, else 0: where the far
+    /// plane reaches down to (TransformState::setLowestGround).
+    double lowestDrawnGround() const;
     bool debugAboveGroundLog = false;
 };
 

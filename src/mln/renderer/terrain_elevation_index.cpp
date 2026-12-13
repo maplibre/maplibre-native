@@ -15,13 +15,15 @@ TerrainElevationIndex::Grid::Grid(const DEMData& dem)
     : dim(dem.dim) {
     const int32_t side = dim + 2;
     heights.resize(static_cast<size_t>(side) * side);
+    bool anyGround = false;
     for (int32_t y = -1; y <= dim; ++y) {
         for (int32_t x = -1; x <= dim; ++x) {
             const float h = dem.getElevation(x, y);
             heights[static_cast<size_t>(y + 1) * side + static_cast<size_t>(x + 1)] = h;
             maxHeight = std::max(maxHeight, h);
             if (h >= lowestGroundMeters) {
-                minHeight = std::min(minHeight, h);
+                minHeight = anyGround ? std::min(minHeight, h) : h;
+                anyGround = true;
             }
         }
     }
@@ -58,6 +60,19 @@ TerrainElevationIndex::TerrainElevationIndex(std::vector<Tile> tiles_,
         level->tiles.insert(key(static_cast<int64_t>(id.wrap) * across + id.canonical.x, id.canonical.y));
     }
     std::sort(meshLevels.begin(), meshLevels.end(), [](const MeshLevel& a, const MeshLevel& b) { return a.z > b.z; });
+    // The DEM tile each mesh tile is drawn on: the deepest under its center, no deeper than it. The
+    // center is the north-west corner of the child tile south-east of it.
+    for (const auto& id : meshTiles) {
+        const int64_t across = int64_t{1} << id.canonical.z;
+        const LatLng center(UnwrappedTileID(static_cast<uint8_t>(id.canonical.z + 1),
+                                            2 * (static_cast<int64_t>(id.wrap) * across + id.canonical.x) + 1,
+                                            2 * static_cast<int64_t>(id.canonical.y) + 1));
+        Point<double> inTile;
+        if (const Tile* dem = findTile(center, id.canonical.z, inTile)) {
+            const double lowest = static_cast<double>(dem->grid->minHeight) * exaggeration;
+            lowestDrawnElevation = std::min(lowestDrawnElevation.value_or(lowest), lowest);
+        }
+    }
 }
 
 namespace {

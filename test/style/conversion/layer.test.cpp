@@ -5,6 +5,8 @@
 #include <mln/style/conversion/layer.hpp>
 #include <mln/style/layers/background_layer_impl.hpp>
 #include <mln/style/layers/symbol_layer.hpp>
+#include <mln/style/layers/symbol_layer_impl.hpp>
+#include <mln/test/stub_geometry_tile_feature.hpp>
 
 #include <rapidjson/prettywriter.h>
 
@@ -196,11 +198,37 @@ TEST(StyleConversion, SymbolHeightOffset) {
     ASSERT_TRUE(symbolLayer.getSymbolHeightOffset().isExpression());
     EXPECT_FALSE(symbolLayer.getSymbolHeightOffset().isZoomConstant());
 
-    // Feature-dependent values are not supported yet.
+    // Feature-dependent values are supported too.
     document.Parse<0>(R"(["get", "height"])");
     ASSERT_FALSE(document.HasParseError());
-    EXPECT_TRUE(layer->setProperty("symbol-height-offset", Convertible(json)));
-    EXPECT_FALSE(symbolLayer.getSymbolHeightOffset().isZoomConstant());
+    EXPECT_FALSE(layer->setProperty("symbol-height-offset", Convertible(json)));
+    EXPECT_TRUE(symbolLayer.getSymbolHeightOffset().isDataDriven());
+}
+
+// `symbol-height-offset` takes feature expressions, as in maplibre-gl-js (the terrain/symbol-height-offset render
+// tests raise one of two markers with `["get", "elevation"]`), and is evaluated per feature.
+TEST(StyleConversion, SymbolHeightOffsetFromFeature) {
+    auto layer = parseLayer(R"JSON({
+        "type": "symbol",
+        "id": "symbol",
+        "source": "composite",
+        "layout": {
+            "symbol-height-offset": ["get", "elevation"]
+        }
+    })JSON");
+
+    ASSERT_NE(nullptr, layer) << "the layer is dropped when the property does not parse";
+    auto& symbolLayer = static_cast<SymbolLayer&>(*layer);
+    ASSERT_TRUE(symbolLayer.getSymbolHeightOffset().isDataDriven());
+
+    const auto layout = symbolLayer.impl().layout.evaluate(PropertyEvaluationParameters(16.0f));
+    const CanonicalTileID canonical(16, 0, 0);
+    EXPECT_EQ(150.0f,
+              layout.evaluate<SymbolHeightOffset>(16.0f, StubGeometryTileFeature({{"elevation", 150.0}}), canonical));
+    EXPECT_EQ(0.0f,
+              layout.evaluate<SymbolHeightOffset>(16.0f, StubGeometryTileFeature({{"elevation", 0.0}}), canonical));
+    EXPECT_EQ(0.0f, layout.evaluate<SymbolHeightOffset>(16.0f, StubGeometryTileFeature({}), canonical))
+        << "a feature without the value takes the default";
 }
 
 TEST(StyleConversion, SymbolHeightAnchor) {

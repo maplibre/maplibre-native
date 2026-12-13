@@ -263,6 +263,11 @@ public:
     void moveLatLng(const LatLng&, const ScreenCoordinate&);
     void setLatLngZoom(const LatLng& latLng, double zoom);
     void setCenterAltitude(double alt_m);
+    /// The lowest ground the view can show, in metres: terrain below sea level, such as the Dead Sea
+    /// or Death Valley. The far plane reaches down to it (getProjMatrix). 0, sea level, by default;
+    /// a height above sea level counts as 0.
+    void setLowestGround(double meters);
+    double getLowestGround() const { return lowestGroundMeters; }
 
     void constrain(double& scale, double& x, double& y) const;
     bool constrainScreen(double& scale_, double& lat, double& lon) const;
@@ -329,6 +334,8 @@ private:
     double x = 0, y = 0, z = 0;
     /// The centre's altitude over sea level; `z` is the same in pixels at the current zoom.
     double altitudeMeters = 0;
+    /// setLowestGround
+    double lowestGroundMeters = 0;
     void updateZ();
     double bearing = 0;
     double scale = 1;

@@ -13,6 +13,7 @@
 #include <mln/util/action_journal_impl.hpp>
 #include <mln/gfx/rendering_stats.hpp>
 
+#include <algorithm>
 #include <cmath>
 
 namespace mln {
@@ -60,7 +61,6 @@ Map::Impl::Impl(RendererFrontend& frontend_,
       pixelRatio(mapOptions.pixelRatio()),
       crossSourceCollisions(mapOptions.crossSourceCollisions()),
       fastPFOREnabled(mapOptions.fastPFOREnabled()),
-      captureRenderedFeatures(mapOptions.renderedFeatureInfo()),
       fileSource(std::move(fileSource_)),
       style(std::make_unique<style::Style>(fileSource, pixelRatio, frontend_.getThreadPool())),
       annotationManager(*style) {
@@ -167,12 +167,16 @@ void Map::Impl::onUpdate() {
 
     renderedCenterAltitude = transform.getState().getCenterAltitude();
 
+    TransformState transformState = transform.getState();
+    renderedLowestGround = lowestDrawnGround();
+    transformState.setLowestGround(renderedLowestGround);
+
     UpdateParameters params = {.styleLoaded = style->impl->isLoaded(),
                                .mode = mode,
                                .pixelRatio = pixelRatio,
                                .debugOptions = debugOptions,
                                .timePoint = timePoint,
-                               .transformState = transform.getState(),
+                               .transformState = transformState,
                                .glyphURL = style->impl->getGlyphURL(),
                                .fontFaces = style->impl->getFontFaces(),
                                .spriteLoaded = style->impl->areSpritesLoaded(),
@@ -190,6 +194,7 @@ void Map::Impl::onUpdate() {
                                .crossSourceCollisions = crossSourceCollisions,
                                .fastPFOREnabled = fastPFOREnabled,
                                .captureRenderedFeatures = captureRenderedFeatures,
+                               .renderedFeatureProperties = renderedFeatureProperties,
                                .tileLodMinRadius = tileLodMinRadius,
                                .tileLodScale = tileLodScale,
                                .tileLodPitchThreshold = tileLodPitchThreshold,
@@ -302,6 +307,7 @@ void Map::Impl::onResourceError(std::exception_ptr error) {
 
 void Map::Impl::onWillStartRenderingFrame() {
     frameCenterAltitude = renderedCenterAltitude;
+    frameLowestGround = renderedLowestGround;
 
     if (mode == MapMode::Continuous) {
         observer.onWillStartRenderingFrame();
@@ -348,7 +354,9 @@ void Map::Impl::onDidFinishRenderingFrame(RenderMode renderMode,
         constexpr double centerMovedMeters = 0.5;
         const bool centerMoved = std::abs(transform.getState().getCenterAltitude() - frameCenterAltitude) >=
                                  centerMovedMeters;
-        if (centerMoved && stillFramesForCenterClamp < maxStillFramesForCenterClamp) {
+        // The frame was drawn under a far plane that the terrain heights it loaded have since lowered
+        const bool groundLowered = lowestDrawnGround() != frameLowestGround;
+        if ((centerMoved || groundLowered) && stillFramesForCenterClamp < maxStillFramesForCenterClamp) {
             ++stillFramesForCenterClamp;
             onUpdate();
         } else {
@@ -429,7 +437,7 @@ void Map::Impl::keepEyeAboveGround() {
 void Map::Impl::anchorAfterHold() {
     centerAwaitingTerrainAnchor = false;
     centerAnchorKeepsView = false;
-    anchorCenterOnTerrain();
+    anchorCenterOnReportedGround();
     anchorPassesLeft = 16;
     anchorBracketLow = -std::numeric_limits<double>::infinity();
     anchorBracketHigh = std::numeric_limits<double>::infinity();
@@ -442,6 +450,35 @@ void Map::Impl::noteCameraSet(bool fling) {
 }
 
 void Map::Impl::anchorCenterOnTerrain() {
+    if (!style->impl->getTerrain()) {
+        return;
+    }
+    // Onto the ground the line of sight meets. The ground under the center is that ground only
+    // where it is flat: on a face steeper than the line of sight, sliding to its height overshoots,
+    // in front of the face or behind it, and the next gesture overshoots back.
+    if (const auto& index = terrainElevationIndex) {
+        const TransformState& state = transform.getState();
+        const ScreenCoordinate center = transform.latLngToScreenCoordinate(state.getLatLng(),
+                                                                           state.getCenterAltitude());
+        const auto elevationAt = [&](const LatLng& latLng) {
+            return index->getElevation(latLng);
+        };
+        if (auto ground = pickTerrainSurface(
+                state, center, elevationAt, index->getMaxElevation(), index->getMinElevation())) {
+            // The index keys tiles by unwrapped longitude
+            ground->unwrapForShortestPath(state.getLatLng());
+            if (const auto height = index->getElevation(*ground)) {
+                if (setCenterAltitudeKeepingView(*height)) {
+                    onUpdate();
+                }
+                return;
+            }
+        }
+    }
+    anchorCenterOnReportedGround();
+}
+
+void Map::Impl::anchorCenterOnReportedGround() {
     // The last reported height outlives a removed terrain; the style says whether there is one.
     if (!style->impl->getTerrain() || std::isnan(terrainCenterElevation)) {
         return;
@@ -506,6 +543,16 @@ bool Map::Impl::setCenterAltitudeKeepingView(double altitudeMeters) {
 
 void Map::Impl::returnCenterToSeaLevel() {
     centerAwaitingSeaLevel = false;
+    // A center the clamp raised onto the ground goes back down where it is: same center, same zoom,
+    // the view the style has without terrain, and the one a later terrain clamps from again. Keeping
+    // the eye in place would shift the center along the line of sight and zoom out, and a terrain
+    // added again would anchor on different ground.
+    if (centerClampedToGround) {
+        if (transform.getState().getCenterAltitude() != 0.0) {
+            transform.jumpTo(CameraOptions().withCenterAltitude(0.0));
+        }
+        return;
+    }
     // Where the limits refuse the move that keeps the view, keep the centre and zoom instead, as
     // gl-js does (applyTerrainChange), rather than leave the centre up in the air.
     if (!setCenterAltitudeKeepingView(0.0) && transform.getState().getCenterAltitude() != 0.0) {
@@ -538,7 +585,19 @@ void Map::Impl::settleCenterAwaitingSeaLevel() {
 }
 
 void Map::Impl::onTerrainElevationIndexChanged(std::shared_ptr<const TerrainElevationIndex> index) {
+    const double lowestBefore = lowestDrawnGround();
     terrainElevationIndex = std::move(index);
+    // The far plane reaches down to the new lowest ground in the next frame
+    if (lowestDrawnGround() != lowestBefore) {
+        onUpdate();
+    }
+}
+
+double Map::Impl::lowestDrawnGround() const {
+    if (!style->impl->getTerrain() || !terrainElevationIndex) {
+        return 0.0;
+    }
+    return std::min(terrainElevationIndex->getLowestDrawnElevation().value_or(0.0), 0.0);
 }
 
 double Map::Impl::eyeClearCenterAltitude() const {

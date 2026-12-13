@@ -142,7 +142,6 @@ void SymbolLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
                                        : evaluated.get<style::IconTranslateAnchor>();
             matrix = getTileMatrix(
                 tileID, parameters, translate, anchor, nearClipped, inViewportPixelUnits, drawable, false, false);
-            matrix = bucket->elevatedMatrix(matrix);
         }
 
         // from symbol_program, makeValues
@@ -179,7 +178,7 @@ void SymbolLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParamete
         // With `symbol-height-anchor: absolute` the height offset is measured from sea level, so the symbol
         // does not follow the terrain; the occlusion test below still uses it.
         if (terrainEnabled && bucket->heightAnchorGround()) {
-            terrainData = parameters.terrain->getTerrainData(tileID);
+            terrainData = parameters.terrain->getTerrainData(tileID, context);
         }
         if (parameters.terrain) {
             drawable.setTexture(

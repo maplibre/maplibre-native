@@ -7,6 +7,7 @@
 #include <mln/gfx/headless_frontend.hpp>
 #include <mln/map/camera.hpp>
 #include <mln/map/map_options.hpp>
+#include <mln/map/mode.hpp>
 #include <mln/style/image.hpp>
 #include <mln/style/style.hpp>
 #include <mln/util/image.hpp>
@@ -226,7 +227,11 @@ TEST(TerrainOcclusion, AHeatmapBehindARidgeIsHidden) {
 // A wide view covers more mesh tiles than the 64 the OpenGL depth pass holds in one uniform block.
 // Icons stand in a grid behind the ridge (all hidden by it) and in a row in front of it (all drawn);
 // the tiles past the 64th used to lose their depth, so the icons on them showed through the ridge.
-TEST(TerrainOcclusion, IconsBehindARidgeAreHiddenWithMoreThan64MeshTiles) {
+namespace {
+
+// With `startInPerformance` the first frames are drawn in the Performance load mode (24 mesh tiles),
+// then the map switches to Quality
+void expectIconsHiddenWithMoreThan64MeshTiles(bool startInPerformance) {
     util::RunLoop loop;
     auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
     fileSource->tileResponse = [](const Resource& resource) {
@@ -283,14 +288,25 @@ TEST(TerrainOcclusion, IconsBehindARidgeAreHiddenWithMoreThan64MeshTiles) {
         CameraOptions().withCenter(LatLng{centreLat, centreLon}).withZoom(11.0).withPitch(50.0).withBearing(0.0));
 
     PremultipliedImage image;
-    for (int i = 0; i < 5; ++i) {
-        loop.runOnce();
-        image = frontend.render(map).image;
+    const auto renderFrames = [&] {
+        for (int i = 0; i < 5; ++i) {
+            loop.runOnce();
+            image = frontend.render(map).image;
+        }
+    };
+    if (startInPerformance) {
+        map.setTerrainLoadMode(TerrainLoadMode::Performance);
+        renderFrames();
+        map.setTerrainLoadMode(TerrainLoadMode::Quality);
     }
+    renderFrames();
     int meshTiles = 0;
+    int depthTiles = 0;
     {
         gfx::BackendScope guard{*frontend.getBackend()};
-        meshTiles = frontend.getBackend()->getContext().renderingStats().numTerrainTiles;
+        const auto& stats = frontend.getBackend()->getContext().renderingStats();
+        meshTiles = stats.numTerrainTiles;
+        depthTiles = stats.numTerrainDepthTiles;
     }
     ASSERT_GT(meshTiles, 64) << "the view must need more than one depth drawable's worth of tiles";
 
@@ -311,4 +327,16 @@ TEST(TerrainOcclusion, IconsBehindARidgeAreHiddenWithMoreThan64MeshTiles) {
     EXPECT_EQ(frontDrawn, static_cast<int>(frontPoints.size())) << "the icons in front of the ridge are drawn";
     EXPECT_GT(behindOnScreen, 20);
     EXPECT_EQ(behindDrawn, 0) << "icons behind the ridge are drawn through it, with " << meshTiles << " mesh tiles";
+    // The icons do not stand on every tile, so a tile left out of the depth pass is counted here
+    EXPECT_EQ(depthTiles, meshTiles) << "every mesh tile is drawn in the depth pass";
+}
+
+} // namespace
+
+TEST(TerrainOcclusion, IconsBehindARidgeAreHiddenWithMoreThan64MeshTiles) {
+    expectIconsHiddenWithMoreThan64MeshTiles(false);
+}
+
+TEST(TerrainOcclusion, EveryMeshTileHasDepthAfterASwitchFromPerformanceToQuality) {
+    expectIconsHiddenWithMoreThan64MeshTiles(true);
 }

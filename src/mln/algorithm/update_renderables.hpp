@@ -15,6 +15,16 @@
 namespace mln {
 namespace algorithm {
 
+namespace detail {
+/// A tile of updateRenderables' prefetched tiles, with its ID. Declared here rather than in the
+/// function, so that its name and the names of the containers of it stay short.
+template <typename Tile>
+struct PrefetchedEntry {
+    OverscaledTileID id;
+    Tile* tile;
+};
+} // namespace detail
+
 template <typename GetTileFn,
           typename CreateTileFn,
           typename RetainTileFn,
@@ -39,10 +49,7 @@ void updateRenderables(GetTileFn getTile,
     // the tile map, and a tile created during the update is added where it is renderable.
     using PrefetchedTile =
         std::remove_pointer_t<decltype(std::declval<const PrefetchedTileMap&>().begin()->second.get())>;
-    struct Prefetched {
-        OverscaledTileID id;
-        PrefetchedTile* tile;
-    };
+    using Prefetched = detail::PrefetchedEntry<PrefetchedTile>;
     using UnderKey = std::tuple<int16_t, uint8_t, uint32_t, uint32_t>;
     std::map<UnderKey, std::vector<Prefetched>> prefetchedUnder;
     bool prefetchedIndexed = false;

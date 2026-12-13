@@ -7,6 +7,7 @@
       "width": 256,
       "allowed": 0.001,
       "maxPitch": 85,
+      "operations": [["setTileLodMode", "adaptive"], ["wait"]],
       "description": "A checkerboard draped over terrain at pitch 70 is sampled through the render-to-texture mip chain, so the far field filters to an even grey instead of aliasing into a moire pattern."
     }
   },

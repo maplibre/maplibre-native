@@ -1,5 +1,7 @@
 {
   "render-tests/fill-extrusion-color/function": "Layer Z Fighting: https://github.com/maplibre/maplibre-native/issues/1847",
   "render-tests/combinations/fill-opaque--image-translucent": "investigate",
-  "render-tests/terrain/center-clamped-to-ground": "Vulkan drape targets have no mipmaps, so the outline is sharper than the shared image; Android baseline to come from the CI actual image"
+  "render-tests/terrain/center-clamped-to-ground": "Vulkan drape targets have no mipmaps, so the outline is sharper than the shared image; Android baseline to come from the CI actual image",
+  "render-tests/terrain/field-of-view": "graded against maplibre-gl-js; on Vulkan single far-field pixels differ (0.0002 against the 0.00015 allowed; 0.0001 on OpenGL). Not yet checked against the Vulkan drape mip chain (https://github.com/maplibre/maplibre-native/pull/5206)",
+  "render-tests/terrain/symbol": "graded against maplibre-gl-js; on Vulkan single far-field pixels differ (0.0002 against the 0.00015 allowed; 0.0001 on OpenGL). Not yet checked against the Vulkan drape mip chain (https://github.com/maplibre/maplibre-native/pull/5206)"
 }

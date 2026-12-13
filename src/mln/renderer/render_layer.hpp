@@ -170,6 +170,16 @@ public:
     /// Bumped each time the layer's style object is replaced (the app changed its paint or
     /// layout). An address would not do: the new object often lands where the old one was freed.
     std::uint64_t styleRevision = 0;
+    /// Bumped when the evaluated paint can have changed without a new style object: while a paint
+    /// transition runs and on the frame it ends, and once a zoom-dependent layer's zoom settles.
+    std::uint64_t paintRevision = 0;
+    /// The feature state version of the layer's source, as of the last prepare.
+    std::uint64_t featureStateVersion = 0;
+
+    /// What a terrain drape bakes a layer from, besides its tiles: the style object, the evaluated
+    /// paint and, for a data-driven layer, the feature state of its source. A drape bakes again
+    /// when this changes.
+    std::uintptr_t drapeStamp() const;
 
     virtual void markContextDestroyed();
 
@@ -383,15 +393,18 @@ public:
         /// Add an entry or merge with an existing one
         void addRenderedFeature(std::string featureID,
                                 const gfx::RenderingStats::NDCBound& bound,
-                                mln::unordered_set<OverscaledTileID> tileIDs) {
+                                mln::unordered_set<OverscaledTileID> tileIDs,
+                                std::shared_ptr<const PropertyMap> properties = nullptr) {
             // don't use insert to eliminate the double-lookup because it doesn't
             // guarantee that the source isn't moved when the item is not inserted.
             if (const auto hit = renderedFeatures.find(featureID); hit != renderedFeatures.end()) {
                 // already exists, merge
-                hit->second.mergeFrom(bound, tileIDs);
+                hit->second.mergeFrom(bound, tileIDs, properties);
             } else {
                 // new feature, add it
-                renderedFeatures.insert({std::move(featureID), {.ndcBound = bound, .tileIDs = std::move(tileIDs)}});
+                renderedFeatures.insert(
+                    {std::move(featureID),
+                     {.ndcBound = bound, .tileIDs = std::move(tileIDs), .properties = std::move(properties)}});
             }
         }
 

@@ -107,8 +107,9 @@ struct TerrainEvaluatedPropsUBO {
 };
 
 @group(0) @binding(4) var<uniform> props: TerrainEvaluatedPropsUBO;
-@group(1) @binding(0) var texture_sampler: sampler;
-@group(1) @binding(2) var map_texture: texture_2d<f32>;
+// The drape's own sampler: trilinear over its mip chain. The DEM's, at binding 0, is nearest.
+@group(1) @binding(2) var map_sampler: sampler;
+@group(1) @binding(3) var map_texture: texture_2d<f32>;
 
 @fragment
 fn main(in: FragmentInput) -> @location(0) vec4<f32> {
@@ -116,7 +117,7 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
     // NDC is Y-up, as Metal's is, so the drape target is stored upright and uv.y is
     // sampled as it is. Flipping it (1.0 - uv.y, as Vulkan, whose NDC is Y-down, must)
     // turns the draped map upside down about each mesh tile.
-    let color = textureSample(map_texture, texture_sampler, in.uv);
+    let color = textureSample(map_texture, map_sampler, in.uv);
 
     // Distance haze: past where it begins the ground fades toward the haze color, as gl-js's terrain fog
     // does, to the full color (its alpha) where it ends (the ramp is TerrainLayerTweaker's). A zero

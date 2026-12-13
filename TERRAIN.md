@@ -213,7 +213,10 @@ The terrain system consists of several key components:
 7. **Elevated (non-draped) Layers** (`RenderTerrain::getTerrainData`)
    - Symbol, circle, and fill-extrusion tweakers bind the covering DEM tile's
      texture per drawable, with ancestor-tile fallback and a 1x1 placeholder
-     when no tile is loaded
+     when no tile is loaded. A tile shallower than the DEM tiles loaded under it
+     (a label source that stops at zoom 12 over a DEM that goes to zoom 13) has
+     none of its own, so a texture is put together from those DEM tiles, up to
+     three zoom levels down (`RenderTerrain::finerDEMTexture`)
    - Their vertex shaders call the shared `get_elevation()` prelude helper,
      which does manual bilinear interpolation on DEM pixel centers using the
      2px backfilled tile border, matching maplibre-gl-js. The four corner texels are
@@ -299,13 +302,14 @@ Implemented:
 - Elevation for the non-draped layers: symbol (icon/SDF/text-and-icon), circle,
   heatmap, and fill-extrusion on all four backends, via the shared `get_elevation()`
   prelude helper and per-drawable DEM bindings
-- `symbol-height-offset` and `symbol-height-anchor` (gl-js 6.6.0): a symbol layer's
-  anchors are raised by the offset in meters. With the default `ground` anchor the
-  offset is added to the terrain height under the symbol, as in the shader, the
-  collision index and line labels; with `absolute` it is measured from sea level and
-  the DEM is not sampled for that layer (the occlusion test against the terrain still
-  applies). Constants and zoom expressions only; feature-dependent offsets are not
-  supported yet
+- `symbol-height-offset` and `symbol-height-anchor` (gl-js 6.6.0): each symbol's
+  anchor is raised by its offset in meters. The offset may depend on the feature; it
+  is evaluated at layout and carried per vertex (`a_height_offset`) and per symbol for
+  placement. With the default `ground` anchor the offset is added to the terrain
+  height under the symbol, as in the shader, the collision index and line labels;
+  with `absolute` it is measured from sea level and the DEM is not sampled for that
+  layer (the occlusion test against the terrain still applies). Collision debug boxes
+  take a layer-wide offset only
 - Style parsing of the `terrain` root property (`source`, `exaggeration`) per the
   style spec, with exaggeration applied as styled (1.0 = true scale)
 - CPU elevation queries (`RenderTerrain::getElevation`) with DEM tile ancestor

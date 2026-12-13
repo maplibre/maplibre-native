@@ -4,7 +4,8 @@
         "test": {
           "centerClampedToGround": true,
           "height": 1024,
-          "width": 1024
+          "width": 1024,
+          "operations": [["setTileLodMode", "adaptive"], ["wait"]]
         }
     },
     "center": [11.52517, 47.34487],

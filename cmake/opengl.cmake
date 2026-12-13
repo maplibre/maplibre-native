@@ -135,6 +135,7 @@ list(APPEND INCLUDE_FILES
 )
 list(APPEND SRC_FILES
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/gl/shader_info.cpp
+        ${PROJECT_SOURCE_DIR}/src/mln/shaders/gl/shader_group_gl.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/gl/shader_program_gl.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/gl/buffer_allocator.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/gl/drawable_gl.cpp

@@ -12,7 +12,7 @@ const std::array<AttributeInfo, 1> TerrainShaderSource::attributes = {
 };
 const std::array<TextureInfo, 2> TerrainShaderSource::textures = {
     TextureInfo{0, idTerrainDEMTexture},
-    TextureInfo{1, idTerrainMapTexture},
+    TextureInfo{2, idTerrainMapTexture},
 };
 
 } // namespace shaders

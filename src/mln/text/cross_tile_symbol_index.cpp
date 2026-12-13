@@ -110,8 +110,12 @@ namespace {
 
 // On terrain the point is lifted to the ground under it: at sea level, ground high above it near
 // the camera projects far below where it is drawn, and its labels were dropped while on screen.
-bool isInVewport(const mat4& posMatrix, const Point<float>& point, const SymbolElevationFn* getElevation) {
-    vec4 p = {{point.x, point.y, getElevation ? (*getElevation)(point) : 0.0, 1}};
+// The symbol's `symbol-height-offset` raises it further.
+bool isInVewport(const mat4& posMatrix,
+                 const Point<float>& point,
+                 const SymbolElevationFn* getElevation,
+                 const float heightOffset) {
+    vec4 p = {{point.x, point.y, (getElevation ? (*getElevation)(point) : 0.0) + heightOffset, 1}};
     matrix::transformMat4(p, p, posMatrix);
 
     // buffer covers area of the next zoom level (current zoom - 1 covered area).
@@ -150,7 +154,8 @@ bool CrossTileSymbolLayerIndex::addBucket(const OverscaledTileID& tileID,
         // so we filter out the off-screen symbols to improve the performance.
         for (auto& symbolInstance : bucket.symbolInstances) {
             if (symbolInstance.check(SYM_GUARD_LOC) &&
-                isInVewport(tileMatrix, symbolInstance.getAnchor().point, getElevation)) {
+                isInVewport(
+                    tileMatrix, symbolInstance.getAnchor().point, getElevation, symbolInstance.getHeightOffset())) {
                 symbolInstance.setCrossTileID(0u);
             } else {
                 symbolInstance.setCrossTileID(SymbolInstance::invalidCrossTileID);

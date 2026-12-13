@@ -4,6 +4,7 @@
 #include <webgpu/webgpu.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <vector>
 
@@ -58,6 +59,10 @@ Texture2D::Texture2D(Context& context_)
     : context(context_) {}
 
 Texture2D::~Texture2D() {
+    if (attachmentView) {
+        wgpuTextureViewRelease(attachmentView);
+        attachmentView = nullptr;
+    }
     if (textureView) {
         wgpuTextureViewRelease(textureView);
         textureView = nullptr;
@@ -100,6 +105,9 @@ gfx::Texture2D& Texture2D::setSamplerConfiguration(const gfx::Texture2D::Sampler
     samplerDesc.magFilter = (samplerState.filter == gfx::TextureFilterType::Linear) ? WGPUFilterMode_Linear
                                                                                     : WGPUFilterMode_Nearest;
     samplerDesc.mipmapFilter = samplerState.mipmapped ? WGPUMipmapFilterMode_Linear : WGPUMipmapFilterMode_Nearest;
+    // A zeroed descriptor clamps the level of detail to 0, which would keep every sample on the first level
+    samplerDesc.lodMinClamp = 0.0f;
+    samplerDesc.lodMaxClamp = 32.0f;
 
     // Map wrap modes
     auto mapWrapMode = [](gfx::TextureWrapType wrap) -> WGPUAddressMode {
@@ -156,6 +164,15 @@ gfx::Texture2D& Texture2D::setImage(std::shared_ptr<PremultipliedImage> image_) 
     return *this;
 }
 
+Texture2D& Texture2D::setMipChain(bool mipChain_) noexcept {
+    if (mipChain != mipChain_) {
+        mipChain = mipChain_;
+        // The level count is fixed when the texture is made, so it is made again
+        recreate = true;
+    }
+    return *this;
+}
+
 Texture2D& Texture2D::setUsage(uint32_t usageFlags_) noexcept {
     usageFlags = usageFlags_;
     return *this;
@@ -208,11 +225,16 @@ size_t Texture2D::numChannels() const noexcept {
 
 void Texture2D::create() noexcept {
     // If texture already exists, don't recreate it
-    if (texture && textureView) {
+    if (texture && textureView && !recreate) {
         return;
     }
+    recreate = false;
 
     // Release old resources if they exist
+    if (attachmentView) {
+        wgpuTextureViewRelease(attachmentView);
+        attachmentView = nullptr;
+    }
     if (textureView) {
         wgpuTextureViewRelease(textureView);
         textureView = nullptr;
@@ -298,12 +320,23 @@ void Texture2D::create() noexcept {
 
     nativeFormat = format;
 
+    // Only formats that can be both filtered and rendered to get a chain: each level is drawn by
+    // filtering the one above it
+    const bool chainFormat = format == WGPUTextureFormat_RGBA8Unorm || format == WGPUTextureFormat_RGBA16Float ||
+                             format == WGPUTextureFormat_R8Unorm || format == WGPUTextureFormat_R16Float;
+    mipLevelCount = 1;
+    if (mipChain && chainFormat) {
+        for (uint32_t extent = std::max(size.width, size.height); extent > 1; extent /= 2) {
+            mipLevelCount++;
+        }
+    }
+
     // Create texture descriptor
     WGPUTextureDescriptor textureDesc = {};
     WGPUStringView textureLabel = {"Texture2D", strlen("Texture2D")};
     textureDesc.label = textureLabel;
     textureDesc.size = {static_cast<uint32_t>(size.width), static_cast<uint32_t>(size.height), 1};
-    textureDesc.mipLevelCount = 1;
+    textureDesc.mipLevelCount = mipLevelCount;
     textureDesc.sampleCount = 1;
     textureDesc.dimension = WGPUTextureDimension_2D;
     textureDesc.format = format;
@@ -324,18 +357,98 @@ void Texture2D::create() noexcept {
         viewDesc.format = format;
         viewDesc.dimension = WGPUTextureViewDimension_2D;
         viewDesc.baseMipLevel = 0;
-        viewDesc.mipLevelCount = 1;
+        viewDesc.mipLevelCount = mipLevelCount;
         viewDesc.baseArrayLayer = 0;
         viewDesc.arrayLayerCount = 1;
         viewDesc.aspect = WGPUTextureAspect_All;
 
         textureView = wgpuTextureCreateView(texture, &viewDesc);
+
+        // A render pass attachment covers a single level
+        if (mipLevelCount > 1) {
+            viewDesc.mipLevelCount = 1;
+            attachmentView = wgpuTextureCreateView(texture, &viewDesc);
+        }
     }
 
     // Create default sampler if not already created
     if (!sampler) {
         setSamplerConfiguration(samplerState);
     }
+}
+
+bool Texture2D::generateMipChain(WGPUCommandEncoder encoder) {
+    if (!encoder || !texture || mipLevelCount < 2) {
+        return false;
+    }
+    const auto* pipeline = context.getMipChainPipeline(nativeFormat);
+    if (!pipeline) {
+        return false;
+    }
+
+    auto& backend = static_cast<RendererBackend&>(context.getBackend());
+    WGPUDevice device = static_cast<WGPUDevice>(backend.getDevice());
+
+    WGPUTextureViewDescriptor viewDesc = {};
+    viewDesc.format = nativeFormat;
+    viewDesc.dimension = WGPUTextureViewDimension_2D;
+    viewDesc.mipLevelCount = 1;
+    viewDesc.baseArrayLayer = 0;
+    viewDesc.arrayLayerCount = 1;
+    viewDesc.aspect = WGPUTextureAspect_All;
+
+    viewDesc.baseMipLevel = 0;
+    WGPUTextureView source = wgpuTextureCreateView(texture, &viewDesc);
+    for (uint32_t level = 1; level < mipLevelCount && source; ++level) {
+        viewDesc.baseMipLevel = level;
+        WGPUTextureView target = wgpuTextureCreateView(texture, &viewDesc);
+        if (!target) {
+            break;
+        }
+
+        std::array<WGPUBindGroupEntry, 2> entries = {};
+        entries[0].binding = 0;
+        entries[0].textureView = source;
+        entries[1].binding = 1;
+        entries[1].sampler = pipeline->sampler;
+        WGPUBindGroupDescriptor bindGroupDesc = {};
+        bindGroupDesc.layout = pipeline->bindGroupLayout;
+        bindGroupDesc.entryCount = entries.size();
+        bindGroupDesc.entries = entries.data();
+        WGPUBindGroup bindGroup = wgpuDeviceCreateBindGroup(device, &bindGroupDesc);
+        if (!bindGroup) {
+            wgpuTextureViewRelease(target);
+            break;
+        }
+
+        WGPURenderPassColorAttachment colorAttachment = {};
+        colorAttachment.view = target;
+        colorAttachment.depthSlice = WGPU_DEPTH_SLICE_UNDEFINED;
+        colorAttachment.loadOp = WGPULoadOp_Clear;
+        colorAttachment.storeOp = WGPUStoreOp_Store;
+        colorAttachment.clearValue = {0.0, 0.0, 0.0, 0.0};
+
+        WGPURenderPassDescriptor passDesc = {};
+        passDesc.label = {"Mip chain level", WGPU_STRLEN};
+        passDesc.colorAttachmentCount = 1;
+        passDesc.colorAttachments = &colorAttachment;
+
+        if (WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder, &passDesc)) {
+            wgpuRenderPassEncoderSetPipeline(pass, pipeline->pipeline);
+            wgpuRenderPassEncoderSetBindGroup(pass, 0, bindGroup, 0, nullptr);
+            wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+            wgpuRenderPassEncoderEnd(pass);
+            wgpuRenderPassEncoderRelease(pass);
+        }
+        wgpuBindGroupRelease(bindGroup);
+
+        wgpuTextureViewRelease(source);
+        source = target;
+    }
+    if (source) {
+        wgpuTextureViewRelease(source);
+    }
+    return true;
 }
 
 void Texture2D::setSizeChangedCallback(std::function<void(const Size&)> callback) noexcept {
