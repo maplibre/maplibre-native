@@ -80,7 +80,7 @@ ImageWarp calculateImageWarp(const GeometryCoordinates& corners) {
         1.0, 1.0 + perspectiveX, 1.0 + perspectiveX + perspectiveY, 1.0 + perspectiveY};
     const auto [minimum, maximum] = std::minmax_element(denominators.begin(), denominators.end());
     const double foreshortening = *maximum / *minimum;
-    if (!(foreshortening >= 1.0 && foreshortening <= bilinearForeshortening)) {
+    if (std::isnan(foreshortening) || foreshortening < 1.0 || foreshortening > bilinearForeshortening) {
         return {};
     }
     const double blend = std::max(
