@@ -102,9 +102,9 @@ void RasterLayerTweaker::execute([[maybe_unused]] LayerGroupBase& layerGroup,
 #else
         const RasterDrawableUBO drawableUBO = {
 #endif
-            /* .matrix = */ util::cast<float>(matrix),
-            /* .image_warp = */ isImage ? imageData->imageWarp : std::array<float, 3>{0.0f, 0.0f, 1.0f},
-            /* .pad1 = */ 0.0f
+            .matrix = util::cast<float>(matrix),
+            .image_warp = isImage ? imageData->imageWarp : std::array<float, 3>{0.0f, 0.0f, 1.0f},
+            .pad1 = 0.0f
         };
 #if MLN_UBO_CONSOLIDATION
         drawable.setUBOIndex(i++);
