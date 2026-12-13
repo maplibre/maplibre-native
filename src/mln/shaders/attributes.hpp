@@ -30,6 +30,8 @@ MBGL_DEFINE_ATTRIBUTE(int16_t, 2, centroid);
 
 MBGL_DEFINE_ATTRIBUTE(uint32_t, 3, triangle_indices);
 MBGL_DEFINE_ATTRIBUTE(int16_t, 2, prev_next_offset);
+// `symbol-height-offset` of the symbol's feature, in meters
+MBGL_DEFINE_ATTRIBUTE(float, 1, height_offset);
 
 #if MLN_USE_SYMBOL_INSTANCING
 MBGL_DEFINE_ATTRIBUTE(uint16_t, 1, sorted_instance);

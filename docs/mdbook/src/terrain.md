@@ -93,7 +93,6 @@ The Android test app has five "3D Terrain" activities in its Style section. They
 Each item links to an issue. Numbers are filled in when the issues are opened.
 
 - The tile zoom rule on tilted views differs from MapLibre GL JS: [#5170](https://github.com/maplibre/maplibre-native/issues/5170)
-- `symbol-height-offset` and `symbol-height-anchor` do not work with terrain: [#5171](https://github.com/maplibre/maplibre-native/issues/5171)
 - The pattern on fill-extrusion walls is shifted against MapLibre GL JS: [#5172](https://github.com/maplibre/maplibre-native/issues/5172)
 - Removing and re-adding terrain leaves the camera too low and the center off: [#5169](https://github.com/maplibre/maplibre-native/issues/5169)
 - Drape targets have no mipmaps on Vulkan and WebGPU, so thin lines alias at a steep pitch: [#5174](https://github.com/maplibre/maplibre-native/issues/5174)

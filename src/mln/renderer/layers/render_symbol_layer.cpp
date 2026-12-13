@@ -340,6 +340,13 @@ void updateTileAttributes(const SymbolBucket::Buffer& buffer,
                                sizeof(SymbolLayoutAttributes),
                                gfx::AttributeDataType::Short4);
     }
+    if (const auto& attr = attribs.set(idSymbolHeightOffsetAttribute)) {
+        attr->setSharedRawData(buffer.sharedAttributeData,
+                               offsetof(SymbolLayoutAttributes, a4),
+                               /*vertexOffset=*/0,
+                               sizeof(SymbolLayoutAttributes),
+                               gfx::AttributeDataType::Float);
+    }
 #endif
 
     if (const auto& attr = attribs.set(idSymbolProjectedPosAttribute)) {
@@ -561,12 +568,10 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                                            inViewportPixelUnits,
                                            aligned);
     };
-    const mat4 textDrawableMatrix = isScreenSpace
-                                        ? getScreenMatrix(textTranslation)
-                                        : bucket.elevatedMatrix(getTileMatrix(textTranslation, textTranslationAnchor));
-    const mat4 iconDrawableMatrix = isScreenSpace
-                                        ? getScreenMatrix(iconTranslation)
-                                        : bucket.elevatedMatrix(getTileMatrix(iconTranslation, iconTranslationAnchor));
+    const mat4 textDrawableMatrix = isScreenSpace ? getScreenMatrix(textTranslation)
+                                                  : getTileMatrix(textTranslation, textTranslationAnchor);
+    const mat4 iconDrawableMatrix = isScreenSpace ? getScreenMatrix(iconTranslation)
+                                                  : getTileMatrix(iconTranslation, iconTranslationAnchor);
 
     const auto computeBufferBounds = [&](const SymbolBucket::Buffer& buffer, bool isText) {
         const auto values = isText ? textPropertyValues(evaluated, bucketLayout)
@@ -663,6 +668,7 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                     staticVertex.a5[0] + static_cast<double>(cornerX) * (staticVertex.a5[2] - staticVertex.a5[0]),
                     staticVertex.a5[1] + static_cast<double>(cornerY) * (staticVertex.a5[3] - staticVertex.a5[1])};
                 const vec2 a_minFontScale = {staticVertex.a1[2] / 256.0, staticVertex.a1[3] / 256.0};
+                const double ele = isScreenSpace ? 0.0 : staticVertex.a7[0];
 #else
                 const auto& staticVertex = staticVertices.at(startIndex + i);
                 const auto& dynamicVertex = dynamicVertices.at(startIndex + i);
@@ -674,6 +680,7 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                 const vec2 a_pxoffset = {static_cast<double>(staticVertex.a3[0]),
                                          static_cast<double>(staticVertex.a3[1])};
                 const vec2 a_minFontScale = {staticVertex.a3[2] / 256.0, staticVertex.a3[3] / 256.0};
+                const double ele = isScreenSpace ? 0.0 : staticVertex.a4[0];
 #endif
                 const auto a_size_min = floor(a_size[0] / 2);
                 const vec2 in_projected_pos = {dynamicVertex.a1[0], dynamicVertex.a1[1]};
@@ -681,7 +688,8 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                 const auto& drawableMatrix = isText ? textDrawableMatrix : iconDrawableMatrix;
                 const auto& labelPlaneMatrix = isText ? textLabelPlaneMatrix : iconLabelPlaneMatrix;
                 const auto& glCoordMatrix = isText ? textGLCoordMatrix : iconGLCoordMatrix;
-                const vec4 projectedPoint = matrix::transformMat4({a_pos[0], a_pos[1], 0, 1}, drawableMatrix);
+                // The symbol's `symbol-height-offset` raises it, as in the shader
+                const vec4 projectedPoint = matrix::transformMat4({a_pos[0], a_pos[1], ele, 1}, drawableMatrix);
                 const auto camera_to_anchor_distance = projectedPoint[3];
                 const auto aspect_ratio = state.getSize().aspectRatio();
 
@@ -705,7 +713,7 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
 
                 float symbol_rotation = 0.0;
                 if (rotateInShader) {
-                    const vec4 offsetProjectedPoint = drawableMatrix * vec(a_pos + vec2{1, 0}, 0, 1);
+                    const vec4 offsetProjectedPoint = drawableMatrix * vec(a_pos + vec2{1, 0}, ele, 1);
                     const vec2 a = slice<0, 2>(projectedPoint) / projectedPoint[3];
                     const vec2 b = slice<0, 2>(offsetProjectedPoint) / offsetProjectedPoint[3];
                     symbol_rotation = std::atan2((b[1] - a[1]) / aspect_ratio, b[0] - a[0]);
@@ -715,11 +723,12 @@ void RenderSymbolLayer::captureRenderedFeatures(const RenderTile& tile,
                 const auto angle_cos = std::cos(segment_angle + symbol_rotation);
                 const mat2 rotation_matrix{angle_cos, -1.0 * angle_sin, angle_sin, angle_cos};
 
-                const vec4 projected_pos = labelPlaneMatrix * vec(in_projected_pos, 0, 1);
+                const vec4 projected_pos = labelPlaneMatrix * vec(in_projected_pos, ele, 1);
                 const vec2 pos0 = {projected_pos[0] / projected_pos[3], projected_pos[1] / projected_pos[3]};
                 const vec2 posOffset = a_offset * max(a_minFontScale, fontScale) / 32.0 + a_pxoffset / 16.0;
 
-                const vec4 outPos = glCoordMatrix * vec(pos0 + rotation_matrix * posOffset, 0.0, 1.0);
+                const double z = pitchWithMap ? projected_pos[2] / projected_pos[3] : 0.0;
+                const vec4 outPos = glCoordMatrix * vec(pos0 + rotation_matrix * posOffset, z, 1.0);
                 return slice<0, 3>(outPos) / outPos[3];
             };
             if (const auto bound = computeFeatureNDCBound(vertexCount, getVertex); symbol.featureId && bound) {
@@ -935,7 +944,10 @@ void RenderSymbolLayer::update(gfx::ShaderRegistry& shaders,
                 drawable->setLayerTweaker(collisionLayerTweaker);
 
                 auto drawData = std::make_unique<gfx::CollisionDrawableData>(
-                    values.translate, values.translateAnchor, bucket.layout->get<SymbolHeightOffset>());
+                    values.translate,
+                    values.translateAnchor,
+                    // Debug boxes take a layer-wide offset only; feature-dependent ones are left at zero
+                    bucket.layout->get<SymbolHeightOffset>().constantOr(0.0f));
                 drawable->setData(std::move(drawData));
                 collisionGroup->addDrawable(passes, tileID, std::move(drawable));
                 ++stats.drawablesAdded;

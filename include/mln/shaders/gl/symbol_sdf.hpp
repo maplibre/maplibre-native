@@ -13,6 +13,8 @@ layout (location = 1) in vec4 a_data;
 layout (location = 2) in vec4 a_pixeloffset;
 layout (location = 3) in vec3 a_projected_pos;
 layout (location = 4) in float a_fade_opacity;
+// `symbol-height-offset` of the symbol's feature, in meters
+layout (location = 5) in float a_height_offset;
 
 // contents of a_size vary based on the type of property value
 // used for {text,icon}-size.
@@ -91,23 +93,23 @@ out vec2 v_data0;
 out vec3 v_data1;
 
 #ifndef HAS_UNIFORM_u_fill_color
-layout (location = 5) in highp vec4 a_fill_color;
+layout (location = 6) in highp vec4 a_fill_color;
 out highp vec4 fill_color;
 #endif
 #ifndef HAS_UNIFORM_u_halo_color
-layout (location = 6) in highp vec4 a_halo_color;
+layout (location = 7) in highp vec4 a_halo_color;
 out highp vec4 halo_color;
 #endif
 #ifndef HAS_UNIFORM_u_opacity
-layout (location = 7) in lowp vec2 a_opacity;
+layout (location = 8) in lowp vec2 a_opacity;
 out lowp float opacity;
 #endif
 #ifndef HAS_UNIFORM_u_halo_width
-layout (location = 8) in lowp vec2 a_halo_width;
+layout (location = 9) in lowp vec2 a_halo_width;
 out lowp float halo_width;
 #endif
 #ifndef HAS_UNIFORM_u_halo_blur
-layout (location = 9) in lowp vec2 a_halo_blur;
+layout (location = 10) in lowp vec2 a_halo_blur;
 out lowp float halo_blur;
 #endif
 
@@ -164,7 +166,7 @@ lowp float halo_blur = u_halo_blur;
         size = u_size;
     }
 
-    float ele = get_elevation(a_pos, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
+    float ele = get_elevation(a_pos, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled) + a_height_offset;
     vec4 projectedPoint = u_matrix * vec4(a_pos, ele, 1);
     highp float camera_to_anchor_distance = projectedPoint.w;
     // If the label is pitched with the map, layout is done in pitched space,

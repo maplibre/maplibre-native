@@ -155,6 +155,24 @@ mat4 getGlCoordMatrix(const mat4& posMatrix,
     return m;
 }
 
+const SymbolElevationFn* withHeightOffset(const SymbolElevationFn* getElevation,
+                                          const float heightOffset,
+                                          std::optional<SymbolElevationFn>& storage) {
+    if (heightOffset == 0.0f) {
+        return getElevation;
+    }
+    if (getElevation) {
+        storage = [getElevation, heightOffset](const Point<float>& p) {
+            return (*getElevation)(p) + heightOffset;
+        };
+    } else {
+        storage = [heightOffset](const Point<float>&) {
+            return heightOffset;
+        };
+    }
+    return &*storage;
+}
+
 PointAndCameraDistance project(const Point<float>& point, const mat4& matrix, const SymbolElevationFn* getElevation) {
     vec4 pos = {{point.x, point.y, getElevation ? (*getElevation)(point) : 0.0f, 1}};
     matrix::transformMat4(pos, pos, matrix);
@@ -606,9 +624,12 @@ void reprojectLineLabels(SymbolBucket::DynamicAttributeVector& dynamicVertexArra
         // immediately after its horizontal counterpart
         useVertical = false;
 
+        std::optional<SymbolElevationFn> raised;
+        const SymbolElevationFn* symbolElevation = withHeightOffset(getElevation, placedSymbol.heightOffset, raised);
+
         vec4 anchorPos = {{placedSymbol.anchorPoint.x,
                            placedSymbol.anchorPoint.y,
-                           getElevation ? (*getElevation)(placedSymbol.anchorPoint) : 0.0f,
+                           symbolElevation ? (*symbolElevation)(placedSymbol.anchorPoint) : 0.0f,
                            1}};
         matrix::transformMat4(anchorPos, anchorPos, posMatrix);
 
@@ -625,7 +646,7 @@ void reprojectLineLabels(SymbolBucket::DynamicAttributeVector& dynamicVertexArra
         const float fontSize = evaluateSizeForFeature(partiallyEvaluatedSize, placedSymbol);
         const float pitchScaledFontSize = pitchWithMap ? fontSize * perspectiveRatio : fontSize / perspectiveRatio;
 
-        const Point<float> anchorPoint = project(placedSymbol.anchorPoint, labelPlaneMatrix, getElevation).first;
+        const Point<float> anchorPoint = project(placedSymbol.anchorPoint, labelPlaneMatrix, symbolElevation).first;
         // At rest the labels are those of a fresh view: only a moving camera holds a label out.
         const float turnLimit = checkTurn
                                     ? labelPlaneTurnLimit(maxAngle, placedSymbol.foldedInLabelPlane && !cameraAtRest)
@@ -641,7 +662,7 @@ void reprojectLineLabels(SymbolBucket::DynamicAttributeVector& dynamicVertexArra
                                                               dynamicVertexArray,
                                                               anchorPoint,
                                                               state.getSize().aspectRatio(),
-                                                              getElevation,
+                                                              symbolElevation,
                                                               turnLimit);
 
         useVertical = placeUnflipped == PlacementResult::UseVertical;
@@ -657,7 +678,7 @@ void reprojectLineLabels(SymbolBucket::DynamicAttributeVector& dynamicVertexArra
                                                                   dynamicVertexArray,
                                                                   anchorPoint,
                                                                   state.getSize().aspectRatio(),
-                                                                  getElevation,
+                                                                  symbolElevation,
                                                                   turnLimit)
                                            : placeUnflipped;
 

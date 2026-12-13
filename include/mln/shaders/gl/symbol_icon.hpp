@@ -13,6 +13,8 @@ layout (location = 1) in vec4 a_data;
 layout (location = 2) in vec4 a_pixeloffset;
 layout (location = 3) in vec3 a_projected_pos;
 layout (location = 4) in float a_fade_opacity;
+// `symbol-height-offset` of the symbol's feature, in meters
+layout (location = 5) in float a_height_offset;
 
 layout (std140) uniform GlobalPaintParamsUBO {
     highp vec2 u_pattern_atlas_texsize;
@@ -83,7 +85,7 @@ out vec2 v_tex;
 out float v_fade_opacity;
 
 #ifndef HAS_UNIFORM_u_opacity
-layout (location = 5) in lowp vec2 a_opacity;
+layout (location = 6) in lowp vec2 a_opacity;
 out lowp float opacity;
 #endif
 
@@ -117,7 +119,7 @@ lowp float opacity = u_opacity;
         size = u_size;
     }
 
-    float ele = get_elevation(a_pos, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled);
+    float ele = get_elevation(a_pos, u_dem, u_dem_coords, u_dem_unpack, u_dem_dim, u_dem_exaggeration, u_dem_enabled) + a_height_offset;
     vec4 projectedPoint = u_matrix * vec4(a_pos, ele, 1);
     highp float camera_to_anchor_distance = projectedPoint.w;
     // See comments in symbol_sdf.vertex

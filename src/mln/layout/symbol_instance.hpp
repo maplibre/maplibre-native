@@ -98,7 +98,8 @@ public:
                    float textRotation,
                    const std::optional<VariableAnchorOffsetCollection>& textVariableAnchorOffset,
                    bool allowVerticalPlacement,
-                   SymbolContent iconType = SymbolContent::None);
+                   SymbolContent iconType = SymbolContent::None,
+                   float heightOffset = 0.0f);
 
     std::optional<size_t> getDefaultHorizontalPlacedTextIndex() const;
     const GeometryCoordinates& line() const;
@@ -163,6 +164,8 @@ public:
         return textVariableAnchorOffset;
     }
     bool getSingleLine() const { return singleLine; }
+    /// The evaluated `symbol-height-offset` of this symbol's feature, in meters
+    float getHeightOffset() const { return heightOffset; }
 
     uint32_t getCrossTileID() const { return crossTileID; }
     void setCrossTileID(uint32_t x) { crossTileID = x; }
@@ -252,6 +255,7 @@ private:
     bool singleLine;
     SYM_GUARD_VALUE(27)
     uint32_t crossTileID = 0;
+    float heightOffset;
     SYM_GUARD_VALUE(28)
 #if MLN_SYMBOL_GUARDS
     mutable bool isFailed = false;
