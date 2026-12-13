@@ -437,7 +437,7 @@ void Map::Impl::keepEyeAboveGround() {
 void Map::Impl::anchorAfterHold() {
     centerAwaitingTerrainAnchor = false;
     centerAnchorKeepsView = false;
-    anchorCenterOnTerrain();
+    anchorCenterOnReportedGround();
     anchorPassesLeft = 16;
     anchorBracketLow = -std::numeric_limits<double>::infinity();
     anchorBracketHigh = std::numeric_limits<double>::infinity();
@@ -450,6 +450,34 @@ void Map::Impl::noteCameraSet(bool fling) {
 }
 
 void Map::Impl::anchorCenterOnTerrain() {
+    if (!style->impl->getTerrain()) {
+        return;
+    }
+    // Onto the ground the line of sight meets. The ground under the center is that ground only
+    // where it is flat: on a face steeper than the line of sight, sliding to its height overshoots,
+    // in front of the face or behind it, and the next gesture overshoots back.
+    if (const auto& index = terrainElevationIndex) {
+        const TransformState& state = transform.getState();
+        const ScreenCoordinate center = transform.latLngToScreenCoordinate(state.getLatLng(),
+                                                                           state.getCenterAltitude());
+        const auto elevationAt = [&](const LatLng& latLng) {
+            return index->getElevation(latLng);
+        };
+        if (auto ground = pickTerrainSurface(state, center, elevationAt, index->getMaxElevation())) {
+            // The index keys tiles by unwrapped longitude
+            ground->unwrapForShortestPath(state.getLatLng());
+            if (const auto height = index->getElevation(*ground)) {
+                if (setCenterAltitudeKeepingView(*height)) {
+                    onUpdate();
+                }
+                return;
+            }
+        }
+    }
+    anchorCenterOnReportedGround();
+}
+
+void Map::Impl::anchorCenterOnReportedGround() {
     // The last reported height outlives a removed terrain; the style says whether there is one.
     if (!style->impl->getTerrain() || std::isnan(terrainCenterElevation)) {
         return;
