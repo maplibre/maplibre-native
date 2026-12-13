@@ -2,6 +2,10 @@
 
 MapLibre welcomes participation and contributions from everyone. Please read [`MapLibre iOS Developer Guide`](https://maplibre.org/maplibre-native/docs/book/ios/index.html) to get started.
 
+## main
+
+- Add `-[MLNOfflineStorage getPackWithRegionId:completionHandler:]` to look up an offline pack by its region identifier, as `OfflineManager.getOfflineRegion()` on Android ([#2707](https://github.com/maplibre/maplibre-native/issues/2707)).
+
 ## 7.1.0
 
 ### Features
