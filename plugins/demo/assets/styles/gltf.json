@@ -1,0 +1,80 @@
+{
+  "version": 8,
+  "name": "Plugin demo: glTF models",
+  "sources": {
+    "building": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [4.89195, 52.37298],
+              [4.89245, 52.37298],
+              [4.89245, 52.37322],
+              [4.89195, 52.37322],
+              [4.89195, 52.37298]
+            ]
+          ]
+        }
+      }
+    },
+    "models": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": []
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#F3F2ED"
+      }
+    },
+    {
+      "id": "building",
+      "type": "fill-extrusion",
+      "source": "building",
+      "paint": {
+        "fill-extrusion-color": "#9AA3AD",
+        "fill-extrusion-height": 30
+      }
+    },
+    {
+      "id": "models-occluded",
+      "type": "gltf",
+      "source": "models",
+      "filter": ["==", ["get", "occluded"], true],
+      "layout": {
+        "model-url": ["get", "model"]
+      },
+      "paint": {
+        "model-occlusion": true,
+        "model-heading": ["get", "heading"],
+        "model-scale": ["get", "scale"],
+        "model-opacity": ["get", "opacity"]
+      }
+    },
+    {
+      "id": "models-on-top",
+      "type": "gltf",
+      "source": "models",
+      "filter": ["==", ["get", "occluded"], false],
+      "layout": {
+        "model-url": ["get", "model"]
+      },
+      "paint": {
+        "model-occlusion": false,
+        "model-heading": ["get", "heading"],
+        "model-scale": ["get", "scale"],
+        "model-opacity": ["get", "opacity"]
+      }
+    }
+  ]
+}

@@ -46,6 +46,9 @@ constexpr auto FillOutlinePatternShaderName = "FillOutlinePatternShader";
 constexpr auto FillOutlineTriangulatedShaderName = "FillOutlineTriangulatedShader";
 #endif
 
+constexpr auto neighborVertexUniformName = "neighbor_vertex";
+constexpr auto triangleIndicesUniformName = "triangle_indices";
+
 inline const FillLayer::Impl& impl_cast(const Immutable<style::Layer::Impl>& impl) {
     assert(impl->getTypeInfo() == FillLayer::Impl::staticTypeInfo());
     return static_cast<const FillLayer::Impl&>(*impl);
@@ -190,7 +193,7 @@ void RenderFillLayer::captureRenderedFeatures(const FillBucket& bucket,
             return vec3{vertex[0] + 0.0, vertex[1] + 0.0, 0};
         };
         if (const auto bound = computeFeatureNDCBound(featureEntry.vertexCount, *tileMatrix, getVertex)) {
-            stats.addRenderedFeature(featureID, *bound, {tileID});
+            stats.addRenderedFeature(featureID, *bound, {tileID}, featureEntry.properties);
         }
     }
 }
@@ -198,7 +201,7 @@ void RenderFillLayer::captureRenderedFeatures(const FillBucket& bucket,
 void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
                              gfx::Context& context,
                              const TransformState& state,
-                             const std::shared_ptr<UpdateParameters>& updateParameters,
+                             const std::shared_ptr<UpdateParameters>&,
                              [[maybe_unused]] const PaintParameters& paintParameters,
                              const RenderTree& renderTree,
                              UniqueChangeRequestVec& changes) {
@@ -309,7 +312,7 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
             return atlasTweaker;
         };
 
-        if (updateParameters->captureRenderedFeatures) {
+        if (bucket.retainsFeaturesById()) {
             const auto& params = renderTree.getParameters().transformParams;
             captureRenderedFeatures(bucket, tile, binders, evaluated, state, params);
         }
@@ -348,6 +351,32 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
                                    /*vertexOffset=*/0,
                                    sizeof(FillLayoutVertex),
                                    gfx::AttributeDataType::Short2);
+        }
+
+        gfx::VertexAttributeArrayPtr instanceAttrs;
+        if (bucket.isRoundedCornerEnabled()) {
+            if (const auto& attr = vertexAttrs->set(idFillNeighborVertexAttribute)) {
+                attr->setSharedRawData(bucket.sharedNeighbors,
+                                       offsetof(FillNeighborVertex, a1),
+                                       /*vertexOffset=*/0,
+                                       sizeof(FillNeighborVertex),
+                                       gfx::AttributeDataType::Short2);
+            }
+
+            instanceAttrs = context.createVertexAttributeArray();
+            if (const auto& attr = instanceAttrs->set(idFillTriangleIndicesAttribute)) {
+                attr->setSharedRawData(bucket.sharedTriangleInstances,
+                                       offsetof(FillTriangleInstance, a1),
+                                       /*vertexOffset=*/0,
+                                       sizeof(FillTriangleInstance),
+                                       gfx::AttributeDataType::UInt3);
+            }
+        } else {
+            propertiesAsUniforms.first.emplace(neighborVertexUniformName);
+            propertiesAsUniforms.second.emplace(idFillNeighborVertexAttribute);
+
+            propertiesAsUniforms.first.emplace(triangleIndicesUniformName);
+            propertiesAsUniforms.second.emplace(idFillTriangleIndicesAttribute);
         }
 
 #if MLN_TRIANGULATE_FILL_OUTLINES
@@ -460,6 +489,9 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
                 }
 #endif
                 fillBuilder->setVertexAttributes(std::move(vertexAttrs));
+                if (bucket.isRoundedCornerEnabled()) {
+                    fillBuilder->setInstanceAttributes(std::move(instanceAttrs));
+                }
 
                 fillBuilder->setRawVertices({}, fillVertexCount, gfx::AttributeDataType::Short2);
                 fillBuilder->setSegments(gfx::Triangles(),
@@ -558,6 +590,9 @@ void RenderFillLayer::update(gfx::ShaderRegistry& shaders,
                     outlinePatternBuilder->setVertexAttributes(vertexAttrs);
                 }
                 patternBuilder->setVertexAttributes(std::move(vertexAttrs));
+                if (bucket.isRoundedCornerEnabled()) {
+                    patternBuilder->setInstanceAttributes(std::move(instanceAttrs));
+                }
                 patternBuilder->setRawVertices({}, fillVertexCount, gfx::AttributeDataType::Short2);
                 patternBuilder->setSegments(gfx::Triangles(),
                                             bucket.sharedTriangles,

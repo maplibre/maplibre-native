@@ -1,0 +1,5 @@
+load("//plugins:plugin.bzl", "mln_plugin")
+
+# The directory layout says the rest about the plugin, see plugins/plugin.bzl. rapidjson parses
+# model-material-colors.
+mln_plugin(deps = ["//vendor:rapidjson"])
