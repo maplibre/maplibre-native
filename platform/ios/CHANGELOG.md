@@ -2,6 +2,12 @@
 
 MapLibre welcomes participation and contributions from everyone. Please read [`MapLibre iOS Developer Guide`](https://maplibre.org/maplibre-native/docs/book/ios/index.html) to get started.
 
+## main
+
+### Bug fixes
+
+- Log core and network messages that contain `%` (such as a percent-encoded file URL) as text instead of reading them as a format string, which could crash the app ([#5253](https://github.com/maplibre/maplibre-native/issues/5253)).
+
 ## 7.1.0
 
 ### Features
