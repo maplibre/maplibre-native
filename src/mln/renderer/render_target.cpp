@@ -10,9 +10,14 @@
 
 namespace mln {
 
-RenderTarget::RenderTarget(gfx::Context& context_, const Size size, const gfx::TextureChannelDataType type)
-    : context(context_) {
-    offscreenTexture = context.createOffscreenTexture(size, type);
+RenderTarget::RenderTarget(gfx::Context& context_,
+                           const Size size,
+                           const gfx::TextureChannelDataType type,
+                           const bool depthStencil_)
+    : context(context_),
+      depthStencil(depthStencil_) {
+    offscreenTexture = depthStencil ? context.createOffscreenTexture(size, type, true, true)
+                                    : context.createOffscreenTexture(size, type);
 }
 
 RenderTarget::~RenderTarget() = default;
@@ -65,11 +70,16 @@ void RenderTarget::upload(gfx::UploadPass& uploadPass) {
 }
 
 void RenderTarget::render(RenderOrchestrator& orchestrator, const RenderTree& renderTree, PaintParameters& parameters) {
-    parameters.renderPass = parameters.encoder->createRenderPass("render target",
-                                                                 {.renderable = *offscreenTexture,
-                                                                  .clearColor = Color{0.0f, 0.0f, 0.0f, 1.0f},
-                                                                  .clearDepth = 1.0f,
-                                                                  .clearStencil = {}});
+    parameters.renderPass = parameters.encoder->createRenderPass(
+        "render target",
+        {.renderable = *offscreenTexture,
+         .clearColor = clearColor,
+         .clearDepth = 1.0f,
+         .clearStencil = depthStencil ? std::optional<int32_t>{0} : std::nullopt});
+    if (depthStencil) {
+        parameters.resetTileClippingMasks();
+    }
+    context.bindGlobalUniformBuffers(*parameters.renderPass);
 #if MLN_RENDER_BACKEND_OPENGL
     parameters.updateStencilBufferAvailability();
 #endif
@@ -109,8 +119,13 @@ void RenderTarget::render(RenderOrchestrator& orchestrator, const RenderTree& re
         }
     });
 
+    context.unbindGlobalUniformBuffers(*parameters.renderPass);
     parameters.renderPass.reset();
     parameters.encoder->present(*offscreenTexture);
+
+    if (depthStencil) {
+        parameters.resetTileClippingMasks();
+    }
 
     parameters.scissorRect = prevScissorRect;
     rendered = true;

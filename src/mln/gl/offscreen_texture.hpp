@@ -10,9 +10,11 @@ class Context;
 
 class OffscreenTexture final : public gfx::OffscreenTexture {
 public:
+    /// @param depthStencil Whether to attach a combined depth and stencil renderbuffer
     OffscreenTexture(gl::Context&,
                      Size size,
-                     gfx::TextureChannelDataType type = gfx::TextureChannelDataType::UnsignedByte);
+                     gfx::TextureChannelDataType type = gfx::TextureChannelDataType::UnsignedByte,
+                     bool depthStencil = false);
 
     bool isRenderable() override;
 
