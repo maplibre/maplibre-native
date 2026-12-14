@@ -170,7 +170,9 @@ void SurfaceRenderableResource::initSwapchain(uint32_t w, uint32_t h) {
     }
 }
 
-void SurfaceRenderableResource::initDepthStencil() {
+UniqueImageAllocation RenderableResource::createDepthStencilImage(const vk::Extent2D& size,
+                                                                  vk::Format& format,
+                                                                  const char* name) const {
     const auto& physicalDevice = backend.getPhysicalDevice();
     const auto& device = backend.getDevice();
     const auto& dispatcher = backend.getDispatcher();
@@ -182,25 +184,25 @@ void SurfaceRenderableResource::initDepthStencil() {
         vk::Format::eD16UnormS8Uint,
     };
 
-    const auto& formatIt = std::find_if(formats.begin(), formats.end(), [&](const auto& format) {
-        const auto& formatProps = physicalDevice.getFormatProperties(format, dispatcher);
+    const auto& formatIt = std::find_if(formats.begin(), formats.end(), [&](const auto& candidate) {
+        const auto& formatProps = physicalDevice.getFormatProperties(candidate, dispatcher);
         return formatProps.optimalTilingFeatures & vk::FormatFeatureFlagBits::eDepthStencilAttachment;
     });
 
     if (formatIt == formats.end()) {
         mln::Log::Error(mln::Event::Render, "Depth/Stencil format not available");
-        return;
+        return {};
     }
 
-    setDepthFormat(*formatIt);
+    format = *formatIt;
 
     const auto imageUsage = vk::ImageUsageFlags() | vk::ImageUsageFlagBits::eDepthStencilAttachment |
                             vk::ImageUsageFlagBits::eTransientAttachment;
 
     const auto imageCreateInfo = vk::ImageCreateInfo()
                                      .setImageType(vk::ImageType::e2D)
-                                     .setFormat(depthFormat)
-                                     .setExtent({extent.width, extent.height, 1})
+                                     .setFormat(format)
+                                     .setExtent({size.width, size.height, 1})
                                      .setMipLevels(1)
                                      .setArrayLayers(1)
                                      .setSamples(vk::SampleCountFlagBits::e1)
@@ -220,25 +222,34 @@ void SurfaceRenderableResource::initDepthStencil() {
         allocCreateInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
     }
 
-    depthAllocation = std::make_unique<ImageAllocation>(backend.getAllocator());
-    if (!depthAllocation->create(allocCreateInfo, imageCreateInfo)) {
+    auto allocation = std::make_unique<ImageAllocation>(backend.getAllocator());
+    if (!allocation->create(allocCreateInfo, imageCreateInfo)) {
         mln::Log::Error(mln::Event::Render, "Vulkan depth texture allocation failed");
-        return;
+        return {};
     }
 
     const auto imageViewCreateInfo =
         vk::ImageViewCreateInfo()
-            .setImage(depthAllocation->image)
+            .setImage(allocation->image)
             .setViewType(vk::ImageViewType::e2D)
-            .setFormat(depthFormat)
+            .setFormat(format)
             .setComponents(vk::ComponentMapping()) // defaults to vk::ComponentSwizzle::eIdentity
             .setSubresourceRange(vk::ImageSubresourceRange(
                 vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil, 0, 1, 0, 1));
 
-    depthAllocation->imageView = device->createImageViewUnique(imageViewCreateInfo, nullptr, dispatcher);
+    allocation->imageView = device->createImageViewUnique(imageViewCreateInfo, nullptr, dispatcher);
 
-    backend.setDebugName(depthAllocation->image, "SwapchainDepthImage");
-    backend.setDebugName(depthAllocation->imageView.get(), "SwapchainDepthImageView");
+    backend.setDebugName(allocation->image, std::string(name) + "Image");
+    backend.setDebugName(allocation->imageView.get(), std::string(name) + "ImageView");
+    return allocation;
+}
+
+void SurfaceRenderableResource::initDepthStencil() {
+    vk::Format format{vk::Format::eUndefined};
+    depthAllocation = createDepthStencilImage(extent, format, "SwapchainDepth");
+    if (format != vk::Format::eUndefined) {
+        setDepthFormat(format);
+    }
 }
 
 void SurfaceRenderableResource::initRenderPass() {

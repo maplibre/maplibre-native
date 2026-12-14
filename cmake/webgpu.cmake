@@ -40,6 +40,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/webgpu/heatmap_texture.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/webgpu/hillshade.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/webgpu/hillshade_prepare.cpp
+        ${PROJECT_SOURCE_DIR}/src/mln/shaders/webgpu/layer_composite.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/webgpu/color_relief.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/webgpu/line.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/webgpu/location_indicator.cpp
@@ -79,6 +80,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/webgpu/heatmap_texture.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/webgpu/hillshade.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/webgpu/hillshade_prepare.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/webgpu/layer_composite.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/webgpu/color_relief.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/webgpu/line.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/webgpu/location_indicator.hpp

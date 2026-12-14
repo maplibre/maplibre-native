@@ -194,6 +194,9 @@ private:
     RendererBackend& backend;
 
     vulkan::UniformBufferArray globalUniformBuffers;
+    /// The global uniform buffers bound for passes that render to an offscreen target, sharing the paint
+    /// parameters but with no surface rotation
+    vulkan::UniformBufferArray offscreenGlobalUniformBuffers;
     std::unordered_map<DescriptorSetType, DescriptorPoolGrowable> descriptorPoolMap;
 
     std::unique_ptr<BufferResource> dummyBuffer;

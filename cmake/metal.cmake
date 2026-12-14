@@ -42,6 +42,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/heatmap_texture.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/hillshade.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/hillshade_prepare.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/layer_composite.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/color_relief.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/line.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/mtl/location_indicator.hpp
@@ -83,6 +84,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/heatmap_texture.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/hillshade.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/hillshade_prepare.cpp
+        ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/layer_composite.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/color_relief.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/line.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/mtl/location_indicator.cpp

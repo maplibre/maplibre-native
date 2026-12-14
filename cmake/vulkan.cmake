@@ -47,6 +47,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/vulkan/heatmap_texture.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/vulkan/hillshade.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/vulkan/hillshade_prepare.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/vulkan/layer_composite.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/vulkan/color_relief.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/vulkan/line.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/vulkan/location_indicator.hpp
@@ -91,6 +92,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/vulkan/heatmap_texture.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/vulkan/hillshade.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/vulkan/hillshade_prepare.cpp
+        ${PROJECT_SOURCE_DIR}/src/mln/shaders/vulkan/layer_composite.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/vulkan/color_relief.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/vulkan/line.cpp
         ${PROJECT_SOURCE_DIR}/src/mln/shaders/vulkan/location_indicator.cpp
