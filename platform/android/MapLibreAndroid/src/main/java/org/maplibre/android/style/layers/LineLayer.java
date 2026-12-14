@@ -237,6 +237,39 @@ public class LineLayer extends Layer {
   }
 
   /**
+   * Get the LineLayerOpacity property
+   *
+   * @return property wrapper value around Float
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<Float> getLineLayerOpacity() {
+    checkThread();
+    return (PropertyValue<Float>) new PropertyValue("line-layer-opacity", nativeGetLineLayerOpacity());
+  }
+
+  /**
+   * Get the LineLayerOpacity property transition options
+   *
+   * @return transition options for Float
+   */
+  @NonNull
+  public TransitionOptions getLineLayerOpacityTransition() {
+    checkThread();
+    return nativeGetLineLayerOpacityTransition();
+  }
+
+  /**
+   * Set the LineLayerOpacity property transition options
+   *
+   * @param options transition options for Float
+   */
+  public void setLineLayerOpacityTransition(@NonNull TransitionOptions options) {
+    checkThread();
+    nativeSetLineLayerOpacityTransition(options.getDuration(), options.getDelay());
+  }
+
+  /**
    * Get the LineColor property
    *
    * @return property wrapper value around String
@@ -588,6 +621,17 @@ public class LineLayer extends Layer {
 
   @Keep
   private native void nativeSetLineOpacityTransition(long duration, long delay);
+
+  @NonNull
+  @Keep
+  private native Object nativeGetLineLayerOpacity();
+
+  @NonNull
+  @Keep
+  private native TransitionOptions nativeGetLineLayerOpacityTransition();
+
+  @Keep
+  private native void nativeSetLineLayerOpacityTransition(long duration, long delay);
 
   @NonNull
   @Keep

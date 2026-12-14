@@ -241,6 +241,26 @@ public class PropertyFactory {
   }
 
   /**
+   * Opacity applied to the layer as a whole. Unlike [{@link PropertyFactory#lineOpacity}](https://maplibre.org/maplibre-style-spec/layers/#line-opacity) and alpha values in [{@link PropertyFactory#lineColor}](https://maplibre.org/maplibre-style-spec/layers/#line-color), which are applied per feature and accumulate where lines overlap, {@link PropertyFactory#lineLayerOpacity} is applied once so overlapping lines appear as a single surface at the given opacity. When both {@link PropertyFactory#lineOpacity} and {@link PropertyFactory#lineLayerOpacity} are set, the per-feature, overlap accumulation is preserved, then layer-opacity composites the result. This property affects only the layer it is set on and cannot be used to composite multiple layers together or control how this layer blends with layers above or below it.
+   *
+   * @param value a Float value
+   * @return property wrapper around Float
+   */
+  public static PropertyValue<Float> lineLayerOpacity(Float value) {
+    return new PaintPropertyValue<>("line-layer-opacity", value);
+  }
+
+  /**
+   * Opacity applied to the layer as a whole. Unlike [{@link PropertyFactory#lineOpacity}](https://maplibre.org/maplibre-style-spec/layers/#line-opacity) and alpha values in [{@link PropertyFactory#lineColor}](https://maplibre.org/maplibre-style-spec/layers/#line-color), which are applied per feature and accumulate where lines overlap, {@link PropertyFactory#lineLayerOpacity} is applied once so overlapping lines appear as a single surface at the given opacity. When both {@link PropertyFactory#lineOpacity} and {@link PropertyFactory#lineLayerOpacity} are set, the per-feature, overlap accumulation is preserved, then layer-opacity composites the result. This property affects only the layer it is set on and cannot be used to composite multiple layers together or control how this layer blends with layers above or below it.
+   *
+   * @param expression an expression statement
+   * @return property wrapper around an expression statement
+   */
+  public static PropertyValue<Expression> lineLayerOpacity(Expression expression) {
+    return new PaintPropertyValue<>("line-layer-opacity", expression);
+  }
+
+  /**
    * The color with which the line will be drawn.
    *
    * @param value a int color value
