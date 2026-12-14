@@ -1104,6 +1104,38 @@ TEST(Map, ImageSourceBeyondMercatorLatitudes) {
     test.frontend.renderFrame();
 }
 
+// https://github.com/maplibre/maplibre-native/issues/4936
+TEST(Map, NoHangOnImageSourceWithHiddenLayer) {
+    MapTest<> test;
+    test.map.getStyle().loadJSON(util::read_file("test/fixtures/api/empty.json"));
+
+    auto source = std::make_unique<ImageSource>("image",
+                                                std::array<LatLng, 4>{{{10, -10}, {10, 10}, {-10, 10}, {-10, -10}}});
+    source->setImage(PremultipliedImage({4, 4}));
+    test.map.getStyle().addSource(std::move(source));
+    auto layer = std::make_unique<RasterLayer>("image", "image");
+    layer->setVisibility(VisibilityType::None);
+    test.map.getStyle().addLayer(std::move(layer));
+
+    // The test passes if the following call does not hang.
+    test.frontend.render(test.map);
+}
+
+TEST(Map, NoHangOnImageSourceOffScreen) {
+    MapTest<> test;
+    test.map.getStyle().loadJSON(util::read_file("test/fixtures/api/empty.json"));
+    test.map.jumpTo(CameraOptions().withCenter(LatLng{-40, -100}).withZoom(10));
+
+    auto source = std::make_unique<ImageSource>("image",
+                                                std::array<LatLng, 4>{{{10, -10}, {10, 10}, {-10, 10}, {-10, -10}}});
+    source->setImage(PremultipliedImage({4, 4}));
+    test.map.getStyle().addSource(std::move(source));
+    test.map.getStyle().addLayer(std::make_unique<RasterLayer>("image", "image"));
+
+    // The test passes if the following call does not hang.
+    test.frontend.render(test.map);
+}
+
 // https://github.com/mapbox/mapbox-gl-native/issues/15342
 // Tests the fix for constant repaint caused by `RenderSource::hasFadingTiles()`
 // returning `true` all the time.
