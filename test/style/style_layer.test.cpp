@@ -167,6 +167,9 @@ TEST(Layer, LineProperties) {
     layer->setLineOpacity(opacity);
     EXPECT_EQ(layer->getLineOpacity(), opacity);
 
+    layer->setLineLayerOpacity(opacity);
+    EXPECT_EQ(layer->getLineLayerOpacity(), opacity);
+
     layer->setLineTranslate(translate);
     EXPECT_EQ(layer->getLineTranslate(), translate);
 
