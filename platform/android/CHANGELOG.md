@@ -1,5 +1,11 @@
 # Changelog MapLibre Native for Android
 
+## main
+
+### ✨ Features and improvements
+
+- Add the `line-layer-opacity` paint property, which draws a line layer with one opacity as a whole, so overlapping lines do not show through each other. Set it with `PropertyFactory.lineLayerOpacity()`.
+
 ## 13.8.1
 
 ### Features and improvements

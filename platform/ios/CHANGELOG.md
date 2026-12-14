@@ -2,6 +2,12 @@
 
 MapLibre welcomes participation and contributions from everyone. Please read [`MapLibre iOS Developer Guide`](https://maplibre.org/maplibre-native/docs/book/ios/index.html) to get started.
 
+## main
+
+### Features
+
+- Add `MLNLineStyleLayer.lineLayerOpacity` for the new `line-layer-opacity` paint property, which draws a line layer with one opacity as a whole, so overlapping lines do not show through each other.
+
 ## 7.1.0
 
 ### Features
