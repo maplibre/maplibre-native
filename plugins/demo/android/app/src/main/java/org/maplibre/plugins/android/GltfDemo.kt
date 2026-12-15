@@ -1,8 +1,14 @@
 package org.maplibre.plugins.android
 
+import android.util.Log
 import android.widget.Switch
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.Style
+import org.maplibre.android.style.expressions.Expression.eq
+import org.maplibre.android.style.expressions.Expression.get
+import org.maplibre.android.style.layers.LayoutPropertyValue
+import org.maplibre.android.style.layers.PaintPropertyValue
+import org.maplibre.android.style.layers.PluginLayer
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
@@ -54,10 +60,39 @@ object GltfDemo {
         )
     }
 
+    /**
+     * Replaces the `models-on-top` layer of gltf.json with the same layer added at runtime, as an app adds a layer of a
+     * plugin type that its style does not have.
+     */
+    private fun addModelsOnTopAtRuntime(screen: DemoScreen, style: Style) {
+        val fromStyle = style.getLayer("models-on-top") as? PluginLayer
+        if (fromStyle == null) {
+            screen.report("The style has no gltf layer named models-on-top")
+            return
+        }
+        val above = style.layers.map { it.id }.let { ids -> ids.getOrNull(ids.indexOf("models-on-top") + 1) }
+        style.removeLayer(fromStyle)
+
+        val layer = PluginLayer("models-on-top", "gltf", "models")
+            .withFilter(eq(get("occluded"), false))
+            .withProperties(
+                LayoutPropertyValue("model-url", get("model")),
+                PaintPropertyValue("model-occlusion", false),
+                PaintPropertyValue("model-heading", get("heading")),
+                PaintPropertyValue("model-scale", get("scale")),
+                PaintPropertyValue("model-opacity", get("opacity")),
+            )
+        if (above != null) style.addLayerBelow(layer, above) else style.addLayer(layer)
+        Log.i(TAG, "Added ${layer.id} of type ${layer.getType()}: model-scale = ${layer.getProperty("model-scale")}")
+    }
+
+    private const val TAG = "GltfDemo"
+
     /** Draws the models into the loaded style, with the controls that change them. */
     fun setUp(screen: DemoScreen, style: Style) {
         val context = screen.context
         val models = Models()
+        addModelsOnTopAtRuntime(screen, style)
         val source = style.demoSource("models", screen)
         val sync = { source?.setGeoJson(models.features()) }
         sync()
