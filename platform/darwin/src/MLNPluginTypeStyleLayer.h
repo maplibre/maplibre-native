@@ -17,10 +17,10 @@ NS_ASSUME_NONNULL_BEGIN
  creates one to add at runtime. Set its properties by their style-spec names:
 
  ```swift
- let models = MLNPluginTypeStyleLayer(identifier: "models", type: "gltf", source: source)
+ let models = try MLNPluginTypeStyleLayer(identifier: "models", type: "gltf", source: source)
  models.predicate = NSPredicate(format: "occluded == NO")
- models.setValue(NSExpression(forKeyPath: "model"), forStyleProperty: "model-url")
- models.setValue(NSExpression(forConstantValue: 2), forStyleProperty: "model-scale")
+ try models.setValue(NSExpression(forKeyPath: "model"), forStyleProperty: "model-url")
+ try models.setValue(NSExpression(forConstantValue: 2), forStyleProperty: "model-scale")
  mapView.style?.insertLayer(models, below: roadLabels)
  ```
 
@@ -39,13 +39,16 @@ MLN_EXPORT
  @param type The layer type, as in the style JSON.
  @param source The source from which to obtain the data to style, or `nil` for
     a type that takes none.
- @return An initialized style layer.
- @throws NSInvalidArgumentException if no plugin registered `type`, if the type
-    has a class of its own, or if the plugin rejects the layer.
+ @param error If the layer cannot be created, upon return contains an
+    `MLNErrorCodeInvalidStyleLayer` error that describes why: no plugin
+    registered `type`, the type has a class of its own, or the plugin rejects
+    the layer.
+ @return An initialized style layer, or `nil` if it cannot be created.
  */
-- (instancetype)initWithIdentifier:(NSString *)identifier
-                              type:(NSString *)type
-                            source:(nullable MLNSource *)source;
+- (nullable instancetype)initWithIdentifier:(NSString *)identifier
+                                       type:(NSString *)type
+                                     source:(nullable MLNSource *)source
+                                      error:(NSError **)error;
 
 // MARK: Accessing the Layer Type
 
@@ -62,10 +65,14 @@ MLN_EXPORT
  @param value The value as an expression, or `nil` to reset the property to
     its default value.
  @param name The property's style-spec name, such as `model-scale`.
- @throws NSInvalidArgumentException if the layer type has no such property or
-    rejects the value.
+ @param error If the layer type has no such property or rejects the value,
+    upon return contains an `MLNErrorCodeInvalidStyleLayer` error that
+    describes why.
+ @return `YES` if the value was set.
  */
-- (void)setValue:(nullable NSExpression *)value forStyleProperty:(NSString *)name;
+- (BOOL)setValue:(nullable NSExpression *)value
+    forStyleProperty:(NSString *)name
+               error:(NSError **)error;
 
 /**
  Returns the value of a layout or paint property by its style-spec name.

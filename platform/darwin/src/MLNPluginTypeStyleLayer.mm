@@ -12,27 +12,40 @@
 #include <mln/style/conversion_impl.hpp>
 #include <mln/style/style_property.hpp>
 
+static NSError *MLNInvalidStyleLayerError(NSString *description) {
+  return [NSError errorWithDomain:MLNErrorDomain
+                             code:MLNErrorCodeInvalidStyleLayer
+                         userInfo:@{NSLocalizedDescriptionKey : description}];
+}
+
 @implementation MLNPluginTypeStyleLayer
 
 - (instancetype)initWithIdentifier:(NSString *)identifier
                               type:(NSString *)type
-                            source:(MLNSource *)source {
+                            source:(MLNSource *)source
+                             error:(NSError **)error {
   MLNLogDebug(@"Initializing %@ with identifier: %@ type: %@ source: %@",
               NSStringFromClass([self class]), identifier, type, source);
   if (!mln::LayerManagerDarwin::get()->isPluginLayerType(type.UTF8String)) {
-    [NSException raise:NSInvalidArgumentException
-                format:@"\"%@\" is not a layer type registered by a plugin; use the style layer "
-                       @"class of that type instead",
-                       type];
+    if (error) {
+      *error = MLNInvalidStyleLayerError([NSString
+          stringWithFormat:@"\"%@\" is not a layer type registered by a plugin; use the style "
+                           @"layer class of that type instead",
+                           type]);
+    }
+    return nil;
   }
 
   NSDictionary *options = source ? @{@"source" : source.identifier} : @{};
-  mln::style::conversion::Error error;
+  mln::style::conversion::Error conversionError;
   auto layer = mln::LayerManagerDarwin::get()->createLayer(
       type.UTF8String, identifier.UTF8String, mln::style::conversion::makeConvertible(options),
-      error);
+      conversionError);
   if (!layer) {
-    [NSException raise:NSInvalidArgumentException format:@"%s", error.message.c_str()];
+    if (error) {
+      *error = MLNInvalidStyleLayerError(@(conversionError.message.c_str()));
+    }
+    return nil;
   }
   return self = [super initWithPendingLayer:std::move(layer)];
 }
@@ -77,17 +90,23 @@
   return [NSPredicate mgl_predicateWithFilter:self.rawLayer->getFilter()];
 }
 
-- (void)setValue:(NSExpression *)value forStyleProperty:(NSString *)name {
+- (BOOL)setValue:(NSExpression *)value
+    forStyleProperty:(NSString *)name
+               error:(NSError **)error {
   MLNAssertStyleLayerIsValid();
   MLNLogDebug(@"Setting %@: %@", name, value);
 
   id json = value ? value.mgl_jsonExpressionObject : nil;
-  const auto error =
-      self.rawLayer->setProperty(name.UTF8String, mln::style::conversion::makeConvertible(json));
-  if (error) {
-    [NSException raise:NSInvalidArgumentException
-                format:@"Invalid value for %@: %s", name, error->message.c_str()];
+  const auto conversionError = self.rawLayer->setProperty(
+      name.UTF8String, mln::style::conversion::makeConvertible(json));
+  if (conversionError) {
+    if (error) {
+      *error = MLNInvalidStyleLayerError([NSString
+          stringWithFormat:@"Invalid value for %@: %s", name, conversionError->message.c_str()]);
+    }
+    return NO;
   }
+  return YES;
 }
 
 - (NSExpression *)valueForStyleProperty:(NSString *)name {
