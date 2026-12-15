@@ -2,6 +2,12 @@
 
 MapLibre welcomes participation and contributions from everyone. Please read [`MapLibre iOS Developer Guide`](https://maplibre.org/maplibre-native/docs/book/ios/index.html) to get started.
 
+## main
+
+### Bug fixes
+
+- Free a `pmtiles://` source's network requests once their tile is released. Every tile, header and directory request was kept for the life of the map, so memory grew as the camera moved.
+
 ## 7.1.0
 
 ### Features
