@@ -114,8 +114,36 @@ private struct GltfMap: UIViewRepresentable {
         func mapView(_ mapView: MLNMapView, didFinishLoading style: MLNStyle) {
             mapView.look(at: GltfMap.center, zoom: 17.3, pitch: 60, heading: 20)
             source = style.demoSource("models", status: status)
+            if let source { addModelsOnTopAtRuntime(style, source: source) }
             drawn = nil
             sync()
+        }
+
+        /// Replaces the `models-on-top` layer of `gltf.json` with the same layer added at runtime, as an app adds a
+        /// layer of a plugin type that its style does not have.
+        private func addModelsOnTopAtRuntime(_ style: MLNStyle, source: MLNSource) {
+            guard let fromStyle = style.layer(withIdentifier: "models-on-top") as? MLNPluginTypeStyleLayer else {
+                status.report("The style has no gltf layer named models-on-top")
+                return
+            }
+            let ids = style.layers.map(\.identifier)
+            let above = ids.firstIndex(of: "models-on-top").flatMap { $0 + 1 < ids.count ? ids[$0 + 1] : nil }
+            style.removeLayer(fromStyle)
+
+            let layer = MLNPluginTypeStyleLayer(identifier: "models-on-top", type: "gltf", source: source)
+            layer.predicate = NSPredicate(format: "occluded == NO")
+            layer.setValue(NSExpression(forKeyPath: "model"), forStyleProperty: "model-url")
+            layer.setValue(NSExpression(forConstantValue: false), forStyleProperty: "model-occlusion")
+            layer.setValue(NSExpression(forKeyPath: "heading"), forStyleProperty: "model-heading")
+            layer.setValue(NSExpression(forKeyPath: "scale"), forStyleProperty: "model-scale")
+            layer.setValue(NSExpression(forKeyPath: "opacity"), forStyleProperty: "model-opacity")
+            if let above, let aboveLayer = style.layer(withIdentifier: above) {
+                style.insertLayer(layer, below: aboveLayer)
+            } else {
+                style.addLayer(layer)
+            }
+            NSLog("GltfDemo: added %@ of type %@: model-scale = %@", layer.identifier, layer.type,
+                  layer.value(forStyleProperty: "model-scale")?.description ?? "nil")
         }
 
         func mapViewDidFailLoadingMap(_: MLNMapView, withError error: Error) {
