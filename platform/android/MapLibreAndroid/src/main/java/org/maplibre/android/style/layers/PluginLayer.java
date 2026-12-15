@@ -1,0 +1,195 @@
+package org.maplibre.android.style.layers;
+
+import androidx.annotation.Keep;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.UiThread;
+
+import com.google.gson.JsonElement;
+
+import org.maplibre.android.style.expressions.Expression;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * A layer of a type that a plugin registered at runtime, such as {@code gltf}.
+ * <p>
+ * Such a type has no class of its own in this SDK, so its layers use this class instead:
+ * {@link org.maplibre.android.maps.Style#getLayer(String)} returns one for a layer of that type
+ * from the style JSON, and {@link #PluginLayer(String, String, String)} creates one to add at
+ * runtime. Set its properties by their style-spec names, as with any other layer:
+ * </p>
+ * <pre>{@code
+ * PluginLayer models = new PluginLayer("models", "gltf", "points")
+ *   .withProperties(
+ *     new LayoutPropertyValue<>("model-url", "asset://car.glb"),
+ *     new PaintPropertyValue<>("model-scale", 2f));
+ * style.addLayerBelow(models, "road-label");
+ * }</pre>
+ * A plugin can wrap this class in one with typed properties.
+ */
+@UiThread
+public class PluginLayer extends Layer {
+
+  /**
+   * Creates a PluginLayer.
+   *
+   * @param nativePtr pointer used by core
+   */
+  @Keep
+  PluginLayer(long nativePtr) {
+    super(nativePtr);
+  }
+
+  /**
+   * Creates a layer of a type that a plugin registered.
+   *
+   * @param layerId  the id of the layer
+   * @param type     the layer type, as in the style JSON
+   * @param sourceId the id of the source the layer draws, or null for a type that takes none
+   * @throws IllegalArgumentException when no plugin registered {@code type}, when the type has a
+   *                                  Layer class of its own, or when the plugin rejects the layer
+   */
+  public PluginLayer(@NonNull String layerId, @NonNull String type, @Nullable String sourceId) {
+    super();
+    Map<String, Object> options = new HashMap<>();
+    if (sourceId != null) {
+      options.put("source", sourceId);
+    }
+    initialize(layerId, type, options);
+  }
+
+  @Keep
+  protected native void initialize(String layerId, String type, Object options);
+
+  /**
+   * Set a property or properties.
+   *
+   * @param properties the var-args properties
+   * @return This
+   */
+  @NonNull
+  public PluginLayer withProperties(@NonNull PropertyValue<?>... properties) {
+    setProperties(properties);
+    return this;
+  }
+
+  /**
+   * Get the layer type, as in the style JSON.
+   *
+   * @return the layer type
+   */
+  @NonNull
+  public String getType() {
+    checkThread();
+    return nativeGetType();
+  }
+
+  /**
+   * Get the source id.
+   *
+   * @return id of the source, empty for a type that takes none
+   */
+  @NonNull
+  public String getSourceId() {
+    checkThread();
+    return nativeGetSourceId();
+  }
+
+  /**
+   * Set the source layer.
+   *
+   * @param sourceLayer the source layer to set
+   */
+  public void setSourceLayer(@NonNull String sourceLayer) {
+    checkThread();
+    nativeSetSourceLayer(sourceLayer);
+  }
+
+  /**
+   * Set the source layer.
+   *
+   * @param sourceLayer the source layer to set
+   * @return This
+   */
+  @NonNull
+  public PluginLayer withSourceLayer(@NonNull String sourceLayer) {
+    setSourceLayer(sourceLayer);
+    return this;
+  }
+
+  /**
+   * Get the source layer.
+   *
+   * @return sourceLayer the source layer to get
+   */
+  @NonNull
+  public String getSourceLayer() {
+    checkThread();
+    return nativeGetSourceLayer();
+  }
+
+  /**
+   * Set a single expression filter.
+   *
+   * @param filter the expression filter to set
+   */
+  public void setFilter(@NonNull Expression filter) {
+    checkThread();
+    nativeSetFilter(filter.toArray());
+  }
+
+  /**
+   * Set a single expression filter.
+   *
+   * @param filter the expression filter to set
+   * @return This
+   */
+  @NonNull
+  public PluginLayer withFilter(@NonNull Expression filter) {
+    setFilter(filter);
+    return this;
+  }
+
+  /**
+   * Get a single expression filter.
+   *
+   * @return the expression filter to get
+   */
+  @Nullable
+  public Expression getFilter() {
+    checkThread();
+    JsonElement jsonElement = nativeGetFilter();
+    if (jsonElement != null) {
+      return Expression.Converter.convert(jsonElement);
+    } else {
+      return null;
+    }
+  }
+
+  /**
+   * Get the value of a layout or paint property, or of a {@code *-transition} property, as it
+   * would appear in the style JSON.
+   *
+   * @param name the property's style-spec name, such as {@code "model-scale"}
+   * @return the value, or null when the property is not set or the type has no such property
+   */
+  @Nullable
+  public JsonElement getProperty(@NonNull String name) {
+    checkThread();
+    return nativeGetProperty(name);
+  }
+
+  @NonNull
+  @Keep
+  private native String nativeGetType();
+
+  @Nullable
+  @Keep
+  private native JsonElement nativeGetProperty(String name);
+
+  @Override
+  @Keep
+  protected native void finalize() throws Throwable;
+}

@@ -19,6 +19,7 @@
 #include "symbol_layer.hpp"
 #include "fill_extrusion_layer.hpp"
 #include "location_indicator_layer.hpp"
+#include "plugin_layer.hpp"
 
 namespace mln {
 
@@ -91,6 +92,9 @@ jni::Local<jni::Object<Layer>> LayerManagerAndroid::createJavaLayerPeer(jni::JNI
     if (JavaLayerPeerFactory* factory = getPeerFactory(layer.getTypeInfo())) {
         return factory->createJavaLayerPeer(env, layer);
     }
+    if (isPluginLayerType(layer.getTypeInfo()->type)) {
+        return PluginLayer::createJavaPeer(env, layer);
+    }
     return jni::Local<jni::Object<Layer>>();
 }
 
@@ -98,6 +102,9 @@ jni::Local<jni::Object<Layer>> LayerManagerAndroid::createJavaLayerPeer(jni::JNI
                                                                         std::unique_ptr<mln::style::Layer> layer) {
     if (JavaLayerPeerFactory* factory = getPeerFactory(layer->getTypeInfo())) {
         return factory->createJavaLayerPeer(env, std::move(layer));
+    }
+    if (isPluginLayerType(layer->getTypeInfo()->type)) {
+        return PluginLayer::createJavaPeer(env, std::move(layer));
     }
     return jni::Local<jni::Object<Layer>>();
 }
@@ -111,6 +118,12 @@ void LayerManagerAndroid::registerNative(jni::JNIEnv& env) {
     for (const auto& factory : peerFactories) {
         factory->registerNative(env);
     }
+    PluginLayer::registerNative(env);
+}
+
+bool LayerManagerAndroid::isPluginLayerType(const std::string& type) noexcept {
+    // Built-in types are in typeToFactory; runtime types only in the core.
+    return getFactory(type) == nullptr && hasLayerType(type);
 }
 
 void LayerManagerAndroid::addLayerType(std::unique_ptr<JavaLayerPeerFactory> factory) {
