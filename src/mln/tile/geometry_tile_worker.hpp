@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/map/mode.hpp>
+#include <mln/map/rendered_feature_properties.hpp>
 #include <mln/tile/tile_id.hpp>
 #include <mln/style/image_impl.hpp>
 #include <mln/text/glyph.hpp>
@@ -11,6 +12,7 @@
 #include <mln/geometry/feature_index.hpp>
 #include <mln/renderer/bucket.hpp>
 #include <mln/renderer/render_layer.hpp>
+#include <mln/tile/layout_resource_manager.hpp>
 #include <mln/tile/tile.hpp>
 #include <mln/util/containers.hpp>
 
@@ -47,6 +49,7 @@ public:
                        gfx::DynamicTextureAtlasPtr,
                        std::shared_ptr<FontFaces> fontFaces,
                        bool captureRenderedFeatures,
+                       RenderedFeatureProperties,
                        TileObserver*);
     ~GeometryTileWorker();
 
@@ -69,6 +72,8 @@ public:
                            ImageVersionMap versionMap,
                            uint64_t imageCorrelationID);
 
+    void onLayoutResourcesAvailable(LayoutResourceMap);
+
 private:
     void coalesced();
     void parse();
@@ -78,6 +83,7 @@ private:
 
     void requestNewGlyphs(const GlyphDependencies&);
     void requestNewImages(const ImageDependencies&);
+    void requestNewResources(const LayoutResourceDependencies&);
 
     void symbolDependenciesChanged();
     bool hasPendingDependencies() const;
@@ -95,6 +101,7 @@ private:
     const MapMode mode;
     const float pixelRatio;
     const bool captureRenderedFeatures;
+    const RenderedFeatureProperties renderedFeatureProperties;
 
     std::unique_ptr<FeatureIndex> featureIndex;
     mln::unordered_map<std::string, LayerRenderData> renderData;
@@ -121,10 +128,17 @@ private:
 
     GlyphDependencies pendingGlyphDependencies;
     ImageDependencies pendingImageDependencies;
+    LayoutResourceDependencies pendingResourceDependencies;
+    // True while `parse` requests the dependencies of the layouts it created. With a synchronous update a request
+    // can be answered before it returns, and finalizing then would run before the later requests are registered
+    // as pending, laying the layouts out without everything they wait for.
+    bool parsing = false;
     GlyphMap glyphMap;
     ImageMap iconMap;
     ImageMap patternMap;
     ImageVersionMap versionMap;
+    // The layout resources that the current layouts use, kept across parses like the glyphs.
+    LayoutResourceMap resourceMap;
     Immutable<std::set<std::string>> availableImages = makeMutable<std::set<std::string>>();
 
     bool showCollisionBoxes;

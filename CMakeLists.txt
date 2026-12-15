@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.25 FATAL_ERROR)
 
 option(MLN_WITH_CORE_ONLY "Build only the core bits, no platform code" OFF)
 option(MLN_WITH_PLUGINS "Build source-bound native plugin layers" OFF)
+option(MLN_WITH_LEGACY_ANNOTATIONS "Build the legacy annotation API and add its source and layer to every style" ON)
 option(MLN_WITH_CLANG_TIDY "Build with clang-tidy checks enabled" OFF)
 option(MLN_WITH_COVERAGE "Enable code coverage collection" OFF)
 option(MLN_WITH_QT "Build MapLibre Native Qt bindings" OFF)
@@ -16,6 +17,7 @@ option(MLN_WITH_METAL "Build with Metal renderer" OFF)
 option(MLN_WITH_WEBGPU "Build with WebGPU renderer" OFF)
 option(MLN_WITH_PMTILES "Build with PMTiles support" ON)
 option(MLN_WITH_WERROR "Make all compilation warnings errors" ON)
+option(MLN_WITH_TOOLS "Build the command line tools in bin/" OFF)
 option(MLN_USE_UNORDERED_DENSE "Use ankerl dense containers for performance" ON)
 option(MLN_USE_TRACY "Enable Tracy instrumentation" OFF)
 option(MLN_USE_RUST "Use components in Rust" OFF)
@@ -145,6 +147,13 @@ else()
 endif()
 
 include(cmake/plugins.cmake)
+
+if(NOT MLN_WITH_LEGACY_ANNOTATIONS)
+    target_compile_definitions(
+        mbgl-core
+        PUBLIC MLN_LEGACY_ANNOTATIONS_DISABLED
+    )
+endif()
 
 # Override visibility for mbgl-core when building amalgamation
 if(MLN_CREATE_AMALGAMATION)
@@ -279,6 +288,7 @@ list(APPEND INCLUDE_FILES
     ${PROJECT_SOURCE_DIR}/include/mln/map/change.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_observer.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_options.hpp
+    ${PROJECT_SOURCE_DIR}/include/mln/map/rendered_feature_properties.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map_projection.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/map.hpp
     ${PROJECT_SOURCE_DIR}/include/mln/map/mode.hpp
@@ -557,6 +567,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/map/map_impl.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/map_options.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/map_projection.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/map/rendered_feature_properties.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/transform.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/transform.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/map/transform_state.cpp
@@ -909,6 +920,7 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/tile/geometry_tile_data.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tile/geometry_tile_worker.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/tile/geometry_tile_worker.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/tile/layout_resource_manager.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tile/raster_dem_tile.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/tile/raster_dem_tile.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/tile/raster_dem_tile_worker.cpp
@@ -1240,6 +1252,7 @@ if(_can_export)
 endif()
 
 if(MLN_WITH_VULKAN)
+    include(${PROJECT_SOURCE_DIR}/vendor/glslang.cmake)
     include(${PROJECT_SOURCE_DIR}/vendor/vulkan.cmake)
 
     target_link_libraries(
@@ -1292,6 +1305,8 @@ endif()
 
 include(${PROJECT_SOURCE_DIR}/scripts/license.cmake)
 
+include(${PROJECT_SOURCE_DIR}/platform/default/sources.cmake)
+
 if(MLN_WITH_QT)
     include(${PROJECT_SOURCE_DIR}/platform/qt/qt.cmake)
 elseif(CMAKE_SYSTEM_NAME STREQUAL Android)
@@ -1312,6 +1327,7 @@ else()
     message(FATAL_ERROR "Unsupported target platform: " ${CMAKE_SYSTEM_NAME})
 endif()
 
+add_subdirectory(${PROJECT_SOURCE_DIR}/bin)
 add_subdirectory(${PROJECT_SOURCE_DIR}/test)
 add_subdirectory(${PROJECT_SOURCE_DIR}/benchmark)
 add_subdirectory(${PROJECT_SOURCE_DIR}/render-test)

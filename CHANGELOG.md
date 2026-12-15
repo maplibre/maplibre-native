@@ -36,6 +36,7 @@
 
 - *...Add new stuff here...*
 - [core] Fix collision detection of line-placed labels with a vertical `text-offset`: the collision circles now follow the offset text, so labels on opposite sides of one line no longer suppress each other.
+- [core] Apply feature state to a tile once, then only its changes, instead of re-applying the whole stored state to every rendered tile on every frame.
 - [core] Stop custom geometry tile callbacks before cancelled tiles are released on a worker thread.
 - [core] Fix rendered-feature queries near the final endpoint of an offset line.
 - [core] Fix plugin layer filters ignoring the style's global state.

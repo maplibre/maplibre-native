@@ -77,10 +77,16 @@ void main() {
 layout(location = 0) in vec2 frag_uv;
 layout(location = 0) out vec4 out_color;
 
+layout(set = DRAWABLE_UBO_SET_INDEX, binding = idLocationIndicatorDrawableUBO) uniform LocationIndicatorDrawableUBO {
+    mat4 matrix;
+    vec4 color;
+} drawable;
+
 layout(set = DRAWABLE_IMAGE_SET_INDEX, binding = 0) uniform sampler2D image_sampler;
 
 void main() {
-    out_color = texture(image_sampler, frag_uv);
+    vec4 color = texture(image_sampler, frag_uv);
+    out_color = vec4(color.rgb + drawable.color.rgb, color.a);
 }
 )";
 };

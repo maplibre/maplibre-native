@@ -55,7 +55,6 @@ Map::Impl::Impl(RendererFrontend& frontend_,
       pixelRatio(mapOptions.pixelRatio()),
       crossSourceCollisions(mapOptions.crossSourceCollisions()),
       fastPFOREnabled(mapOptions.fastPFOREnabled()),
-      captureRenderedFeatures(mapOptions.renderedFeatureInfo()),
       fileSource(std::move(fileSource_)),
       style(std::make_unique<style::Style>(fileSource, pixelRatio, frontend_.getThreadPool())),
       annotationManager(*style) {
@@ -137,6 +136,7 @@ void Map::Impl::onUpdate() {
                                .crossSourceCollisions = crossSourceCollisions,
                                .fastPFOREnabled = fastPFOREnabled,
                                .captureRenderedFeatures = captureRenderedFeatures,
+                               .renderedFeatureProperties = renderedFeatureProperties,
                                .tileLodMinRadius = tileLodMinRadius,
                                .tileLodScale = tileLodScale,
                                .tileLodPitchThreshold = tileLodPitchThreshold,
@@ -436,6 +436,8 @@ void Map::Impl::onTileAction(TileOperation op, const OverscaledTileID& id, const
 }
 
 void Map::Impl::onRenderError(std::exception_ptr error) {
+    mln::Log::Error(mln::Event::Render, "Render error: " + util::toString(error));
+
     observer.onRenderError(error);
 
     if (actionJournal) {
