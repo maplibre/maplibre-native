@@ -46,14 +46,14 @@
 - (NSString *)sourceIdentifier {
   MLNAssertStyleLayerIsValid();
 
-  const auto& sourceID = self.rawLayer->getSourceID();
+  const auto &sourceID = self.rawLayer->getSourceID();
   return sourceID.empty() ? nil : @(sourceID.c_str());
 }
 
 - (NSString *)sourceLayerIdentifier {
   MLNAssertStyleLayerIsValid();
 
-  const auto& layerID = self.rawLayer->getSourceLayer();
+  const auto &layerID = self.rawLayer->getSourceLayer();
   return layerID.empty() ? nil : @(layerID.c_str());
 }
 
@@ -82,8 +82,8 @@
   MLNLogDebug(@"Setting %@: %@", name, value);
 
   id json = value ? value.mgl_jsonExpressionObject : nil;
-  const auto error = self.rawLayer->setProperty(name.UTF8String,
-                                                mln::style::conversion::makeConvertible(json));
+  const auto error =
+      self.rawLayer->setProperty(name.UTF8String, mln::style::conversion::makeConvertible(json));
   if (error) {
     [NSException raise:NSInvalidArgumentException
                 format:@"Invalid value for %@: %s", name, error->message.c_str()];
