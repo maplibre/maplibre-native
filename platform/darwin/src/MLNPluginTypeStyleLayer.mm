@@ -90,15 +90,13 @@ static NSError *MLNInvalidStyleLayerError(NSString *description) {
   return [NSPredicate mgl_predicateWithFilter:self.rawLayer->getFilter()];
 }
 
-- (BOOL)setValue:(NSExpression *)value
-    forStyleProperty:(NSString *)name
-               error:(NSError **)error {
+- (BOOL)setValue:(NSExpression *)value forStyleProperty:(NSString *)name error:(NSError **)error {
   MLNAssertStyleLayerIsValid();
   MLNLogDebug(@"Setting %@: %@", name, value);
 
   id json = value ? value.mgl_jsonExpressionObject : nil;
-  const auto conversionError = self.rawLayer->setProperty(
-      name.UTF8String, mln::style::conversion::makeConvertible(json));
+  const auto conversionError =
+      self.rawLayer->setProperty(name.UTF8String, mln::style::conversion::makeConvertible(json));
   if (conversionError) {
     if (error) {
       *error = MLNInvalidStyleLayerError([NSString
