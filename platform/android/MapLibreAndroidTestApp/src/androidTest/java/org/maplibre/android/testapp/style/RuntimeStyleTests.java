@@ -18,6 +18,7 @@ import org.maplibre.android.style.layers.CircleLayer;
 import org.maplibre.android.style.layers.FillLayer;
 import org.maplibre.android.style.layers.Layer;
 import org.maplibre.android.style.layers.LineLayer;
+import org.maplibre.android.style.layers.PluginLayer;
 import org.maplibre.android.style.layers.Property;
 import org.maplibre.android.style.layers.PropertyFactory;
 import org.maplibre.android.style.sources.CannotAddSourceException;
@@ -340,6 +341,24 @@ public class RuntimeStyleTests extends EspressoTest {
       }
 
     });
+  }
+
+  @Test
+  public void testPluginLayerRejectsTypesWithoutPlugin() {
+    invoke(maplibreMap, (uiController, maplibreMap) -> {
+      assertPluginLayerFails(() -> new PluginLayer("plugin-layer", "no-such-type", "source"));
+      // A built-in type has its own Layer class.
+      assertPluginLayerFails(() -> new PluginLayer("plugin-layer", "circle", "source"));
+    });
+  }
+
+  private static void assertPluginLayerFails(Runnable create) {
+    try {
+      create.run();
+      fail("Expected IllegalArgumentException");
+    } catch (IllegalArgumentException exception) {
+      assertNotNull(exception.getMessage());
+    }
   }
 
   @Test
