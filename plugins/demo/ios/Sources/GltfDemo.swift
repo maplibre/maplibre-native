@@ -126,17 +126,23 @@ private struct GltfMap: UIViewRepresentable {
                 status.report("The style has no gltf layer named models-on-top")
                 return
             }
+            let layer: MLNPluginTypeStyleLayer
+            do {
+                layer = try MLNPluginTypeStyleLayer(identifier: "models-on-top", type: "gltf", source: source)
+                layer.predicate = NSPredicate(format: "occluded == NO")
+                try layer.setValue(NSExpression(forKeyPath: "model"), forStyleProperty: "model-url")
+                try layer.setValue(NSExpression(forConstantValue: false), forStyleProperty: "model-occlusion")
+                try layer.setValue(NSExpression(forKeyPath: "heading"), forStyleProperty: "model-heading")
+                try layer.setValue(NSExpression(forKeyPath: "scale"), forStyleProperty: "model-scale")
+                try layer.setValue(NSExpression(forKeyPath: "opacity"), forStyleProperty: "model-opacity")
+            } catch {
+                status.report("gltf: \(error.localizedDescription)")
+                return
+            }
+
             let ids = style.layers.map(\.identifier)
             let above = ids.firstIndex(of: "models-on-top").flatMap { $0 + 1 < ids.count ? ids[$0 + 1] : nil }
             style.removeLayer(fromStyle)
-
-            let layer = MLNPluginTypeStyleLayer(identifier: "models-on-top", type: "gltf", source: source)
-            layer.predicate = NSPredicate(format: "occluded == NO")
-            layer.setValue(NSExpression(forKeyPath: "model"), forStyleProperty: "model-url")
-            layer.setValue(NSExpression(forConstantValue: false), forStyleProperty: "model-occlusion")
-            layer.setValue(NSExpression(forKeyPath: "heading"), forStyleProperty: "model-heading")
-            layer.setValue(NSExpression(forKeyPath: "scale"), forStyleProperty: "model-scale")
-            layer.setValue(NSExpression(forKeyPath: "opacity"), forStyleProperty: "model-opacity")
             if let above, let aboveLayer = style.layer(withIdentifier: above) {
                 style.insertLayer(layer, below: aboveLayer)
             } else {
