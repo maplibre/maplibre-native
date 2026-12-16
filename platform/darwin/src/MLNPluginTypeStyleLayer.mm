@@ -115,7 +115,17 @@ static id MLNJSONObjectForStyleProperty(NSExpression *value, NSString *name) {
   MLNAssertStyleLayerIsValid();
   MLNLogDebug(@"Setting %@: %@", name, value);
 
-  id json = MLNJSONObjectForStyleProperty(value, name);
+  id json = nil;
+  @try {
+    json = MLNJSONObjectForStyleProperty(value, name);
+  } @catch (NSException *exception) {
+    // An expression with no style JSON form, such as SELF, raises here.
+    if (error) {
+      *error = MLNInvalidStyleLayerError(
+          [NSString stringWithFormat:@"Invalid value for %@: %@", name, exception.reason]);
+    }
+    return NO;
+  }
   const auto conversionError =
       self.rawLayer->setProperty(name.UTF8String, mln::style::conversion::makeConvertible(json));
   if (conversionError) {
