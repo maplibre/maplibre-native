@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Generates the models the gltf render tests draw: unit boxes in a single flat color, and a marker.
+"""Generates the models the gltf render tests draw: unit boxes in a single flat color, a marker and a shaded box.
 
 A box is one mesh unit on every side and stands on the ground (Y from 0 to 1), so `model-scale` is its size in meters.
 The marker is a red box with a small blue box on top of its front left corner, at +X and +Z: glTF's front faces +Z
 and +X is its left, so a top-down view at heading 0 shows the blue box north-west, and a mirrored model north-east.
+The shaded box has a KHR_materials_unlit top and lit walls, each a named material that `model-material-colors` can
+recolor and give a shade floor.
 
 Usage: generate_render_test_models.py [output-directory]   (default: ../render-tests/assets, next to this script)
 """
@@ -26,19 +28,41 @@ FACES = [
 RED = (0.85, 0.12, 0.1, 1.0)
 BLUE = (0.1, 0.3, 0.9, 1.0)
 
-# Each model is a list of parts: (color, size, offset of the bottom center) in mesh units, one primitive per part.
+TOP = FACES[:1]
+WALLS = FACES[1:]
+
+# Each model is a list of parts: (color, size, offset of the bottom center) in mesh units, one primitive per part. An
+# optional fourth element names the part's material, makes it unlit, or draws only some of the box's faces.
 MODELS = {
     "box-red.glb": [(RED, 1, (0, 0, 0))],
     "box-blue.glb": [(BLUE, 1, (0, 0, 0))],
     "marker.glb": [(RED, 1, (0, 0, 0)), (BLUE, 0.5, (0.25, 1, 0.25))],
+    "box-shaded.glb": [
+        (BLUE, 1, (0, 0, 0), {"name": "side", "faces": WALLS}),
+        (BLUE, 1, (0, 0, 0), {"name": "top", "faces": TOP, "unlit": True}),
+    ],
 }
+
+
+def options(part):
+    return part[3] if len(part) > 3 else {}
+
+
+def material(part):
+    result = {"pbrMetallicRoughness": {"baseColorFactor": list(part[0]), "metallicFactor": 0, "roughnessFactor": 1}}
+    if "name" in options(part):
+        result["name"] = options(part)["name"]
+    if options(part).get("unlit"):
+        result["extensions"] = {"KHR_materials_unlit": {}}
+    return result
 
 
 def model(parts):
     positions, normals, part_indices = [], [], []
-    for _, size, offset in parts:
+    for part in parts:
+        _, size, offset = part[:3]
         indices = []
-        for normal, corners in FACES:
+        for normal, corners in options(part).get("faces", FACES):
             base = len(positions)
             positions += [tuple(c * size + o for c, o in zip(corner, offset)) for corner in corners]
             normals += [normal] * 4
@@ -76,14 +100,13 @@ def model(parts):
                 ]
             }
         ],
-        "materials": [
-            {"pbrMetallicRoughness": {"baseColorFactor": list(color), "metallicFactor": 0, "roughnessFactor": 1}}
-            for color, _, _ in parts
-        ],
+        "materials": [material(part) for part in parts],
         "accessors": accessors,
         "bufferViews": views,
         "buffers": [{"byteLength": len(binary)}],
     }
+    if any(options(part).get("unlit") for part in parts):
+        document["extensionsUsed"] = ["KHR_materials_unlit"]
     json_chunk = json.dumps(document, separators=(",", ":")).encode()
     json_chunk += b" " * (-len(json_chunk) % 4)
     total = 12 + 8 + len(json_chunk) + 8 + len(binary)

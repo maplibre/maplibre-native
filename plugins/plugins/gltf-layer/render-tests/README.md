@@ -22,6 +22,7 @@ On macOS the link may need ICU, which Homebrew keeps out of the default library 
 | `occlusion-disabled-solid` | With `model-occlusion: false` a model is solid: its back faces, drawn without a depth test, are culled instead of showing through the front ones. |
 | `translucent` | With `model-opacity` below 1 a model shows only its nearest surface, blended once, and hides the model behind it. |
 | `unknown-model` | A model URL from each feature's data; a feature without one is not drawn. |
+| `shading` | A `KHR_materials_unlit` top keeps its color, and `model-material-colors` floors shade the lit walls less (0.7) or not at all (1) than the default. |
 
 `occlusion-behind-extrusion` is a regression test: the layer used to be drawn with a 2D depth state, which the
 renderer turns off for every layer above a 3D layer, so nothing could hide a model. Its expected image is the scene
