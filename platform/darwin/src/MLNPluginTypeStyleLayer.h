@@ -13,7 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
 
  Such a type has no class of its own in this SDK, so its layers use this class
  instead: ``MLNStyle/layerWithIdentifier:`` returns one for a layer of that type
- from the style JSON, and ``MLNPluginTypeStyleLayer/initWithIdentifier:type:source:``
+ from the style JSON, and ``MLNPluginTypeStyleLayer/initWithIdentifier:type:source:error:``
  creates one to add at runtime. Set its properties by their style-spec names:
 
  ```swift
@@ -37,8 +37,8 @@ MLN_EXPORT
  @param identifier A string that uniquely identifies the layer in the style to
     which it is added.
  @param type The layer type, as in the style JSON.
- @param source The source from which to obtain the data to style, or `nil` for
-    a type that takes none.
+ @param source The source from which to obtain the data to style. A type that
+    draws source features rejects `nil`.
  @param error If the layer cannot be created, upon return contains an
     `MLNErrorCodeInvalidStyleLayer` error that describes why: no plugin
     registered `type`, the type has a class of its own, or the plugin rejects
@@ -78,11 +78,13 @@ MLN_EXPORT
                error:(NSError **)error;
 
 /**
- Returns the value of a layout or paint property by its style-spec name.
+ Returns the value of a layout or paint property, or of a `*-transition`
+ property, by its style-spec name.
 
  @param name The property's style-spec name, such as `model-scale`.
- @return The value as an expression, or `nil` if the property is not set or
-    the layer type has no such property.
+ @return The value as an expression, or the type's default value for a
+    property that is not set. `nil` if the layer type has no such property,
+    or for an image property that is not set.
  */
 - (nullable NSExpression *)valueForStyleProperty:(NSString *)name;
 

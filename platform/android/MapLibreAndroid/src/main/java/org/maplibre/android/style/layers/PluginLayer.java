@@ -27,6 +27,8 @@ import java.util.Map;
  *     new PaintPropertyValue<>("model-scale", 2f));
  * style.addLayerBelow(models, "road-label");
  * }</pre>
+ * As on the other layers, a property the type does not have or a value it rejects is logged and
+ * ignored, not thrown: {@link #getProperty(String)} shows what was set.
  * A plugin can wrap this class in one with typed properties.
  */
 @UiThread
@@ -47,7 +49,8 @@ public class PluginLayer extends Layer {
    *
    * @param layerId  the id of the layer
    * @param type     the layer type, as in the style JSON
-   * @param sourceId the id of the source the layer draws, or null for a type that takes none
+   * @param sourceId the id of the source the layer draws; a type that draws source features
+   *                 rejects null
    * @throws IllegalArgumentException when no plugin registered {@code type}, when the type has a
    *                                  Layer class of its own, or when the plugin rejects the layer
    */
@@ -173,7 +176,8 @@ public class PluginLayer extends Layer {
    * would appear in the style JSON.
    *
    * @param name the property's style-spec name, such as {@code "model-scale"}
-   * @return the value, or null when the property is not set or the type has no such property
+   * @return the value, or the type's default value for a property that is not set; null when the
+   *     type has no such property, or for an image property that is not set
    */
   @Nullable
   public JsonElement getProperty(@NonNull String name) {
