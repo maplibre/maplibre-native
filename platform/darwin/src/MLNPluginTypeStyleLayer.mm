@@ -114,7 +114,13 @@ static NSError *MLNInvalidStyleLayerError(NSString *description) {
   if (property.getKind() == mln::style::StyleProperty::Kind::Undefined) {
     return nil;
   }
-  return [NSExpression expressionWithMLNJSONObject:MLNJSONObjectFromMBGLValue(property.getValue())];
+  id json = MLNJSONObjectFromMBGLValue(property.getValue());
+  if (property.getKind() == mln::style::StyleProperty::Kind::Constant &&
+      [json isKindOfClass:[NSArray class]]) {
+    // A bare array reads as an expression; a constant one is a literal.
+    json = @[ @"literal", json ];
+  }
+  return [NSExpression expressionWithMLNJSONObject:json];
 }
 
 @end
