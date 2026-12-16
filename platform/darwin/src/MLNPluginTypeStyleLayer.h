@@ -60,11 +60,14 @@ MLN_EXPORT
 // MARK: Accessing Style Properties
 
 /**
- Sets a layout or paint property by its style-spec name.
+ Sets a layout or paint property, or a `*-transition` property, by its
+ style-spec name.
 
  @param value The value as an expression, or `nil` to reset the property to
-    its default value.
- @param name The property's style-spec name, such as `model-scale`.
+    its default value. For a `*-transition` property, a constant dictionary
+    with `duration` and `delay` in milliseconds.
+ @param name The property's style-spec name, such as `model-scale` or
+    `model-scale-transition`.
  @param error If the layer type has no such property or rejects the value,
     upon return contains an `MLNErrorCodeInvalidStyleLayer` error that
     describes why.

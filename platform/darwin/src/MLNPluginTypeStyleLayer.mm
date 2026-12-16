@@ -18,6 +18,27 @@ static NSError *MLNInvalidStyleLayerError(NSString *description) {
                          userInfo:@{NSLocalizedDescriptionKey : description}];
 }
 
+// The style JSON for a value of the named property. Transition options are an
+// object of numbers, not an expression, so a constant dictionary for one passes
+// through, its values unwrapped if they are constant expressions.
+static id MLNJSONObjectForStyleProperty(NSExpression *value, NSString *name) {
+  if (!value) {
+    return nil;
+  }
+  if ([name hasSuffix:@"-transition"] && value.expressionType == NSConstantValueExpressionType &&
+      [value.constantValue isKindOfClass:[NSDictionary class]]) {
+    NSMutableDictionary *options = [NSMutableDictionary dictionary];
+    [(NSDictionary *)value.constantValue
+        enumerateKeysAndObjectsUsingBlock:^(id key, id option, __unused BOOL *stop) {
+          options[key] = [option isKindOfClass:[NSExpression class]]
+                             ? ((NSExpression *)option).constantValue
+                             : option;
+        }];
+    return options;
+  }
+  return value.mgl_jsonExpressionObject;
+}
+
 @implementation MLNPluginTypeStyleLayer
 
 - (instancetype)initWithIdentifier:(NSString *)identifier
@@ -94,7 +115,7 @@ static NSError *MLNInvalidStyleLayerError(NSString *description) {
   MLNAssertStyleLayerIsValid();
   MLNLogDebug(@"Setting %@: %@", name, value);
 
-  id json = value ? value.mgl_jsonExpressionObject : nil;
+  id json = MLNJSONObjectForStyleProperty(value, name);
   const auto conversionError =
       self.rawLayer->setProperty(name.UTF8String, mln::style::conversion::makeConvertible(json));
   if (conversionError) {
