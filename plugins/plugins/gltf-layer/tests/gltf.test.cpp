@@ -109,12 +109,12 @@ std::vector<uint8_t> meshGLB(const std::string& graph,
 
 // The mesh-space position (the `model` attribute) of vertex `index` of a laid-out bucket.
 const float* modelPosition(const mln_plugin_bucket_v1& bucket, size_t index) {
-    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 4);
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 48 + 4);
 }
 
 // The mesh-space normal of vertex `index` of a laid-out bucket.
 const float* modelNormal(const mln_plugin_bucket_v1& bucket, size_t index) {
-    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 16);
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 48 + 16);
 }
 
 // Whether create_resource refuses `glb`, leaving no handle.
@@ -304,7 +304,7 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     // Two in-tile points; the out-of-tile pair belongs to the neighbouring tiles.
     bucket = layOut(layer, {{0, 0}, {8191, 8191}, {8192, 0}, {-1, 0}}, {triangle}, instance);
     ASSERT_TRUE(bucket.vertex_stream_count == 1 && bucket.vertex_streams[0].vertex_count == 6);
-    ASSERT_TRUE(bucket.vertex_streams[0].stride == 44);
+    ASSERT_TRUE(bucket.vertex_streams[0].stride == 48);
     ASSERT_TRUE(bucket.index_count == 6 && bucket.drawable_count == 1);
     for (size_t i = 0; i < bucket.index_count; ++i) ASSERT_TRUE(bucket.indices[i] < 6);
     ASSERT_TRUE(bucket.feature_vertex_ranges[0].feature_index == 3);
@@ -349,7 +349,7 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     for (size_t i = 0; i < bucket.feature_vertex_range_count; ++i) {
         const auto& range = bucket.feature_vertex_ranges[i];
         ASSERT_TRUE(range.feature_index == 100 + i && range.vertex_count == 3);
-        const float* color = reinterpret_cast<const float*>(bucket.vertex_streams[0].data + range.first_vertex * 44 +
+        const float* color = reinterpret_cast<const float*>(bucket.vertex_streams[0].data + range.first_vertex * 48 +
                                                             28);
         ASSERT_TRUE(color[0] == static_cast<float>((i % modelCount) / 100.0));
     }
@@ -549,7 +549,7 @@ TEST(GltfLayer, HostileAssets) {
 namespace {
 // The linear color (the `color` attribute) of vertex `index` of a laid-out bucket.
 const float* vertexColor(const mln_plugin_bucket_v1& bucket, size_t index) {
-    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 28);
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 48 + 28);
 }
 
 // Two triangles of one mesh: the first with the material "body", the second with an unnamed material.
@@ -641,6 +641,47 @@ TEST(GltfLayer, MaterialColors) {
     expectColor(bodyColor, body, "nested");
     expectColor(unnamedColor, unnamed, "nested");
     layer.destroy_resource(model);
+}
+
+namespace {
+// The shade floor (the `shade` attribute) of vertex `index` of a laid-out bucket.
+float vertexShade(const mln_plugin_bucket_v1& bucket, size_t index) {
+    return *reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 48 + 44);
+}
+
+// The shade floor of the "body" triangle of `glb` when a feature's `model-material-colors` is `json`.
+float layOutShade(const mln_plugin_layer_type_v1& layer, const std::vector<uint8_t>& glb, const std::string& json) {
+    void* model = createModel(layer, glb);
+    void* instance = nullptr;
+    const auto bucket = layOut(layer, {{0, 0}}, {model}, instance, 3, {json});
+    const float shade = vertexShade(bucket, 0);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
+    return shade;
+}
+} // namespace
+
+TEST(GltfLayer, ShadeFloors) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+    const auto lit = namedMaterialsGLB();
+    const auto unlit = makeGLB(
+        R"({"asset":{"version":"2.0"},"extensionsUsed":["KHR_materials_unlit"],"scene":0,"scenes":[{"nodes":[0]}],)"
+        R"("nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],)"
+        R"("materials":[{"name":"body","extensions":{"KHR_materials_unlit":{}}}],"buffers":[{"byteLength":44}],)" +
+            std::string(triangleViews) + "," + triangleAccessors + "}",
+        triangleBuffer());
+
+    // A lit material is shaded down to the default floor, unless its entry gives its own, clamped as `mix` is.
+    EXPECT_NEAR(layOutShade(layer, lit, ""), 0.32f, 1e-6f);
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":[0,0,0]}})"), 0.32f, 1e-6f);
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":[0,0,0],"floor":0.58}})"), 0.58f, 1e-6f);
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":[0,0,0],"floor":2}})"), 1.0f, 1e-6f);
+    // An entry with a floor that is not a number is ignored whole, as one with a bad `mix` is.
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":[0,0,0],"floor":"1"}})"), 0.32f, 1e-6f);
+    // An unlit material is not shaded, whatever floor its entry gives.
+    EXPECT_NEAR(layOutShade(layer, unlit, ""), 1.0f, 1e-6f);
+    EXPECT_NEAR(layOutShade(layer, unlit, R"({"body":{"color":[0,0,0],"floor":0.1}})"), 1.0f, 1e-6f);
 }
 
 namespace {

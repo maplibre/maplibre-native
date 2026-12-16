@@ -35,12 +35,15 @@ struct GltfVertex {
     float3 a_model [[attribute(4)]];      // mesh vertex, in mesh units
     float3 a_normal [[attribute(5)]];
     float4 a_color [[attribute(6)]];      // straight alpha
+    float a_shade [[attribute(7)]];       // the shade floor, 1 for no light
 };
 
 struct GltfVaryings {
     float4 position [[position]];
     float3 normal;
     float4 color;
+    float shade;
+    float3 light;
 };
 
 vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
@@ -68,6 +71,8 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
         out.position = float4(0.0, 0.0, 2.0, 1.0);
         out.normal = float3(0.0);
         out.color = float4(0.0);
+        out.shade = 1.0;
+        out.light = float3(0.0, 0.0, 1.0);
         return out;
     }
 
@@ -90,6 +95,14 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
                                      1.0);
     out.normal = float3(-c * in.a_normal.x + s * in.a_normal.z, -s * in.a_normal.x - c * in.a_normal.z, in.a_normal.y);
     out.color = float4(in.a_color.rgb, alpha);
+    out.shade = in.a_shade;
+    // The light comes from the top left of the screen, 52 degrees up, as a style's `light` is anchored to the viewport
+    // by default, so a model's shading does not swing round as the map turns. The bearing is the transform's, the
+    // negated camera bearing, and the top left of the screen lies 45 degrees anticlockwise of the camera's.
+    float lightAzimuth = -u.view.x - 0.7853981633974483;
+    out.light = float3(0.6156614753256583 * sin(lightAzimuth),
+                       -0.6156614753256583 * cos(lightAzimuth),
+                       0.788010753606722);
     return out;
 }
 
@@ -101,7 +114,7 @@ float3 linearToSrgb(float3 c) {
 }
 
 fragment float4 gltfFragment(GltfVaryings in [[stage_in]]) {
-    float light = 0.32 + 0.68 * max(dot(normalize(in.normal), normalize(float3(0.35, -0.45, 0.82))), 0.0);
+    float light = in.shade + (1.0 - in.shade) * max(dot(normalize(in.normal), in.light), 0.0);
     float3 color = linearToSrgb(clamp(in.color.rgb * light, 0.0, 1.0));
     return float4(color * in.color.a, in.color.a);
 }

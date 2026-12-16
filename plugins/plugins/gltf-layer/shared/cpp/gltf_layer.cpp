@@ -67,6 +67,8 @@ struct ModelVertex {
     float color[4];
     // The vertex's glTF material, which `model-material-colors` names it by, or -1 for none.
     int32_t material;
+    // Whether the material is KHR_materials_unlit, which draws its color as is, with no light.
+    bool unlit;
 };
 struct Model {
     std::vector<ModelVertex> vertices;
@@ -75,12 +77,19 @@ struct Model {
     std::vector<std::string> materials;
 };
 
+// How bright a lit surface that faces away from the light is, as a fraction of its color: the light adds the rest
+// in proportion to how squarely the surface faces it.
+constexpr float defaultShadeFloor = 0.32f;
+
 // A color that `model-material-colors` mixes into a material's base color.
 struct MaterialColor {
     // Linear, as the base colors are.
     float color[4];
     bool hasAlpha;
     float mix;
+    // The material's shade floor, in place of `defaultShadeFloor`, when `hasFloor`.
+    float floor;
+    bool hasFloor;
 };
 
 // `position` is only the anchor in tile units. The model-space `model` offset is combined with it in the
@@ -91,9 +100,12 @@ struct Vertex {
     float model[3];
     float normal[3];
     float color[4];
+    // The shade floor: 1 draws the color as is, with no light.
+    float shade;
 };
-static_assert(offsetof(Vertex, model) == 4 && offsetof(Vertex, normal) == 16 && offsetof(Vertex, color) == 28);
-static_assert(sizeof(Vertex) == 44);
+static_assert(offsetof(Vertex, model) == 4 && offsetof(Vertex, normal) == 16 && offsetof(Vertex, color) == 28 &&
+              offsetof(Vertex, shade) == 44);
+static_assert(sizeof(Vertex) == 48);
 
 struct Layout {
     uint32_t extent = 8192;
@@ -104,7 +116,7 @@ struct Layout {
     std::vector<mln_plugin_segment_v1> segments;
     std::vector<mln_plugin_feature_vertex_range_v1> featureRanges;
     std::array<mln_plugin_vertex_stream_v1, 1> streams{};
-    std::array<mln_plugin_attribute_binding_v1, 4> attributes{};
+    std::array<mln_plugin_attribute_binding_v1, 5> attributes{};
     std::array<mln_plugin_drawable_descriptor_v1, 1> drawables{};
     // The last `model-material-colors` parsed, by material name. The features of a tile usually share one value,
     // so it is parsed again only when it changes.
@@ -417,11 +429,15 @@ bool appendPrimitive(Parser& parser,
     // Textures are not part of the plugin ABI, so only the material's base color factor is honored.
     double color[4]{0.72, 0.64, 0.48, 1.0};
     int32_t material = -1;
+    bool unlit = false;
     if (hasMaterial) {
         material = primitive.material;
         const auto& gltfMaterial = source.materials[material];
         const auto& factor = gltfMaterial.pbr_metallic_roughness.base_color_factor;
         std::copy(std::begin(factor), std::end(factor), color);
+        for (uint32_t i = 0; i < gltfMaterial.ext.extensions_count; ++i) {
+            unlit |= tg3_str_equals_cstr(gltfMaterial.ext.extensions[i].name, "KHR_materials_unlit") != 0;
+        }
         // The alpha of the base color counts for BLEND only: an OPAQUE material ignores it, as the spec has it, and
         // a MASK one is either drawn or not, which with no textures to vary the alpha is decided here, once.
         if (tg3_str_equals_cstr(gltfMaterial.alpha_mode, "MASK")) {
@@ -453,6 +469,7 @@ bool appendPrimitive(Parser& parser,
         }
         for (size_t c = 0; c < 4; ++c) vertex.color[c] = static_cast<float>(color[c]);
         vertex.material = material;
+        vertex.unlit = unlit;
         output.vertices.push_back(vertex);
     }
     const auto backOffset = static_cast<uint32_t>(output.vertices.size());
@@ -600,10 +617,11 @@ float srgbToLinear(float c) {
 }
 
 // The colors of `model-material-colors`, by material name: a JSON object such as
-// {"body": {"color": [1, 0, 0], "mix": 0.5}}. `color` is an sRGB [r, g, b] or [r, g, b, a] from 0 to 1, as style
-// colors are, and `mix` (default 1) is how far it replaces the material's base color. An entry that is not of this
-// shape is ignored, and so is the whole value when it is not a JSON object, so a bad value draws the model's own
-// colors.
+// {"body": {"color": [1, 0, 0], "mix": 0.5, "floor": 0.6}}. `color` is an sRGB [r, g, b] or [r, g, b, a] from 0 to
+// 1, as style colors are, and `mix` (default 1) is how far it replaces the material's base color. `floor` (default
+// 0.32), from 0 to 1, is how bright the material is where it faces away from the light: 1 is as flat as an unlit
+// material, which no floor lights. An entry that is not of this shape is ignored, and so is the whole value when it is
+// not a JSON object, so a bad value draws the model's own colors.
 std::unordered_map<std::string, MaterialColor> parseMaterialColors(std::string_view source) {
     std::unordered_map<std::string, MaterialColor> result;
     if (source.empty()) return result;
@@ -619,11 +637,16 @@ std::unordered_map<std::string, MaterialColor> parseMaterialColors(std::string_v
         if (color == member.value.MemberEnd() || !color->value.IsArray()) continue;
         const auto components = color->value.GetArray();
         if (components.Size() != 3 && components.Size() != 4) continue;
-        MaterialColor entry{{0, 0, 0, 1}, components.Size() == 4, 1};
+        MaterialColor entry{{0, 0, 0, 1}, components.Size() == 4, 1, defaultShadeFloor, false};
         bool valid = true;
         for (rapidjson::SizeType c = 0; c < components.Size(); ++c) valid &= unitNumber(components[c], entry.color[c]);
         const auto mix = member.value.FindMember("mix");
         if (mix != member.value.MemberEnd()) valid &= unitNumber(mix->value, entry.mix);
+        const auto floor = member.value.FindMember("floor");
+        if (floor != member.value.MemberEnd()) {
+            valid &= unitNumber(floor->value, entry.floor);
+            entry.hasFloor = true;
+        }
         if (!valid) continue;
         // The fragment shader encodes linear colors to sRGB, so the color is decoded to match the base colors.
         for (size_t c = 0; c < 3; ++c) entry.color[c] = srgbToLinear(entry.color[c]);
@@ -761,11 +784,13 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
                     std::copy_n(source.position, 3, vertex.model);
                     std::copy_n(source.normal, 3, vertex.normal);
                     std::copy_n(source.color, 4, vertex.color);
+                    vertex.shade = source.unlit ? 1.0f : defaultShadeFloor;
                     if (source.material >= 0 && static_cast<size_t>(source.material) < materialColors.size()) {
                         if (const auto* materialColor = materialColors[source.material]) {
                             for (size_t c = 0; c < (materialColor->hasAlpha ? 4 : 3); ++c) {
                                 vertex.color[c] += (materialColor->color[c] - vertex.color[c]) * materialColor->mix;
                             }
+                            if (materialColor->hasFloor && !source.unlit) vertex.shade = materialColor->floor;
                         }
                     }
                     layout.vertices.push_back(vertex);
@@ -819,6 +844,7 @@ mln_plugin_status finishLayout(void* instance, mln_plugin_bucket_v1* output) {
         {sizeof(mln_plugin_attribute_binding_v1), 4, vertexStream, offsetof(Vertex, model), 0},
         {sizeof(mln_plugin_attribute_binding_v1), 5, vertexStream, offsetof(Vertex, normal), 0},
         {sizeof(mln_plugin_attribute_binding_v1), 6, vertexStream, offsetof(Vertex, color), 0},
+        {sizeof(mln_plugin_attribute_binding_v1), 7, vertexStream, offsetof(Vertex, shade), 0},
     }};
 
     if (!layout.segments.empty()) {
@@ -994,6 +1020,7 @@ const mln_plugin_shader_attribute_v1 shaderAttributes[] = {
     {sizeof(mln_plugin_shader_attribute_v1), 4, 4, str("a_model"), MLN_PLUGIN_VERTEX_FLOAT_X3},
     {sizeof(mln_plugin_shader_attribute_v1), 5, 5, str("a_normal"), MLN_PLUGIN_VERTEX_FLOAT_X3},
     {sizeof(mln_plugin_shader_attribute_v1), 6, 6, str("a_color"), MLN_PLUGIN_VERTEX_FLOAT_X4},
+    {sizeof(mln_plugin_shader_attribute_v1), 7, 7, str("a_shade"), MLN_PLUGIN_VERTEX_FLOAT},
 };
 static_assert(std::size(shaderAttributes) <= MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES);
 
