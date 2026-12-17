@@ -615,6 +615,9 @@ TEST(GltfLayer, MaterialColors) {
         {R"({"body":{"color":[0,0,0],"mix":"1"}})", body},
         {R"({"body":{"mix":1}})", body},
         {R"({"body":[0,0,0]})", body},
+        // An entry with a floor and no color keeps the material's color, whatever its `mix`.
+        {R"({"body":{"floor":0.5}})", body},
+        {R"({"body":{"mix":0.5,"floor":0.5}})", body},
         // So is a value that is not a JSON object.
         {R"([{"body":{"color":[0,0,0]}}])", body},
         {R"({"body":{"color":[0,0,0]})", body},
@@ -685,6 +688,9 @@ TEST(GltfLayer, ShadeFloors) {
     EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":[0,0,0],"floor":2}})"), 1.0f, 1e-6f);
     // An entry with a floor that is not a number is ignored whole, as one with a bad `mix` is.
     EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":[0,0,0],"floor":"1"}})"), 0.32f, 1e-6f);
+    // A floor needs no color, but a color of the wrong shape still voids the entry.
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"floor":0.58}})"), 0.58f, 1e-6f);
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":"red","floor":0.58}})"), 0.32f, 1e-6f);
     // An unlit material is not shaded, whatever floor its entry gives.
     EXPECT_NEAR(layOutShade(layer, unlit, ""), 1.0f, 1e-6f);
     EXPECT_NEAR(layOutShade(layer, unlit, R"({"body":{"color":[0,0,0],"floor":0.1}})"), 1.0f, 1e-6f);

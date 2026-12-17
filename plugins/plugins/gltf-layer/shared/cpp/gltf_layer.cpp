@@ -81,10 +81,11 @@ struct Model {
 // in proportion to how squarely the surface faces it.
 constexpr float defaultShadeFloor = 0.32f;
 
-// A color that `model-material-colors` mixes into a material's base color.
+// A color that `model-material-colors` mixes into a material's base color, and the material's shade floor.
 struct MaterialColor {
-    // Linear, as the base colors are.
+    // Linear, as the base colors are. An entry that gives only a floor has no color and keeps the base color.
     float color[4];
+    bool hasColor;
     bool hasAlpha;
     float mix;
     // The material's shade floor, in place of `defaultShadeFloor`, when `hasFloor`.
@@ -627,8 +628,9 @@ float srgbToLinear(float c) {
 // {"body": {"color": [1, 0, 0], "mix": 0.5, "floor": 0.6}}. `color` is an sRGB [r, g, b] or [r, g, b, a] from 0 to
 // 1, as style colors are, and `mix` (default 1) is how far it replaces the material's base color. `floor` (default
 // 0.32), from 0 to 1, is how bright the material is where it faces away from the light: 1 is as flat as an unlit
-// material, which no floor lights. An entry that is not of this shape is ignored, and so is the whole value when it is
-// not a JSON object, so a bad value draws the model's own colors.
+// material, which no floor lights. An entry needs a color, a floor or both: {"body": {"floor": 0.6}} changes only
+// the shading, and keeps the material's own color. An entry that is not of this shape is ignored, and so is the whole
+// value when it is not a JSON object, so a bad value draws the model's own colors.
 std::unordered_map<std::string, MaterialColor> parseMaterialColors(std::string_view source) {
     std::unordered_map<std::string, MaterialColor> result;
     if (source.empty()) return result;
@@ -640,13 +642,19 @@ std::unordered_map<std::string, MaterialColor> parseMaterialColors(std::string_v
     if (document.HasParseError() || !document.IsObject()) return result;
     for (const auto& member : document.GetObject()) {
         if (!member.value.IsObject()) continue;
-        const auto color = member.value.FindMember("color");
-        if (color == member.value.MemberEnd() || !color->value.IsArray()) continue;
-        const auto components = color->value.GetArray();
-        if (components.Size() != 3 && components.Size() != 4) continue;
-        MaterialColor entry{{0, 0, 0, 1}, components.Size() == 4, 1, defaultShadeFloor, false};
+        MaterialColor entry{{0, 0, 0, 1}, false, false, 1, defaultShadeFloor, false};
         bool valid = true;
-        for (rapidjson::SizeType c = 0; c < components.Size(); ++c) valid &= unitNumber(components[c], entry.color[c]);
+        const auto color = member.value.FindMember("color");
+        if (color != member.value.MemberEnd()) {
+            if (!color->value.IsArray()) continue;
+            const auto components = color->value.GetArray();
+            if (components.Size() != 3 && components.Size() != 4) continue;
+            entry.hasColor = true;
+            entry.hasAlpha = components.Size() == 4;
+            for (rapidjson::SizeType c = 0; c < components.Size(); ++c) {
+                valid &= unitNumber(components[c], entry.color[c]);
+            }
+        }
         const auto mix = member.value.FindMember("mix");
         if (mix != member.value.MemberEnd()) valid &= unitNumber(mix->value, entry.mix);
         const auto floor = member.value.FindMember("floor");
@@ -654,7 +662,7 @@ std::unordered_map<std::string, MaterialColor> parseMaterialColors(std::string_v
             valid &= unitNumber(floor->value, entry.floor);
             entry.hasFloor = true;
         }
-        if (!valid) continue;
+        if (!valid || (!entry.hasColor && !entry.hasFloor)) continue;
         // The fragment shader encodes linear colors to sRGB, so the color is decoded to match the base colors.
         for (size_t c = 0; c < 3; ++c) entry.color[c] = srgbToLinear(entry.color[c]);
         result.insert_or_assign(std::string(member.name.GetString(), member.name.GetStringLength()), entry);
@@ -794,7 +802,8 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
                     vertex.shade = source.unlit ? 1.0f : defaultShadeFloor;
                     if (source.material >= 0 && static_cast<size_t>(source.material) < materialColors.size()) {
                         if (const auto* materialColor = materialColors[source.material]) {
-                            for (size_t c = 0; c < (materialColor->hasAlpha ? 4 : 3); ++c) {
+                            const size_t components = !materialColor->hasColor ? 0 : materialColor->hasAlpha ? 4 : 3;
+                            for (size_t c = 0; c < components; ++c) {
                                 vertex.color[c] += (materialColor->color[c] - vertex.color[c]) * materialColor->mix;
                             }
                             if (materialColor->hasFloor && !source.unlit) vertex.shade = materialColor->floor;
@@ -1005,9 +1014,11 @@ const mln_plugin_property_descriptor_v1 properties[] = {
     // "{\"body\": {\"color\": [1, 0, 0], \"mix\": 0.5}}", not the object itself, which a style property cannot hold. A
     // feature property with the JSON text, or a ["concat", ...] that builds it, works as well. `color` is sRGB
     // [r, g, b] or [r, g, b, a] from 0 to 1, and `mix` (default 1) is how far it replaces the material's base color.
-    // An alpha below 1 draws the material translucent. The materials it does not name keep their own
-    // colors, so an app can recolor parts of a model, for a theme or a state, without loading another file. It is
-    // applied when the tile is laid out, so it does not transition.
+    // An alpha below 1 draws the material translucent. `floor` (default 0.32), from 0 to 1, is how bright a lit
+    // material stays where it faces away from the light, 1 drawing it flat; an entry may give a floor without a
+    // color, such as "{\"side\": {\"floor\": 0.6}}", to change only the shading. The materials it does not name keep
+    // their own colors, so an app can recolor parts of a model, for a theme or a state, without loading another file.
+    // It is applied when the tile is laid out, so it does not transition.
     layoutStringProperty(str("model-material-colors")),
     // true draws the mesh depth tested against the map, so extrusions can hide it. false draws it above everything
     // beneath it in the layer order.
