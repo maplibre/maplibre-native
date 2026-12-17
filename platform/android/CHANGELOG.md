@@ -8,7 +8,7 @@
 
 ### 🐞 Bug fixes
 
-- Fix a revalidated resource reverting to stale data: when the server answered a must-revalidate request with a changed resource, the next `304 Not Modified` delivered the previously cached data again and stored it in the cache under the new ETag.
+- Fix a revalidated resource reverting to stale data: when the server answered a must-revalidate request with a changed resource, the next `304 Not Modified` delivered the previously cached data again and stored it in the cache under the new ETag ([#5294](https://github.com/maplibre/maplibre-native/pull/5294)).
 
 ## 13.8.1
 
