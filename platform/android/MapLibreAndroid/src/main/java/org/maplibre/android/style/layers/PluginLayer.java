@@ -27,6 +27,19 @@ import java.util.Map;
  *     new PaintPropertyValue<>("model-scale", 2f));
  * style.addLayerBelow(models, "road-label");
  * }</pre>
+ * A {@code *-transition} property takes a {@link Map} with {@code duration} and {@code delay} in
+ * milliseconds, as in the style JSON, in place of the {@link TransitionOptions} of the other
+ * layers. A {@code null} value resets a property to the type's default value:
+ * <pre>{@code
+ * Map<String, Object> transition = new HashMap<>();
+ * transition.put("duration", 300);
+ * transition.put("delay", 0);
+ * models.setProperties(
+ *   new PaintPropertyValue<>("model-scale-transition", transition),
+ *   new PaintPropertyValue<>("model-scale", 4f));
+ *
+ * models.setProperties(new PaintPropertyValue<>("model-scale", null));
+ * }</pre>
  * As on the other layers, a property the type does not have or a value it rejects is logged and
  * ignored, not thrown: {@link #getProperty(String)} shows what was set.
  * A plugin can wrap this class in one with typed properties.
