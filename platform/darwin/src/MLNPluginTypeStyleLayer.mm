@@ -53,21 +53,26 @@ static id MLNJSONObjectForStyleProperty(NSExpression *value, NSString *name) {
     }
     return nil;
   }
-  if (!mln::LayerManagerDarwin::get()->isPluginLayerType(type.UTF8String)) {
+  auto *manager = mln::LayerManagerDarwin::get();
+  if (!manager->isPluginLayerType(type.UTF8String)) {
     if (error) {
-      *error = MLNInvalidStyleLayerError([NSString
-          stringWithFormat:@"\"%@\" is not a layer type registered by a plugin; use the style "
-                           @"layer class of that type instead",
-                           type]);
+      // A type the manager knows but no plugin registered is a built-in one.
+      NSString *description =
+          manager->hasLayerType(type.UTF8String)
+              ? [NSString
+                    stringWithFormat:
+                        @"\"%@\" is a built-in layer type; use its style layer class instead", type]
+              : [NSString stringWithFormat:@"No plugin registered the layer type \"%@\"", type];
+      *error = MLNInvalidStyleLayerError(description);
     }
     return nil;
   }
 
   NSDictionary *options = source ? @{@"source" : source.identifier} : @{};
   mln::style::conversion::Error conversionError;
-  auto layer = mln::LayerManagerDarwin::get()->createLayer(
-      type.UTF8String, identifier.UTF8String, mln::style::conversion::makeConvertible(options),
-      conversionError);
+  auto layer =
+      manager->createLayer(type.UTF8String, identifier.UTF8String,
+                           mln::style::conversion::makeConvertible(options), conversionError);
   if (!layer) {
     if (error) {
       *error = MLNInvalidStyleLayerError(@(conversionError.message.c_str()));

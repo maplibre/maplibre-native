@@ -21,16 +21,17 @@ std::unique_ptr<mln::style::Layer> createCoreLayer(jni::JNIEnv& env,
     const auto layerId = jni::Make<std::string>(env, jLayerId);
     const auto type = jni::Make<std::string>(env, jType);
 
-    if (!LayerManagerAndroid::get()->isPluginLayerType(type)) {
-        const std::string message = "\"" + type +
-                                    "\" is not a layer type registered by a plugin; "
-                                    "use the Layer class of that type instead";
+    auto* manager = LayerManagerAndroid::get();
+    if (!manager->isPluginLayerType(type)) {
+        // A type the manager knows but no plugin registered is a built-in one.
+        const std::string message = manager->hasLayerType(type)
+                                        ? "\"" + type + "\" is a built-in layer type; use its Layer class instead"
+                                        : "No plugin registered the layer type \"" + type + "\"";
         jni::ThrowNew(env, jni::FindClass(env, "java/lang/IllegalArgumentException"), message.c_str());
     }
 
     mln::style::conversion::Error error;
-    auto layer = LayerManagerAndroid::get()->createLayer(
-        type, layerId, mln::style::conversion::Convertible(Value(env, options)), error);
+    auto layer = manager->createLayer(type, layerId, mln::style::conversion::Convertible(Value(env, options)), error);
     if (!layer) {
         jni::ThrowNew(env, jni::FindClass(env, "java/lang/IllegalArgumentException"), error.message.c_str());
     }

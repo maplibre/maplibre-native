@@ -95,7 +95,7 @@ static void MLNRegisterTestLayerType(void) {
                                                              error:&error]);
   XCTAssertEqualObjects(error.domain, MLNErrorDomain);
   XCTAssertEqual(error.code, MLNErrorCodeInvalidStyleLayer);
-  XCTAssertNotNil(error.localizedDescription);
+  XCTAssertTrue([error.localizedDescription containsString:@"No plugin registered"], @"%@", error);
 
   // A built-in type has a style layer class of its own.
   error = nil;
@@ -104,6 +104,7 @@ static void MLNRegisterTestLayerType(void) {
                                                             source:source
                                                              error:&error]);
   XCTAssertEqual(error.code, MLNErrorCodeInvalidStyleLayer);
+  XCTAssertTrue([error.localizedDescription containsString:@"built-in"], @"%@", error);
 }
 
 - (void)testRejectsNilArguments {
