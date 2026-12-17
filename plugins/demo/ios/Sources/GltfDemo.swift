@@ -37,9 +37,6 @@ struct GltfModels: Equatable {
     /// The models, in the order of `GltfMap.positions`.
     static let urls = ["asset://box-red.glb", "asset://box-shaded.glb"]
 
-    /// The shaded box's own blue, in sRGB, which the top and the walls keep while the floor changes.
-    static let shadedColor = [0.349, 0.584, 0.955]
-
     func properties(at index: Int) -> [String: Any] {
         [
             "model": Self.urls[index % Self.urls.count], "heading": heading, "scale": scale, "opacity": opacity,
@@ -47,12 +44,10 @@ struct GltfModels: Equatable {
         ]
     }
 
-    /// The `model-material-colors` of the shaded box. The red box's material is unnamed, so it is left alone.
+    /// The `model-material-colors` of the shaded box: the shade floor of its lit walls, which keep their own blue.
+    /// Its unlit top takes no floor, and the red box's material is unnamed, so both are left alone.
     private var materials: String {
-        let colors: [String: Any] = [
-            "top": ["color": Self.shadedColor],
-            "side": ["color": Self.shadedColor, "floor": shadeFloor],
-        ]
+        let colors: [String: Any] = ["side": ["floor": shadeFloor]]
         guard let data = try? JSONSerialization.data(withJSONObject: colors) else { return "" }
         return String(decoding: data, as: UTF8.self)
     }

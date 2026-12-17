@@ -24,9 +24,6 @@ object GltfDemo {
 
     private val urls = listOf("asset://box-red.glb", "asset://box-shaded.glb")
 
-    /** The shaded box's own blue, in sRGB, which the top and the walls keep while the floor changes. */
-    private const val SHADED_COLOR = "[0.349,0.584,0.955]"
-
     /** The models stand in a ring around the building, so that some of them are behind it. */
     private val positions: List<Point> = (0 until 8).map { index ->
         val angle = index / 8.0 * 2 * PI
@@ -46,9 +43,11 @@ object GltfDemo {
         var occlusion = true
         var shadeFloor = 0.32 // the layer's default
 
-        /** The `model-material-colors` of the shaded box. The red box's material is unnamed, so it is left alone. */
-        private fun materials(): String =
-            """{"top":{"color":$SHADED_COLOR},"side":{"color":$SHADED_COLOR,"floor":$shadeFloor}}"""
+        /**
+         * The `model-material-colors` of the shaded box: the shade floor of its lit walls, which keep their own blue.
+         * Its unlit top takes no floor, and the red box's material is unnamed, so both are left alone.
+         */
+        private fun materials(): String = """{"side":{"floor":$shadeFloor}}"""
 
         fun features(): FeatureCollection = FeatureCollection.fromFeatures(
             positions.mapIndexed { index, position ->
