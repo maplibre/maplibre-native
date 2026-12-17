@@ -22,3 +22,15 @@ The `createBounds` function uses the `LatLngBounds` API to include all points wi
 ```kotlin
 --8<-- "MapLibreAndroidTestApp/src/main/java/org/maplibre/android/testapp/activity/camera/LatLngBoundsActivity.kt:createBounds"
 ```
+
+## Constrain the camera target
+
+{{ activity_source_note("LatLngBoundsForCameraActivity.kt") }}
+
+To keep the center of the map within a region as the user pans, pass a `LatLngBounds` to `setLatLngBoundsForCameraTarget`. In this example, the blue crosshair stays within the bounds around Iceland. Parts of the map outside those bounds can still be visible, especially when you zoom out.
+
+```kotlin
+--8<-- "MapLibreAndroidTestApp/src/main/java/org/maplibre/android/testapp/activity/maplayout/LatLngBoundsForCameraActivity.kt:constrainTarget"
+```
+
+To let the user pan freely again, call `maplibreMap.setLatLngBoundsForCameraTarget(null)`.

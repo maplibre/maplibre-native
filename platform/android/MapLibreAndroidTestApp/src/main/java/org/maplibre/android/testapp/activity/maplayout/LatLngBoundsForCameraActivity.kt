@@ -59,7 +59,9 @@ class LatLngBoundsForCameraActivity : AppCompatActivity(), OnMapReadyCallback {
     }
 
     private fun setupBounds(bounds: LatLngBounds?) {
+        // --8<-- [start:constrainTarget]
         maplibreMap.setLatLngBoundsForCameraTarget(bounds)
+        // --8<-- [end:constrainTarget]
         showBoundsArea(bounds)
     }
 
