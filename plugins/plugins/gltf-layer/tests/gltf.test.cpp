@@ -376,6 +376,12 @@ TEST(GltfLayer, AssetVariants) {
     // An extension that is only used, not required, leaves the model drawable.
     void* used = createModel(layer, triangleGLB("1,1,1,1", R"("extensionsUsed":["KHR_materials_unlit"],)"));
     layer.destroy_resource(used);
+    // The plugin implements KHR_materials_unlit, so a model that requires it is drawable too.
+    void* required = createModel(layer,
+                                 triangleGLB("1,1,1,1",
+                                             R"("extensionsUsed":["KHR_materials_unlit"],)"
+                                             R"("extensionsRequired":["KHR_materials_unlit"],)"));
+    layer.destroy_resource(required);
 
     // Normalized integer positions map onto [0, 1], so a quantized triangle has the size of the float one.
     void* quantized = createModel(layer, quantizedTriangleGLB());

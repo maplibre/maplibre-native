@@ -539,7 +539,7 @@ std::unique_ptr<Model> parseGLB(const uint8_t* bytes, size_t size, std::string& 
     // wrong, so it is rejected instead.
     for (uint32_t i = 0; i < source->extensions_required_count; ++i) {
         const auto& name = source->extensions_required[i];
-        if (!tg3_str_equals_cstr(name, "KHR_mesh_quantization")) {
+        if (!tg3_str_equals_cstr(name, "KHR_mesh_quantization") && !tg3_str_equals_cstr(name, "KHR_materials_unlit")) {
             error = "GLB requires the unsupported extension " + std::string(name.data, name.len);
             return {};
         }
