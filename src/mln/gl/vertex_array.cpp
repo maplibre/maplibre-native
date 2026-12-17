@@ -6,7 +6,10 @@ namespace mln {
 namespace gl {
 
 void VertexArray::bind(Context& context, const gfx::IndexBuffer& indexBuffer, const AttributeBindingArray& bindings) {
-    context.bindVertexArray = state->vertexArray;
+    const bool useVao = context.supportsVertexArrays();
+    if (useVao) {
+        context.bindVertexArray = state->vertexArray;
+    }
     state->indexBuffer = indexBuffer.getResource<gl::IndexBufferResource>().buffer;
 
     state->bindings.reserve(bindings.size());
@@ -17,7 +20,19 @@ void VertexArray::bind(Context& context, const gfx::IndexBuffer& indexBuffer, co
             AttributeLocation loc = location;
             state->bindings.emplace_back(context, std::move(loc));
         }
+        if (!useVao && bindings[location]) {
+            state->bindings[location].setDirty();
+        }
         state->bindings[location] = bindings[location];
+    }
+
+    if (!useVao) {
+        // NOLINTNEXTLINE(bugprone-too-small-loop-variable)
+        for (AttributeLocation location = static_cast<AttributeLocation>(bindings.size());
+             location < state->bindings.size();
+             ++location) {
+            state->bindings[location] = std::nullopt;
+        }
     }
 }
 
