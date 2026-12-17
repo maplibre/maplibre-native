@@ -1,5 +1,6 @@
 #include "gltf_layer.hpp"
 #include <gtest/gtest.h>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -330,6 +331,24 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     std::vector<uint8_t> output(uniform.byte_size);
     ASSERT_TRUE(layer.update_uniform_block(&uniformContext, 0, output.data(), output.size()) == MLN_PLUGIN_STATUS_OK);
     ASSERT_TRUE(reinterpret_cast<const float*>(output.data())[20 + 2] == 4.5f);
+    // The style's light reaches the shader after the property bindings: the direction towards it, normalized, and its
+    // color decoded from sRGB to linear. The host's direction is the one fill extrusions take, whose horizontal part
+    // points away from the light, so it is turned around. A light without a direction shines straight down.
+    const auto expectLight = [&](std::array<float, 3> direction,
+                                 std::array<float, 3> color,
+                                 std::array<float, 8> expected,
+                                 const char* name) {
+        std::copy(direction.begin(), direction.end(), uniformContext.light_direction);
+        std::copy(color.begin(), color.end(), uniformContext.light_color);
+        ASSERT_EQ(layer.update_uniform_block(&uniformContext, 0, output.data(), output.size()), MLN_PLUGIN_STATUS_OK);
+        const float* floats = reinterpret_cast<const float*>(output.data()) + 32;
+        for (size_t i = 0; i < expected.size(); ++i)
+            EXPECT_NEAR(floats[i], expected[i], 1e-4f) << name << " [" << i << "]";
+    };
+    expectLight({3, 0, 4}, {1, 0.5f, 0}, {-0.6f, 0, 0.8f, 0, 1, 0.21404f, 0, 0}, "light");
+    expectLight({0, 2, 0}, {1, 1, 1}, {0, -1, 0, 0, 1, 1, 1, 0}, "light at the horizon");
+    expectLight({0, 0, 0}, {1, 1, 1}, {0, 0, 1, 0, 1, 1, 1, 0}, "no direction");
+    expectLight({std::nanf(""), 0, 1}, {1, 1, 1}, {0, 0, 1, 0, 1, 1, 1, 0}, "NaN direction");
     // A host whose context predates pixels_per_meter passes a smaller struct, which is refused rather than read past.
     uniformContext.struct_size = offsetof(mln_plugin_uniform_context_v1, pixels_per_meter);
     ASSERT_EQ(layer.update_uniform_block(&uniformContext, 0, output.data(), output.size()),

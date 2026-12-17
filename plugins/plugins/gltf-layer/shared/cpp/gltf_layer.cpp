@@ -893,17 +893,23 @@ void destroyLayout(void* instance) {
 }
 
 // Must stay layout-compatible with GltfUBO in gltf_shader_metal.hpp and gltf_shader_glsl.hpp. Everything from
-// `heading` onwards is written by the host through the property bindings below, never by this plugin.
+// `heading` to `interpolation` is written by the host through the property bindings below, never by this plugin.
 struct alignas(16) DrawableUBO {
     float matrix[16];
     float camera[4];
     float view[4];
     float heading, scale, opacity, padding;
     float interpolation[4];
+    // The style's `light`, the one fill extrusions are lit by: the direction towards it, normalized, in the tile's
+    // frame (x east, y south, z up), already turned with the map when the light is anchored to the viewport; then its
+    // color, linear as the base colors are. The fourth component of each is unused.
+    float light[4];
+    float lightColor[4];
 };
 static_assert(offsetof(DrawableUBO, heading) == 96);
 static_assert(offsetof(DrawableUBO, interpolation) == 112);
-static_assert(sizeof(DrawableUBO) == 128);
+static_assert(offsetof(DrawableUBO, light) == 128 && offsetof(DrawableUBO, lightColor) == 144);
+static_assert(sizeof(DrawableUBO) == 160);
 
 mln_plugin_status updateUniform(const mln_plugin_uniform_context_v1* context,
                                 uint32_t id,
@@ -922,6 +928,25 @@ mln_plugin_status updateUniform(const mln_plugin_uniform_context_v1* context,
     value.view[0] = static_cast<float>(context->bearing);
     value.view[1] = context->pixel_ratio;
     value.view[2] = context->pixels_per_meter;
+    // The host's light direction is the style's `light` position as fill extrusions take it. Their walls' normals
+    // point into the building, since exterior rings wind clockwise in tile coordinates, so its horizontal part points
+    // away from the light: a position at 0° (north) has a positive y (south). A mesh's normals point out of it, so
+    // the direction towards the light turns that part around. A light at the origin, or one whose position is not
+    // finite, has no direction: it shines straight down.
+    const float* position = context->light_direction;
+    const double direction[3]{-double(position[0]), -double(position[1]), double(position[2])};
+    const double length = std::sqrt(direction[0] * direction[0] + direction[1] * direction[1] +
+                                    direction[2] * direction[2]);
+    if (std::isfinite(length) && length > std::numeric_limits<float>::epsilon()) {
+        for (size_t i = 0; i < 3; ++i) value.light[i] = static_cast<float>(direction[i] / length);
+    } else {
+        value.light[2] = 1.0f;
+    }
+    // Style colors are sRGB, and the fragment shader lights linear colors.
+    for (size_t i = 0; i < 3; ++i) {
+        const float c = context->light_color[i];
+        value.lightColor[i] = std::isfinite(c) ? srgbToLinear(std::clamp(c, 0.0f, 1.0f)) : 1.0f;
+    }
     std::memcpy(output, &value, sizeof(value));
     return MLN_PLUGIN_STATUS_OK;
 }

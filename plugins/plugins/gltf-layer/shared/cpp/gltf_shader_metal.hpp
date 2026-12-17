@@ -19,6 +19,8 @@ struct alignas(16) GltfUBO {
     float opacity;
     float padding;
     float4 interpolation; // heading, scale, opacity, unused
+    float4 light;         // the direction towards the style's light, normalized, unused
+    float4 light_color;   // the style light's color, linear, unused
 };
 
 struct GltfVertex {
@@ -43,7 +45,8 @@ struct GltfVaryings {
     float3 normal;
     float4 color;
     float shade;
-    float3 light;
+    float3 light [[flat]];
+    float3 lightColor [[flat]];
 };
 
 vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
@@ -73,6 +76,7 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
         out.color = float4(0.0);
         out.shade = 1.0;
         out.light = float3(0.0, 0.0, 1.0);
+        out.lightColor = float3(0.0);
         return out;
     }
 
@@ -96,13 +100,9 @@ vertex GltfVaryings gltfVertex(GltfVertex in [[stage_in]],
     out.normal = float3(-c * in.a_normal.x + s * in.a_normal.z, -s * in.a_normal.x - c * in.a_normal.z, in.a_normal.y);
     out.color = float4(in.a_color.rgb, alpha);
     out.shade = in.a_shade;
-    // The light comes from the top left of the screen, 52 degrees up, as a style's `light` is anchored to the viewport
-    // by default, so a model's shading does not swing round as the map turns. The bearing is the transform's, the
-    // negated camera bearing, and the top left of the screen lies 45 degrees anticlockwise of the camera's.
-    float lightAzimuth = -u.view.x - 0.7853981633974483;
-    out.light = float3(0.6156614753256583 * sin(lightAzimuth),
-                       -0.6156614753256583 * cos(lightAzimuth),
-                       0.788010753606722);
+    // The style's `light`, the one fill-extrusion layers are lit by, in the frame out.normal is in.
+    out.light = u.light.xyz;
+    out.lightColor = u.light_color.rgb;
     return out;
 }
 
@@ -113,8 +113,10 @@ float3 linearToSrgb(float3 c) {
     return select(1.055 * pow(c, float3(1.0 / 2.4)) - 0.055, c * 12.92, c <= float3(0.0031308));
 }
 
+// The shade floor lights every face; the light's color tints only what the light adds above it, so an unlit
+// material, whose floor is 1, keeps its color.
 fragment float4 gltfFragment(GltfVaryings in [[stage_in]]) {
-    float light = in.shade + (1.0 - in.shade) * max(dot(normalize(in.normal), in.light), 0.0);
+    float3 light = in.shade + (1.0 - in.shade) * max(dot(normalize(in.normal), in.light), 0.0) * in.lightColor;
     float3 color = linearToSrgb(clamp(in.color.rgb * light, 0.0, 1.0));
     return float4(color * in.color.a, in.color.a);
 }

@@ -45,12 +45,15 @@ GLTF_UNIFORM_LAYOUT uniform GltfUBO {
     float opacity;
     float padding;
     vec4 interpolation; // heading, scale, opacity, unused
+    vec4 light;         // the direction towards the style's light, normalized, unused
+    vec4 light_color;   // the style light's color, linear, unused
 } u;
 
 GLTF_LOCATION(0) out vec3 v_normal;
 GLTF_LOCATION(1) out vec4 v_color;
 GLTF_LOCATION(2) out float v_shade;
-GLTF_LOCATION(3) out vec3 v_light;
+GLTF_LOCATION(3) flat out vec3 v_light;
+GLTF_LOCATION(4) flat out vec3 v_light_color;
 
 void main() {
     float heading = u.heading;
@@ -77,6 +80,7 @@ void main() {
         v_color = vec4(0.0);
         v_shade = 1.0;
         v_light = vec3(0.0, 0.0, 1.0);
+        v_light_color = vec3(0.0);
         return;
     }
 
@@ -98,11 +102,9 @@ void main() {
     v_normal = vec3(-c * a_normal.x + s * a_normal.z, -s * a_normal.x - c * a_normal.z, a_normal.y);
     v_color = vec4(a_color.rgb, alpha);
     v_shade = a_shade;
-    // The light comes from the top left of the screen, 52 degrees up, as a style's `light` is anchored to the viewport
-    // by default, so a model's shading does not swing round as the map turns. The bearing is the transform's, the
-    // negated camera bearing, and the top left of the screen lies 45 degrees anticlockwise of the camera's.
-    float lightAzimuth = -u.view.x - 0.7853981633974483;
-    v_light = vec3(0.6156614753256583 * sin(lightAzimuth), -0.6156614753256583 * cos(lightAzimuth), 0.788010753606722);
+    // The style's `light`, the one fill-extrusion layers are lit by, in the frame v_normal is in.
+    v_light = u.light.xyz;
+    v_light_color = u.light_color.rgb;
 #if MLN_GLTF_VULKAN
     applySurfaceTransform();
 #endif
@@ -114,7 +116,8 @@ void main() {
 GLTF_LOCATION(0) in vec3 v_normal;
 GLTF_LOCATION(1) in vec4 v_color;
 GLTF_LOCATION(2) in float v_shade;
-GLTF_LOCATION(3) in vec3 v_light;
+GLTF_LOCATION(3) flat in vec3 v_light;
+GLTF_LOCATION(4) flat in vec3 v_light_color;
 #if MLN_GLTF_VULKAN
 layout(location = 0) out vec4 fragColor;
 #endif
@@ -126,8 +129,10 @@ vec3 linearToSrgb(vec3 c) {
     return mix(1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308))));
 }
 
+// The shade floor lights every face; the light's color tints only what the light adds above it, so an unlit
+// material, whose floor is 1, keeps its color.
 void main() {
-    float light = v_shade + (1.0 - v_shade) * max(dot(normalize(v_normal), v_light), 0.0);
+    vec3 light = v_shade + (1.0 - v_shade) * max(dot(normalize(v_normal), v_light), 0.0) * v_light_color;
     vec3 color = linearToSrgb(clamp(v_color.rgb * light, 0.0, 1.0));
     fragColor = vec4(color * v_color.a, v_color.a);
 }
