@@ -94,12 +94,16 @@ int32_t DEMData::get(const int32_t x, const int32_t y) const {
 }
 
 const std::array<float, 4>& DEMData::getUnpackVector() const {
+    return getUnpackVector(encoding);
+}
+
+const std::array<float, 4>& DEMData::getUnpackVector(const Tileset::RasterEncoding rasterEncoding) {
     // https://www.mapbox.com/help/access-elevation-data/#mapbox-terrain-rgb
     static const std::array<float, 4> unpackMapbox = {{6553.6f, 25.6f, 0.1f, 10000.0f}};
     // https://aws.amazon.com/public-datasets/terrain/
     static const std::array<float, 4> unpackTerrarium = {{256.0f, 1.0f, 1.0f / 256.0f, 32768.0f}};
 
-    return encoding == Tileset::RasterEncoding::Terrarium ? unpackTerrarium : unpackMapbox;
+    return rasterEncoding == Tileset::RasterEncoding::Terrarium ? unpackTerrarium : unpackMapbox;
 }
 
 } // namespace mln
