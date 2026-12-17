@@ -78,6 +78,7 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
 
     const auto zoom = static_cast<float>(parameters.state.getZoom());
     const auto intZoom = parameters.state.getIntegerZoom();
+    const auto intersectionRoundedCornerDistanceInMeters = evaluated.get<LineIntersectionRoundedCornerDistance>();
 
 #if MLN_RENDER_BACKEND_METAL
     const auto getExpressionBuffer = [&]() {
@@ -227,6 +228,14 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
         const auto matrix = getTileMatrix(
             tileID, parameters, translation, anchor, nearClipped, inViewportPixelUnits, drawable);
 
+        float intersectionRoundedCornerDistance = 0;
+        if (intersectionRoundedCornerDistanceInMeters > 0) {
+            const double latitude = LatLngBounds(tileID.canonical).center().latitude();
+            const double tileUnitsPerMeter = Projection::getTileUnitsPerMeterAtLatitude(latitude, tileID.canonical.z);
+            intersectionRoundedCornerDistance = static_cast<float>(intersectionRoundedCornerDistanceInMeters *
+                                                                   tileUnitsPerMeter);
+        }
+
 #if !MLN_UBO_CONSOLIDATION
         auto& drawableUniforms = drawable.mutableUniformBuffers();
 #endif
@@ -239,14 +248,14 @@ void LineLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
 #endif
                     .matrix = util::cast<float>(matrix),
                     .ratio = 1.0f / tileID.pixelsToTileUnits(1.0f, static_cast<float>(zoom)),
+                    .intersection_rounded_corner_distance = intersectionRoundedCornerDistance,
 
                     .color_t = std::get<0>(binders->get<LineColor>()->interpolationFactor(zoom)),
                     .blur_t = std::get<0>(binders->get<LineBlur>()->interpolationFactor(zoom)),
                     .opacity_t = std::get<0>(binders->get<LineOpacity>()->interpolationFactor(zoom)),
                     .gapwidth_t = std::get<0>(binders->get<LineGapWidth>()->interpolationFactor(zoom)),
                     .offset_t = std::get<0>(binders->get<LineOffset>()->interpolationFactor(zoom)),
-                    .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom)),
-                    .pad1 = 0
+                    .width_t = std::get<0>(binders->get<LineWidth>()->interpolationFactor(zoom))
                 };
 
 #if !MLN_UBO_CONSOLIDATION
