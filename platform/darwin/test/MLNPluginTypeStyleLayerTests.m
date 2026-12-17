@@ -199,9 +199,8 @@ static void MLNRegisterTestLayerType(void) {
                           error:&error],
                 @"%@", error);
   NSExpression *transition = [layer valueForStyleProperty:@"test-scale-transition"];
-  NSDictionary *options = transition.constantValue;
-  XCTAssertEqualObjects([options[@"duration"] constantValue], @300);
-  XCTAssertEqualObjects([options[@"delay"] constantValue], @50);
+  XCTAssertEqual(transition.expressionType, NSConstantValueExpressionType);
+  XCTAssertEqualObjects(transition.constantValue, set);
 
   // The value read back is one the setter takes.
   XCTAssertTrue([layer setValue:transition forStyleProperty:@"test-scale-transition" error:&error],

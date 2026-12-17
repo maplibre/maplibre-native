@@ -166,6 +166,11 @@ static id MLNJSONObjectForStyleProperty(NSExpression *value, NSString *name) {
     return nil;
   }
   id json = MLNJSONObjectFromMBGLValue(property.getValue());
+  if (property.getKind() == mln::style::StyleProperty::Kind::Transition) {
+    // Transition options are an object of numbers, not an expression: keep
+    // them as numbers, the form the setter takes.
+    return [NSExpression expressionForConstantValue:json];
+  }
   if (property.getKind() == mln::style::StyleProperty::Kind::Constant &&
       [json isKindOfClass:[NSArray class]]) {
     // A bare array reads as an expression; a constant one is a literal.

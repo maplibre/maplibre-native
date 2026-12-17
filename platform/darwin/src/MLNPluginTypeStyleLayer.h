@@ -83,8 +83,10 @@ MLN_EXPORT
 
  @param name The property's style-spec name, such as `model-scale`.
  @return The value as an expression, or the type's default value for a
-    property that is not set. `nil` if the layer type has no such property,
-    or for an image property that is not set.
+    property that is not set. For a `*-transition` property, a constant
+    dictionary of `NSNumber`s with `duration` and `delay` in milliseconds,
+    as the setter takes. `nil` if the layer type has no such property, or
+    for an image property that is not set.
  */
 - (nullable NSExpression *)valueForStyleProperty:(NSString *)name;
 
