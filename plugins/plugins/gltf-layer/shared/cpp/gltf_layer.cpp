@@ -290,6 +290,9 @@ Matrix normalMatrix(const Matrix& matrix) {
     return result;
 }
 
+// A normal that is zero, or that the transform collapses, has no direction, and the shader's normalize would turn it
+// into NaN. Unlit materials need no normals, so a file may well leave theirs zero. Such a normal points up instead,
+// as a primitive without normals does. One that is not finite is left so, and its primitive is not drawn.
 void transformNormal(const Matrix& matrix, const double input[3], float output[3]) {
     double length = 0.0;
     for (int row = 0; row < 3; ++row) {
@@ -301,6 +304,10 @@ void transformNormal(const Matrix& matrix, const double input[3], float output[3
     length = std::sqrt(length);
     if (length > std::numeric_limits<double>::epsilon()) {
         for (size_t i = 0; i < 3; ++i) output[i] = static_cast<float>(output[i] / length);
+    } else if (std::isfinite(length)) {
+        output[0] = 0.0f;
+        output[1] = 1.0f;
+        output[2] = 0.0f;
     }
 }
 

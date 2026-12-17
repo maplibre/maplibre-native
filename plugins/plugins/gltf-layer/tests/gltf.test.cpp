@@ -757,6 +757,35 @@ TEST(GltfLayer, UnreadableAttributes) {
         layer.destroy_resource(model);
     }
 
+    // A zero normal, which an unlit material may hold as it needs none, has no direction to normalize, so it points
+    // up as a missing one does rather than reaching the shader as NaN.
+    {
+        std::vector<uint8_t> bin = triangleBuffer();
+        bin.resize(44);
+        for (int i = 0; i < 9; ++i) appendFloat(bin, 0.0f);
+        void* model = createModel(
+            layer,
+            meshGLB(R"("scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)",
+                    R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
+                    R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},)"
+                    R"({"bufferView":2,"componentType":5126,"count":3,"type":"VEC3"}])",
+                    R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},)"
+                    R"({"buffer":0,"byteOffset":36,"byteLength":6},{"buffer":0,"byteOffset":44,"byteLength":36}])",
+                    bin,
+                    R"("attributes":{"POSITION":0,"NORMAL":2},"indices":1)"));
+        void* instance = nullptr;
+        const auto bucket = layOut(layer, {{0, 0}}, {model}, instance);
+        ASSERT_EQ(bucket.vertex_streams[0].vertex_count, 3u);
+        for (size_t vertex = 0; vertex < 3; ++vertex) {
+            const float* normal = modelNormal(bucket, vertex);
+            EXPECT_EQ(normal[0], 0.0f);
+            EXPECT_EQ(normal[1], 1.0f);
+            EXPECT_EQ(normal[2], 0.0f);
+        }
+        layer.destroy_layout(instance);
+        layer.destroy_resource(model);
+    }
+
     // Positions of a component type no glTF attribute uses, here unsigned int, are not read.
     ASSERT_TRUE(rejected(layer,
                          meshGLB(R"("scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)",
