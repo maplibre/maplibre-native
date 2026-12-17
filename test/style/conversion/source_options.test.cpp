@@ -162,3 +162,32 @@ TEST(SourceOptions, RasterSourceZooms) {
         R"JSON({ "type": "raster", "url": "mbtiles://imagery", "minzoom": "low" })JSON", error, "imagery"));
     ASSERT_EQ(0, error.message.find("invalid minzoom"));
 }
+
+TEST(SourceOptions, TileSourceVolatileEnabled) {
+    for (const auto* json : {
+             R"JSON({ "type": "vector", "url": "https://example.test/tiles.json", "volatile": true })JSON",
+             R"JSON({ "type": "vector", "tiles": ["https://example.test/{z}/{x}/{y}.pbf"], "volatile": true })JSON",
+             R"JSON({ "type": "raster", "url": "https://example.test/tiles.json", "volatile": true })JSON",
+             R"JSON({ "type": "raster-dem", "url": "https://example.test/tiles.json", "volatile": true })JSON",
+         }) {
+        SCOPED_TRACE(json);
+        Error error;
+        const auto source = convertJSON<std::unique_ptr<Source>>(json, error, "tiles");
+        ASSERT_TRUE(source) << error.message;
+        EXPECT_TRUE((*source)->isVolatile());
+    }
+}
+
+TEST(SourceOptions, TileSourceVolatileDefaultsToFalse) {
+    for (const auto* json : {
+             R"JSON({ "type": "vector", "url": "https://example.test/tiles.json" })JSON",
+             R"JSON({ "type": "vector", "url": "https://example.test/tiles.json", "volatile": false })JSON",
+             R"JSON({ "type": "vector", "url": "https://example.test/tiles.json", "volatile": "true" })JSON",
+         }) {
+        SCOPED_TRACE(json);
+        Error error;
+        const auto source = convertJSON<std::unique_ptr<Source>>(json, error, "tiles");
+        ASSERT_TRUE(source) << error.message;
+        EXPECT_FALSE((*source)->isVolatile());
+    }
+}

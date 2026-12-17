@@ -248,12 +248,13 @@ std::optional<std::unique_ptr<Source>> Converter<std::unique_ptr<Source>>::opera
         return std::nullopt;
     }
     const std::string& tname = type.value();
+    std::optional<std::unique_ptr<Source>> source;
     if (tname == "raster") {
-        return convertRasterSource(id, value, error);
+        source = convertRasterSource(id, value, error);
     } else if (tname == "raster-dem") {
-        return convertRasterDEMSource(id, value, error);
+        source = convertRasterDEMSource(id, value, error);
     } else if (tname == "vector") {
-        return convertVectorSource(id, value, error);
+        source = convertVectorSource(id, value, error);
     } else if (tname == "geojson") {
         return convertGeoJSONSource(id, value, error);
     } else if (tname == "image") {
@@ -262,6 +263,13 @@ std::optional<std::unique_ptr<Source>> Converter<std::unique_ptr<Source>>::opera
         error.message = "invalid source type";
         return std::nullopt;
     }
+
+    if (source) {
+        if (const auto volatileValue = objectMember(value, "volatile")) {
+            (*source)->setVolatile(toBool(*volatileValue).value_or(false));
+        }
+    }
+    return source;
 }
 
 } // namespace conversion
