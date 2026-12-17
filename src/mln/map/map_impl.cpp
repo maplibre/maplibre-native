@@ -463,7 +463,8 @@ void Map::Impl::anchorCenterOnTerrain() {
         const auto elevationAt = [&](const LatLng& latLng) {
             return index->getElevation(latLng);
         };
-        if (auto ground = pickTerrainSurface(state, center, elevationAt, index->getMaxElevation())) {
+        if (auto ground = pickTerrainSurface(
+                state, center, elevationAt, index->getMaxElevation(), index->getMinElevation())) {
             // The index keys tiles by unwrapped longitude
             ground->unwrapForShortestPath(state.getLatLng());
             if (const auto height = index->getElevation(*ground)) {
