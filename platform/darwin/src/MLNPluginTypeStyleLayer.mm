@@ -47,6 +47,12 @@ static id MLNJSONObjectForStyleProperty(NSExpression *value, NSString *name) {
                              error:(NSError **)error {
   MLNLogDebug(@"Initializing %@ with identifier: %@ type: %@ source: %@",
               NSStringFromClass([self class]), identifier, type, source);
+  if (!identifier || !type) {
+    if (error) {
+      *error = MLNInvalidStyleLayerError(@"The identifier and type of a layer must not be nil");
+    }
+    return nil;
+  }
   if (!mln::LayerManagerDarwin::get()->isPluginLayerType(type.UTF8String)) {
     if (error) {
       *error = MLNInvalidStyleLayerError([NSString
@@ -115,6 +121,12 @@ static id MLNJSONObjectForStyleProperty(NSExpression *value, NSString *name) {
   MLNAssertStyleLayerIsValid();
   MLNLogDebug(@"Setting %@: %@", name, value);
 
+  if (!name) {
+    if (error) {
+      *error = MLNInvalidStyleLayerError(@"The name of a style property must not be nil");
+    }
+    return NO;
+  }
   id json = nil;
   @try {
     json = MLNJSONObjectForStyleProperty(value, name);
@@ -141,6 +153,9 @@ static id MLNJSONObjectForStyleProperty(NSExpression *value, NSString *name) {
 - (NSExpression *)valueForStyleProperty:(NSString *)name {
   MLNAssertStyleLayerIsValid();
 
+  if (!name) {
+    return nil;
+  }
   const mln::style::StyleProperty property = self.rawLayer->getProperty(name.UTF8String);
   if (property.getKind() == mln::style::StyleProperty::Kind::Undefined) {
     return nil;

@@ -106,6 +106,25 @@ static void MLNRegisterTestLayerType(void) {
   XCTAssertEqual(error.code, MLNErrorCodeInvalidStyleLayer);
 }
 
+- (void)testRejectsNilArguments {
+  // Objective-C callers can pass nil despite the nonnull annotations.
+  NSString *nilString = nil;
+
+  NSError *error;
+  XCTAssertNil([[MLNPluginTypeStyleLayer alloc] initWithIdentifier:@"layer"
+                                                              type:nilString
+                                                            source:nil
+                                                             error:&error]);
+  XCTAssertEqual(error.code, MLNErrorCodeInvalidStyleLayer);
+
+  error = nil;
+  XCTAssertNil([[MLNPluginTypeStyleLayer alloc] initWithIdentifier:nilString
+                                                              type:@"no-such-type"
+                                                            source:nil
+                                                             error:&error]);
+  XCTAssertEqual(error.code, MLNErrorCodeInvalidStyleLayer);
+}
+
 #if MLN_WITH_PLUGINS
 - (MLNPluginTypeStyleLayer *)registeredLayer {
   MLNRegisterTestLayerType();
@@ -202,6 +221,14 @@ static void MLNRegisterTestLayerType(void) {
                 forStyleProperty:@"test-scale"
                            error:&error]);
   XCTAssertEqual(error.code, MLNErrorCodeInvalidStyleLayer);
+
+  NSString *nilName = nil;
+  error = nil;
+  XCTAssertFalse([layer setValue:[NSExpression expressionForConstantValue:@2]
+                forStyleProperty:nilName
+                           error:&error]);
+  XCTAssertEqual(error.code, MLNErrorCodeInvalidStyleLayer);
+  XCTAssertNil([layer valueForStyleProperty:nilName]);
 
   // An expression with no style JSON form reports an error instead of raising.
   error = nil;
