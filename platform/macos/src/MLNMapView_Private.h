@@ -17,6 +17,8 @@ struct RenderingStats;
 
 @interface MLNMapView (Private)
 
+- (mln::Map &)mbglMap;
+
 /// True if the view or application is in a state where it is not expected to be
 /// actively drawing.
 @property (nonatomic, readonly, getter=isDormant) BOOL dormant;
