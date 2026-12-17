@@ -79,6 +79,7 @@ MLNMapViewOpenGLImpl::~MLNMapViewOpenGLImpl() {
 }
 
 void MLNMapViewOpenGLImpl::setOpaque(const bool opaque) {
+  viewOpaque = opaque;
   auto& resource = getResource<MLNMapViewOpenGLRenderableResource>();
   resource.glView.opaque = opaque;
   resource.glView.layer.opaque = opaque;

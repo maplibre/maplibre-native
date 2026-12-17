@@ -69,6 +69,9 @@ struct MapLibreNavigationView: View {
                 NavigationLink("FeatureStateVectorExample") {
                     FeatureStateVectorExample()
                 }
+                NavigationLink("TerrainExample") {
+                    TerrainExampleUIViewControllerRepresentable()
+                }
                 NavigationLink("ObserverExample") {
                     ObserverExampleViewUIViewControllerRepresentable()
                 }

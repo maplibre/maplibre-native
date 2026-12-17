@@ -438,6 +438,27 @@ public final class Property {
   @Retention(RetentionPolicy.SOURCE)
   public @interface TEXT_TRANSFORM {}
 
+  // SYMBOL_HEIGHT_ANCHOR: Defines what [`symbol-height-offset`](layers/#symbol-height-offset) is measured from.
+
+  /**
+   * [{@link SYMBOL_HEIGHT_OFFSET}](layers/#symbol-height-offset) is measured from the ground below the symbol, i.e. the terrain elevation at the symbol's location, or zero when terrain is not enabled.
+   */
+  public static final String SYMBOL_HEIGHT_ANCHOR_GROUND = "ground";
+  /**
+   * [{@link SYMBOL_HEIGHT_OFFSET}](layers/#symbol-height-offset) is measured from sea level, ignoring the terrain elevation at the symbol's location.
+   */
+  public static final String SYMBOL_HEIGHT_ANCHOR_ABSOLUTE = "absolute";
+
+  /**
+   * Defines what [`symbol-height-offset`](layers/#symbol-height-offset) is measured from.
+   */
+  @StringDef({
+      SYMBOL_HEIGHT_ANCHOR_GROUND,
+      SYMBOL_HEIGHT_ANCHOR_ABSOLUTE,
+    })
+  @Retention(RetentionPolicy.SOURCE)
+  public @interface SYMBOL_HEIGHT_ANCHOR {}
+
   // FILL_TRANSLATE_ANCHOR: Controls the frame of reference for `fill-translate`.
 
   /**

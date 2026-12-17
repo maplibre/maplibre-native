@@ -17,6 +17,7 @@ public:
     PremultipliedImage readStillImage() override;
     const gfx::Texture2DPtr& getTexture() override;
     gfx::Texture2DPtr takeTexture();
+    void setMipmapped(bool mipmapped, uint8_t maxAnisotropy) override;
 };
 
 } // namespace webgpu

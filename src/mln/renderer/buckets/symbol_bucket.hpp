@@ -10,11 +10,13 @@
 #include <mln/renderer/paint_property_binder.hpp>
 #include <mln/style/layers/symbol_layer_properties.hpp>
 #include <mln/text/glyph_range.hpp>
+#include <mln/util/mat4.hpp>
 
 #include <memory>
 #include <vector>
 
 namespace mln {
+class RenderTerrain;
 
 namespace style {
 
@@ -52,10 +54,13 @@ using SymbolLayoutAttributes = gfx::Vertex<TypeList<attributes::pos_scale,
                                                     attributes::offset_blbr,
                                                     attributes::texture_rect,
                                                     attributes::pixeloffset,
-                                                    attributes::size_sdf>>;
+                                                    attributes::size_sdf,
+                                                    attributes::height_offset>>;
 #else
-using SymbolLayoutAttributes =
-    gfx::Vertex<TypeList<attributes::pos_offset, attributes::data<uint16_t, 4>, attributes::pixeloffset>>;
+using SymbolLayoutAttributes = gfx::Vertex<TypeList<attributes::pos_offset,
+                                                    attributes::data<uint16_t, 4>,
+                                                    attributes::pixeloffset,
+                                                    attributes::height_offset>>;
 #endif
 
 using SymbolDynamicLayoutAttributes = gfx::Vertex<TypeList<attributes::projected_pos>>;
@@ -238,6 +243,9 @@ public:
     std::vector<float> tileDistances;
     std::vector<float> glyphOffsets;
     bool hidden;
+    // Set while a label that does not pitch with the map is left out because it would fold
+    // over itself on the screen (see `reprojectLineLabels`).
+    bool foldedInLabelPlane = false;
     size_t startIndex;
     // The crossTileID is only filled/used on the foreground for variable text anchors
     uint32_t crossTileID = 0u;
@@ -245,6 +253,8 @@ public:
     // support placement for orientation variants.
     std::optional<style::TextWritingModeType> placedOrientation;
     float angle = 0;
+    /// The evaluated `symbol-height-offset` of the symbol's feature, in meters
+    float heightOffset = 0;
 
     // Reference to placed icon, only applicable for text symbols.
     std::optional<size_t> placedIconIndex;
@@ -278,10 +288,24 @@ public:
     void upload(gfx::UploadPass&) override;
     bool hasData() const override;
     void update(const FeatureStates&, const GeometryTileLayer&, const std::string&, const ImagePositions&) override;
-    std::pair<uint32_t, bool> registerAtCrossTileIndex(CrossTileSymbolLayerIndex&, const RenderTile&) override;
+    std::pair<uint32_t, bool> registerAtCrossTileIndex(CrossTileSymbolLayerIndex&,
+                                                       const RenderTile&,
+                                                       const SymbolElevationFn* getElevation) override;
+
+    /// Returns `matrix` translated up by `heightOffset` meters (a `symbol-height-offset`).
+    static mat4 elevatedMatrix(const mat4& matrix, float heightOffset);
+
+    /// Whether `symbol-height-offset` is measured from the terrain surface (`symbol-height-anchor: ground`) rather
+    /// than from sea level.
+    bool heightAnchorGround() const;
+
     void place(Placement&, const BucketPlacementData&, std::set<uint32_t>&) override;
-    void updateVertices(
-        const Placement&, bool updateOpacities, const TransformState&, const RenderTile&, std::set<uint32_t>&) override;
+    void updateVertices(const Placement&,
+                        bool updateOpacities,
+                        const TransformState&,
+                        const RenderTile&,
+                        std::set<uint32_t>&,
+                        const RenderTerrain* terrain = nullptr) override;
     void retainFeatureProperties(const std::string& featureId, std::shared_ptr<const PropertyMap> properties) {
         retainedFeatureProperties.emplace(featureId, std::move(properties));
     }
@@ -318,7 +342,8 @@ public:
 #if MLN_USE_SYMBOL_INSTANCING
     static SymbolLayoutAttributes layoutAttributes(const SymbolQuad& symbol,
                                                    const Anchor& labelAnchor,
-                                                   const Range<float>& sizeData) {
+                                                   const Range<float>& sizeData,
+                                                   float heightOffset) {
         const uint16_t aSizeMin = (std::min(MAX_PACKED_SIZE, static_cast<uint16_t>(sizeData.min * SIZE_PACK_FACTOR))
                                    << 1) +
                                   uint16_t(symbol.isSDF);
@@ -346,9 +371,10 @@ public:
                        static_cast<int16_t>(symbol.pixelOffsetBR.x * 16),
                        static_cast<int16_t>(symbol.pixelOffsetBR.y * 16)},
 
-                .a6 = {
-                    aSizeMin,
-                    aSizeMax
+                .a6 = {aSizeMin, aSizeMax},
+
+                .a7 = {
+                    heightOffset
                 }};
     }
 #else
@@ -360,7 +386,8 @@ public:
                                                    const Range<float>& sizeData,
                                                    bool isSDF,
                                                    Point<float> pixelOffset,
-                                                   Point<float> minFontScale) {
+                                                   Point<float> minFontScale,
+                                                   float heightOffset) {
         const uint16_t aSizeMin = (std::min(MAX_PACKED_SIZE, static_cast<uint16_t>(sizeData.min * SIZE_PACK_FACTOR))
                                    << 1) +
                                   uint16_t(isSDF);
@@ -377,6 +404,7 @@ public:
                     static_cast<int16_t>(pixelOffset.y * 16),
                     static_cast<int16_t>(minFontScale.x * 256),
                     static_cast<int16_t>(minFontScale.y * 256)}},
+            .a4 = {{heightOffset}},
         };
     }
 #endif
@@ -416,6 +444,11 @@ public:
     std::map<std::string, PaintProperties> paintProperties;
 
     std::unique_ptr<SymbolSizeBinder> textSizeBinder;
+
+    // The tile matrix the line labels were last laid out with, and for how many updates in a
+    // row it has stayed the same: the camera is at rest (see `lineLabelCameraAtRest`).
+    std::optional<mat4> lineLabelMatrix;
+    uint8_t lineLabelUpdatesAtRest = 0;
 
     using AttributeVector = gfx::VertexVector<SymbolLayoutAttributes>;
     using DynamicAttributeVector = gfx::VertexVector<SymbolDynamicLayoutAttributes>;

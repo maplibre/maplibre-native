@@ -7,9 +7,13 @@ namespace shaders {
 
 struct alignas(16) RasterDrawableUBO {
     /*  0 */ std::array<float, 4 * 4> matrix;
-    /* 64 */
+    /// How an image source is warped onto its corners: the perspective terms of the projective
+    /// mapping, and how far it is blended towards the bilinear one. (0, 0, 1) for raster tiles.
+    /* 64 */ std::array<float, 3> image_warp;
+    /* 76 */ float pad1;
+    /* 80 */
 };
-static_assert(sizeof(RasterDrawableUBO) == 4 * 16);
+static_assert(sizeof(RasterDrawableUBO) == 5 * 16);
 
 /// Evaluated properties that do not depend on the tile
 struct alignas(16) RasterEvaluatedPropsUBO {

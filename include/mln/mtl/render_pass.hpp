@@ -43,6 +43,12 @@ public:
     /// Set the sampler for a texture binding
     void setFragmentSamplerState(const MTLSamplerStatePtr&, int32_t location);
 
+    /// Bind a texture to the vertex location
+    void setVertexTexture(const MTLTexturePtr&, int32_t location);
+
+    /// Set the sampler for a vertex texture binding
+    void setVertexSamplerState(const MTLSamplerStatePtr&, int32_t location);
+
     /// Set the render pipeline state
     void setRenderPipelineState(const MTLRenderPipelineStatePtr&);
 
@@ -80,7 +86,8 @@ private:
     MTLDepthStencilStatePtr currentDepthStencilState;
     MTLRenderPipelineStatePtr currentPipelineState;
 
-    int32_t currentStencilReferenceValue = 0;
+    // Unset means unknown: the encoder may hold any value, so the next call sets it.
+    std::optional<int32_t> currentStencilReferenceValue;
     std::vector<gfx::DebugGroup<gfx::RenderPass>> debugGroups;
 
     struct BindInfo {
@@ -96,8 +103,11 @@ private:
     std::array<MTLTexturePtr, maxBinds> fragmentTextureBindings;
     std::array<MTLSamplerStatePtr, maxBinds> fragmentSamplerStates;
 
-    MTL::CullMode currentCullMode = MTL::CullModeNone;
-    MTL::Winding currentWinding = MTL::WindingClockwise;
+    std::array<MTLTexturePtr, maxBinds> vertexTextureBindings;
+    std::array<MTLSamplerStatePtr, maxBinds> vertexSamplerStates;
+
+    std::optional<MTL::CullMode> currentCullMode;
+    std::optional<MTL::Winding> currentWinding;
     MTL::ScissorRect currentScissorRect;
     std::optional<Range<float>> currentDepthRange;
 

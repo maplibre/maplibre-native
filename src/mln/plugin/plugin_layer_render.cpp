@@ -58,6 +58,11 @@ void RenderPluginLayerTweaker::execute([[maybe_unused]] mln::gfx::Drawable& draw
 
     _plugInRenderer->render(paintParameters);
 
+#if MLN_RENDER_BACKEND_METAL
+    // The plug-in draws on the encoder directly: what the render pass remembers no longer holds.
+    mtlRenderPass->resetState();
+#endif
+
     // Reset the view back to our original one, just in case the CustomLayer
     // changed the viewport or Framebuffer.
     paintParameters.backend.getDefaultRenderable().getResource<gfx::RenderableResource>().bind();
@@ -86,7 +91,8 @@ void RenderPluginLayer::update([[maybe_unused]] gfx::ShaderRegistry& shaderRegis
                                [[maybe_unused]] UniqueChangeRequestVec& changes) {
     // create layer group
     if (!layerGroup) {
-        if (auto layerGroup_ = context.createLayerGroup(layerIndex, /*initialCapacity=*/1, getID())) {
+        if (auto layerGroup_ = context.createLayerGroup(
+                layerIndex, /*initialCapacity=*/1, getID(), true)) { // TODO: make render to terrain optional?
             setLayerGroup(std::move(layerGroup_), changes);
         }
     }

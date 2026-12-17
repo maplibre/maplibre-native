@@ -11,6 +11,8 @@
 #include <mln/shaders/gl/legacy/programs.hpp>
 
 #include <cassert>
+#include <memory>
+#include <stdexcept>
 
 namespace mln {
 namespace gl {
@@ -91,6 +93,21 @@ void RendererBackend::setScissorTest(int32_t x, int32_t y, uint32_t width, uint3
 
 RendererBackend::~RendererBackend() = default;
 
+namespace {
+
+/// Registers the shader group of one built-in shader; throws if the registry already has one by its name.
+void registerShaderGroup(gfx::ShaderRegistry& registry,
+                         const ProgramParameters& programParameters,
+                         shaders::BuiltIn shaderID,
+                         const ShaderGroupGL::Sources& sources) {
+    const auto name = std::string(sources.name);
+    if (!registry.registerShaderGroup(std::make_shared<ShaderGroupGL>(programParameters, shaderID, sources), name)) {
+        throw std::runtime_error("Failed to register " + name + " with shader registry!");
+    }
+}
+
+} // namespace
+
 /// @brief Register a list of types with a shader registry instance
 /// @tparam ...ShaderID Pack of BuiltIn:: shader IDs
 /// @param registry A shader registry instance
@@ -102,17 +119,9 @@ void registerTypes(gfx::ShaderRegistry& registry, const ProgramParameters& progr
     /// The following fold expression will create a shader for every type
     /// in the parameter pack and register it with the shader registry.
 
-    /// Registration calls are wrapped in a lambda that throws on registration
-    /// failure, we shouldn't expect registration to fail unless the shader
-    /// registry instance provided already has conflicting programs present.
-    (
-        [&] {
-            const auto name = std::string(shaders::ShaderSource<ShaderID, gfx::Backend::Type::OpenGL>::name);
-            if (!registry.registerShaderGroup(std::make_shared<ShaderGroupGL<ShaderID>>(programParameters), name)) {
-                throw std::runtime_error("Failed to register " + name + " with shader registry!");
-            }
-        }(),
-        ...);
+    /// Registration throws on registration failure, we shouldn't expect registration to fail
+    /// unless the shader registry instance provided already has conflicting programs present.
+    (registerShaderGroup(registry, programParameters, ShaderID, ShaderGroupGL::sourcesOf<ShaderID>()), ...);
 }
 
 void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramParameters& programParameters) {
@@ -146,7 +155,9 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::RasterShader,
                   shaders::BuiltIn::SymbolIconShader,
                   shaders::BuiltIn::SymbolSDFShader,
-                  shaders::BuiltIn::SymbolTextAndIconShader>(shaders, programParameters);
+                  shaders::BuiltIn::SymbolTextAndIconShader,
+                  shaders::BuiltIn::TerrainShader,
+                  shaders::BuiltIn::TerrainDepthShader>(shaders, programParameters);
 
     // Initialize legacy shader programs
     Programs programs(programParameters);

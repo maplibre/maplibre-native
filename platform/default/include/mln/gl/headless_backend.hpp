@@ -16,6 +16,8 @@ public:
     ~HeadlessBackend() override;
     void updateAssumedState() override;
     gfx::Renderable& getDefaultRenderable() override;
+    // The image is read back with its alpha
+    bool showsThroughClear() const override { return true; }
     PremultipliedImage readStillImage() override;
     RendererBackend* getRendererBackend() override;
 

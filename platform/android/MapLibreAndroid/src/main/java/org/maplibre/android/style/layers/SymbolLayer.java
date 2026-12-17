@@ -650,6 +650,30 @@ public class SymbolLayer extends Layer {
   }
 
   /**
+   * Get the SymbolHeightAnchor property
+   *
+   * @return property wrapper value around String
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<String> getSymbolHeightAnchor() {
+    checkThread();
+    return (PropertyValue<String>) new PropertyValue("symbol-height-anchor", nativeGetSymbolHeightAnchor());
+  }
+
+  /**
+   * Get the SymbolHeightOffset property
+   *
+   * @return property wrapper value around Float
+   */
+  @NonNull
+  @SuppressWarnings("unchecked")
+  public PropertyValue<Float> getSymbolHeightOffset() {
+    checkThread();
+    return (PropertyValue<Float>) new PropertyValue("symbol-height-offset", nativeGetSymbolHeightOffset());
+  }
+
+  /**
    * Get the SymbolScreenSpace property
    *
    * @return property wrapper value around Boolean
@@ -1316,6 +1340,14 @@ public class SymbolLayer extends Layer {
   @NonNull
   @Keep
   private native Object nativeGetTextOptional();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetSymbolHeightAnchor();
+
+  @NonNull
+  @Keep
+  private native Object nativeGetSymbolHeightOffset();
 
   @NonNull
   @Keep

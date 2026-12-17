@@ -52,7 +52,17 @@ struct SymbolDrawableUBO {
     opacity_t: f32,
     halo_width_t: f32,
     halo_blur_t: f32,
+    haze_alpha: f32,
+    haze_ramp: vec2<f32>,
+    // 3D terrain elevation
+    dem_coords: vec4<f32>,
+    dem_unpack: vec4<f32>,
+    dem_dim: f32,
+    dem_exaggeration: f32,
+    dem_enabled: f32,
+    depth_enabled: f32,
 };
+
 
 struct SymbolTilePropsUBO {
     is_text: u32,
@@ -87,9 +97,9 @@ const c_offscreen_degenerate_triangle_location: f32 = -2.0;
 template <>
 struct ShaderSource<BuiltIn::SymbolIconShader, gfx::Backend::Type::WebGPU> {
     static constexpr const char* name = "SymbolIconShader";
-    static const std::array<AttributeInfo, 6> attributes;
+    static const std::array<AttributeInfo, 7> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static const std::array<TextureInfo, 1> textures;
+    static const std::array<TextureInfo, 3> textures;
     static constexpr auto prelude = symbolShaderPrelude;
 
     static constexpr auto vertex = R"()"
@@ -103,6 +113,7 @@ struct VertexInput {
 #ifndef HAS_UNIFORM_u_opacity
     @location(8) opacity: f32,
 #endif
+    @location(9) height_offset: f32, // `symbol-height-offset`, in meters
 };
 
 struct VertexOutput {
@@ -117,6 +128,10 @@ struct VertexOutput {
 @group(0) @binding(0) var<uniform> paintParams: GlobalPaintParamsUBO;
 @group(0) @binding(1) var<uniform> globalIndex: GlobalIndexUBO;
 @group(0) @binding(2) var<storage, read> drawableVector: array<SymbolDrawableUBO>;
+@group(1) @binding(2) var dem_sampler: sampler;
+@group(1) @binding(3) var dem_texture: texture_2d<f32>;
+@group(1) @binding(4) var depth_sampler: sampler;
+@group(1) @binding(5) var depth_texture: texture_2d<f32>;
 
 @vertex
 fn main(in: VertexInput) -> VertexOutput {
@@ -166,7 +181,8 @@ fn main(in: VertexInput) -> VertexOutput {
         size = drawable.size;
     }
 
-    let projectedPoint = drawable.matrix * vec4<f32>(a_pos, 0.0, 1.0);
+    let ele = get_elevation(a_pos, dem_texture, dem_sampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled) + in.height_offset;
+    let projectedPoint = drawable.matrix * vec4<f32>(a_pos, ele, 1.0);
     let camera_to_anchor_distance = projectedPoint.w;
     let pitch_with_map = drawable.pitch_with_map != 0u;
     let distance_ratio = select(
@@ -185,7 +201,7 @@ fn main(in: VertexInput) -> VertexOutput {
 
     var symbol_rotation = 0.0;
     if (drawable.rotate_symbol != 0u) {
-        let offsetProjectedPoint = drawable.matrix * vec4<f32>(a_pos + vec2<f32>(1.0, 0.0), 0.0, 1.0);
+        let offsetProjectedPoint = drawable.matrix * vec4<f32>(a_pos + vec2<f32>(1.0, 0.0), ele, 1.0);
         let a = projectedPoint.xy / projectedPoint.w;
         let b = offsetProjectedPoint.xy / offsetProjectedPoint.w;
         symbol_rotation = atan2((b.y - a.y) / paintParams.aspect_ratio, b.x - a.x);
@@ -195,17 +211,23 @@ fn main(in: VertexInput) -> VertexOutput {
     let angle_cos = cos(segment_angle + symbol_rotation);
     let rotation_matrix = mat2x2<f32>(angle_cos, -angle_sin, angle_sin, angle_cos);
 
-    let projected_pos = drawable.label_plane_matrix * vec4<f32>(in.projected_pos.xy, 0.0, 1.0);
+    let projected_pos = drawable.label_plane_matrix * vec4<f32>(in.projected_pos.xy, ele, 1.0);
+    let z = f32(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
     let pos0 = projected_pos.xy / projected_pos.w;
     let posOffset = a_offset * max(a_minFontScale, vec2<f32>(fontScale)) / 32.0 + a_pxoffset / 16.0;
-    let position = drawable.coord_matrix * vec4<f32>(pos0 + rotation_matrix * posOffset, 0.0, 1.0);
+    let position = drawable.coord_matrix * vec4<f32>(pos0 + rotation_matrix * posOffset, z, 1.0);
 
     out.position = position;
     out.tex = a_tex / drawable.texsize;
     out.fade_opacity = fade_opacity;
+    // Fade out symbols hidden behind the terrain (see calculate_visibility)
+    out.fade_opacity = out.fade_opacity * calculate_visibility(projectedPoint, depth_texture, depth_sampler, drawable.depth_enabled, paintParams.units_to_pixels.y);
 #ifndef HAS_UNIFORM_u_opacity
     out.opacity = final_opacity;
 #endif
+    // Over ground the distance haze has taken, the symbol goes with the ground
+    let haze = clamp(drawable.haze_ramp.x - drawable.haze_ramp.y / max(projectedPoint.w, 1e-6), 0.0, 1.0);
+    out.fade_opacity = out.fade_opacity * (1.0 - drawable.haze_alpha * haze * haze);
 
     return out;
 }
@@ -243,9 +265,9 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
 template <>
 struct ShaderSource<BuiltIn::SymbolSDFShader, gfx::Backend::Type::WebGPU> {
     static constexpr const char* name = "SymbolSDFShader";
-    static const std::array<AttributeInfo, 10> attributes;
+    static const std::array<AttributeInfo, 11> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static const std::array<TextureInfo, 1> textures;
+    static const std::array<TextureInfo, 3> textures;
     static constexpr auto prelude = symbolShaderPrelude;
 
     static constexpr auto vertex = R"()"
@@ -271,6 +293,7 @@ struct VertexInput {
 #ifndef HAS_UNIFORM_u_halo_blur
     @location(12) halo_blur: f32,
 #endif
+    @location(13) height_offset: f32, // `symbol-height-offset`, in meters
 };
 
 struct VertexOutput {
@@ -299,6 +322,10 @@ struct VertexOutput {
 @group(0) @binding(0) var<uniform> paintParams: GlobalPaintParamsUBO;
 @group(0) @binding(1) var<uniform> globalIndex: GlobalIndexUBO;
 @group(0) @binding(2) var<storage, read> drawableVector: array<SymbolDrawableUBO>;
+@group(1) @binding(2) var dem_sampler: sampler;
+@group(1) @binding(3) var dem_texture: texture_2d<f32>;
+@group(1) @binding(4) var depth_sampler: sampler;
+@group(1) @binding(5) var depth_texture: texture_2d<f32>;
 @group(0) @binding(4) var<uniform> props: SymbolEvaluatedPropsUBO;
 
 @vertex
@@ -341,7 +368,8 @@ fn main(in: VertexInput) -> VertexOutput {
         size = drawable.size;
     }
 
-    let projectedPoint = drawable.matrix * vec4<f32>(a_pos, 0.0, 1.0);
+    let ele = get_elevation(a_pos, dem_texture, dem_sampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled) + in.height_offset;
+    let projectedPoint = drawable.matrix * vec4<f32>(a_pos, ele, 1.0);
     let camera_to_anchor_distance = projectedPoint.w;
     let pitch_with_map = drawable.pitch_with_map != 0u;
     let distance_ratio = select(
@@ -360,7 +388,7 @@ fn main(in: VertexInput) -> VertexOutput {
 
     var symbol_rotation = 0.0;
     if (drawable.rotate_symbol != 0u) {
-        let offsetProjectedPoint = drawable.matrix * vec4<f32>(a_pos + vec2<f32>(1.0, 0.0), 0.0, 1.0);
+        let offsetProjectedPoint = drawable.matrix * vec4<f32>(a_pos + vec2<f32>(1.0, 0.0), ele, 1.0);
         let a = projectedPoint.xy / projectedPoint.w;
         let b = offsetProjectedPoint.xy / offsetProjectedPoint.w;
         symbol_rotation = atan2((b.y - a.y) / paintParams.aspect_ratio, b.x - a.x);
@@ -370,19 +398,25 @@ fn main(in: VertexInput) -> VertexOutput {
     let angle_cos = cos(segment_angle + symbol_rotation);
     let rotation_matrix = mat2x2<f32>(angle_cos, -angle_sin, angle_sin, angle_cos);
 
-    let projected_pos = drawable.label_plane_matrix * vec4<f32>(in.projected_pos.xy, 0.0, 1.0);
+    let projected_pos = drawable.label_plane_matrix * vec4<f32>(in.projected_pos.xy, ele, 1.0);
+    let z = f32(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
     let pos_rot = a_offset / 32.0 * fontScale + a_pxoffset;
     let pos0 = projected_pos.xy / projected_pos.w + rotation_matrix * pos_rot;
-    let position = drawable.coord_matrix * vec4<f32>(pos0, 0.0, 1.0);
+    let position = drawable.coord_matrix * vec4<f32>(pos0, z, 1.0);
 
     out.position = position;
     out.tex = a_tex / drawable.texsize;
     out.gamma_scale = position.w;
     out.fontScale = fontScale;
     out.fade_opacity = fo;
+    // Fade out symbols hidden behind the terrain (see calculate_visibility)
+    out.fade_opacity = out.fade_opacity * calculate_visibility(projectedPoint, depth_texture, depth_sampler, drawable.depth_enabled, paintParams.units_to_pixels.y);
 #ifndef HAS_UNIFORM_u_fill_color
     out.fill_color = unpack_mix_color(in.fill_color, drawable.fill_color_t);
 #endif
+    // Over ground the distance haze has taken, the symbol goes with the ground
+    let haze = clamp(drawable.haze_ramp.x - drawable.haze_ramp.y / max(projectedPoint.w, 1e-6), 0.0, 1.0);
+    out.fade_opacity = out.fade_opacity * (1.0 - drawable.haze_alpha * haze * haze);
 #ifndef HAS_UNIFORM_u_halo_color
     out.halo_color = unpack_mix_color(in.halo_color, drawable.halo_color_t);
 #endif
@@ -492,9 +526,9 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
 template <>
 struct ShaderSource<BuiltIn::SymbolTextAndIconShader, gfx::Backend::Type::WebGPU> {
     static constexpr const char* name = "SymbolTextAndIconShader";
-    static const std::array<AttributeInfo, 9> attributes;
+    static const std::array<AttributeInfo, 10> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
-    static const std::array<TextureInfo, 2> textures;
+    static const std::array<TextureInfo, 4> textures;
     static constexpr auto prelude = symbolShaderPrelude;
 
     static constexpr auto vertex = R"()"
@@ -519,6 +553,7 @@ struct VertexInput {
 #ifndef HAS_UNIFORM_u_halo_blur
     @location(11) halo_blur: f32,
 #endif
+    @location(12) height_offset: f32, // `symbol-height-offset`, in meters
 };
 
 struct VertexOutput {
@@ -548,6 +583,10 @@ struct VertexOutput {
 @group(0) @binding(0) var<uniform> paintParams: GlobalPaintParamsUBO;
 @group(0) @binding(1) var<uniform> globalIndex: GlobalIndexUBO;
 @group(0) @binding(2) var<storage, read> drawableVector: array<SymbolDrawableUBO>;
+@group(1) @binding(4) var dem_sampler: sampler;
+@group(1) @binding(5) var dem_texture: texture_2d<f32>;
+@group(1) @binding(6) var depth_sampler: sampler;
+@group(1) @binding(7) var depth_texture: texture_2d<f32>;
 
 const SDF = 1.0;
 const ICON = 0.0;
@@ -592,7 +631,8 @@ fn main(in: VertexInput) -> VertexOutput {
         size = drawable.size;
     }
 
-    let projectedPoint = drawable.matrix * vec4<f32>(a_pos, 0.0, 1.0);
+    let ele = get_elevation(a_pos, dem_texture, dem_sampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled) + in.height_offset;
+    let projectedPoint = drawable.matrix * vec4<f32>(a_pos, ele, 1.0);
     let camera_to_anchor_distance = projectedPoint.w;
     let pitch_with_map = drawable.pitch_with_map != 0u;
     let distance_ratio = select(
@@ -610,7 +650,7 @@ fn main(in: VertexInput) -> VertexOutput {
 
     var symbol_rotation = 0.0;
     if (drawable.rotate_symbol != 0u) {
-        let offsetProjectedPoint = drawable.matrix * vec4<f32>(a_pos + vec2<f32>(1.0, 0.0), 0.0, 1.0);
+        let offsetProjectedPoint = drawable.matrix * vec4<f32>(a_pos + vec2<f32>(1.0, 0.0), ele, 1.0);
         let a = projectedPoint.xy / projectedPoint.w;
         let b = offsetProjectedPoint.xy / offsetProjectedPoint.w;
         symbol_rotation = atan2((b.y - a.y) / paintParams.aspect_ratio, b.x - a.x);
@@ -620,10 +660,11 @@ fn main(in: VertexInput) -> VertexOutput {
     let angle_cos = cos(segment_angle + symbol_rotation);
     let rotation_matrix = mat2x2<f32>(angle_cos, -angle_sin, angle_sin, angle_cos);
 
-    let projected_pos = drawable.label_plane_matrix * vec4<f32>(in.projected_pos.xy, 0.0, 1.0);
+    let projected_pos = drawable.label_plane_matrix * vec4<f32>(in.projected_pos.xy, ele, 1.0);
+    let z = f32(drawable.pitch_with_map) * projected_pos.z / projected_pos.w;
     let pos_rot = a_offset / 32.0 * fontScale;
     let pos0 = projected_pos.xy / projected_pos.w + rotation_matrix * pos_rot;
-    let position = drawable.coord_matrix * vec4<f32>(pos0, 0.0, 1.0);
+    let position = drawable.coord_matrix * vec4<f32>(pos0, z, 1.0);
     let gamma_scale = position.w;
     let is_icon = select(1.0, 0.0, is_sdf == SDF);
 
@@ -634,7 +675,12 @@ fn main(in: VertexInput) -> VertexOutput {
     out.gamma_scale = gamma_scale;
     out.fontScale = fontScale;
     out.fade_opacity = fo;
+    // Fade out symbols hidden behind the terrain (see calculate_visibility)
+    out.fade_opacity = out.fade_opacity * calculate_visibility(projectedPoint, depth_texture, depth_sampler, drawable.depth_enabled, paintParams.units_to_pixels.y);
     out.is_icon = is_icon;
+    // Over ground the distance haze has taken, the symbol goes with the ground
+    let haze = clamp(drawable.haze_ramp.x - drawable.haze_ramp.y / max(projectedPoint.w, 1e-6), 0.0, 1.0);
+    out.fade_opacity = out.fade_opacity * (1.0 - drawable.haze_alpha * haze * haze);
 
 #ifndef HAS_UNIFORM_u_fill_color
     out.fill_color = unpack_mix_color(in.fill_color, drawable.fill_color_t);

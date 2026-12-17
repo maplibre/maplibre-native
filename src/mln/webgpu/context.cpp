@@ -7,6 +7,7 @@
 #include <mln/gfx/color_mode.hpp>
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <ranges>
 #include <mln/gfx/depth_mode.hpp>
 #include <mln/webgpu/command_encoder.hpp>
@@ -64,6 +65,145 @@ Context::Context(RendererBackend& backend_)
 Context::~Context() {
     backend.getThreadPool().runRenderJobs(true /* closeQueue */);
     releaseClipMaskBindGroups();
+    for (auto& [format, entry] : mipChainPipelines) {
+        if (entry.pipeline) {
+            wgpuRenderPipelineRelease(entry.pipeline);
+        }
+    }
+    if (mipChainSampler) {
+        wgpuSamplerRelease(mipChainSampler);
+    }
+    if (mipChainPipelineLayout) {
+        wgpuPipelineLayoutRelease(mipChainPipelineLayout);
+    }
+    if (mipChainBindGroupLayout) {
+        wgpuBindGroupLayoutRelease(mipChainBindGroupLayout);
+    }
+    if (mipChainShader) {
+        wgpuShaderModuleRelease(mipChainShader);
+    }
+}
+
+namespace {
+// A triangle that covers the target; each pixel takes the bilinear average of the 2x2 texels above it
+constexpr const char* mipChainShaderSource = R"(
+struct VertexOutput {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vertexMain(@builtin(vertex_index) index: u32) -> VertexOutput {
+    let uv = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+    var out: VertexOutput;
+    out.position = vec4<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);
+    out.uv = uv;
+    return out;
+}
+
+@group(0) @binding(0) var source: texture_2d<f32>;
+@group(0) @binding(1) var sourceSampler: sampler;
+
+@fragment
+fn fragmentMain(in: VertexOutput) -> @location(0) vec4<f32> {
+    return textureSampleLevel(source, sourceSampler, in.uv, 0.0);
+}
+)";
+} // namespace
+
+const Context::MipChainPipeline* Context::getMipChainPipeline(WGPUTextureFormat format) {
+    if (const auto hit = mipChainPipelines.find(format); hit != mipChainPipelines.end()) {
+        return hit->second.pipeline ? &hit->second : nullptr;
+    }
+    // Remember a failure too, so it is not retried every frame
+    auto& entry = mipChainPipelines[format];
+
+    WGPUDevice device = static_cast<WGPUDevice>(backend.getDevice());
+    if (!device) {
+        return nullptr;
+    }
+
+    // Made once; the sampler comes last, so a failed attempt is not repeated
+    if (!mipChainSampler) {
+        WGPUShaderSourceWGSL wgsl = {};
+        wgsl.chain.sType = WGPUSType_ShaderSourceWGSL;
+        wgsl.code = {mipChainShaderSource, WGPU_STRLEN};
+        WGPUShaderModuleDescriptor shaderDesc = {};
+        shaderDesc.label = {"Mip chain shader", WGPU_STRLEN};
+        shaderDesc.nextInChain = &wgsl.chain;
+        mipChainShader = wgpuDeviceCreateShaderModule(device, &shaderDesc);
+
+        std::array<WGPUBindGroupLayoutEntry, 2> layoutEntries = {};
+        layoutEntries[0].binding = 0;
+        layoutEntries[0].visibility = WGPUShaderStage_Fragment;
+        layoutEntries[0].texture.sampleType = WGPUTextureSampleType_Float;
+        layoutEntries[0].texture.viewDimension = WGPUTextureViewDimension_2D;
+        layoutEntries[0].texture.multisampled = false;
+        layoutEntries[1].binding = 1;
+        layoutEntries[1].visibility = WGPUShaderStage_Fragment;
+        layoutEntries[1].sampler.type = WGPUSamplerBindingType_Filtering;
+        WGPUBindGroupLayoutDescriptor layoutDesc = {};
+        layoutDesc.label = {"Mip chain bind group layout", WGPU_STRLEN};
+        layoutDesc.entryCount = layoutEntries.size();
+        layoutDesc.entries = layoutEntries.data();
+        mipChainBindGroupLayout = wgpuDeviceCreateBindGroupLayout(device, &layoutDesc);
+
+        if (mipChainBindGroupLayout) {
+            WGPUPipelineLayoutDescriptor pipelineLayoutDesc = {};
+            pipelineLayoutDesc.label = {"Mip chain pipeline layout", WGPU_STRLEN};
+            pipelineLayoutDesc.bindGroupLayoutCount = 1;
+            pipelineLayoutDesc.bindGroupLayouts = &mipChainBindGroupLayout;
+            mipChainPipelineLayout = wgpuDeviceCreatePipelineLayout(device, &pipelineLayoutDesc);
+        }
+
+        WGPUSamplerDescriptor samplerDesc = {};
+        samplerDesc.label = {"Mip chain sampler", WGPU_STRLEN};
+        samplerDesc.addressModeU = WGPUAddressMode_ClampToEdge;
+        samplerDesc.addressModeV = WGPUAddressMode_ClampToEdge;
+        samplerDesc.addressModeW = WGPUAddressMode_ClampToEdge;
+        samplerDesc.magFilter = WGPUFilterMode_Linear;
+        samplerDesc.minFilter = WGPUFilterMode_Linear;
+        samplerDesc.mipmapFilter = WGPUMipmapFilterMode_Nearest;
+        samplerDesc.lodMinClamp = 0.0f;
+        samplerDesc.lodMaxClamp = 32.0f;
+        samplerDesc.maxAnisotropy = 1;
+        mipChainSampler = wgpuDeviceCreateSampler(device, &samplerDesc);
+    }
+    if (!mipChainShader || !mipChainPipelineLayout || !mipChainSampler) {
+        Log::Error(Event::Render, "WebGPU: failed to create the mip chain shader");
+        return nullptr;
+    }
+
+    WGPUColorTargetState colorTarget = {};
+    colorTarget.format = format;
+    colorTarget.writeMask = WGPUColorWriteMask_All;
+
+    WGPUFragmentState fragmentState = {};
+    fragmentState.module = mipChainShader;
+    fragmentState.entryPoint = {"fragmentMain", WGPU_STRLEN};
+    fragmentState.targetCount = 1;
+    fragmentState.targets = &colorTarget;
+
+    WGPURenderPipelineDescriptor pipelineDesc = {};
+    pipelineDesc.label = {"Mip chain pipeline", WGPU_STRLEN};
+    pipelineDesc.layout = mipChainPipelineLayout;
+    pipelineDesc.vertex.module = mipChainShader;
+    pipelineDesc.vertex.entryPoint = {"vertexMain", WGPU_STRLEN};
+    pipelineDesc.primitive.topology = WGPUPrimitiveTopology_TriangleList;
+    pipelineDesc.primitive.frontFace = WGPUFrontFace_CCW;
+    pipelineDesc.primitive.cullMode = WGPUCullMode_None;
+    pipelineDesc.multisample.count = 1;
+    pipelineDesc.multisample.mask = 0xFFFFFFFF;
+    pipelineDesc.fragment = &fragmentState;
+
+    entry.pipeline = wgpuDeviceCreateRenderPipeline(device, &pipelineDesc);
+    if (!entry.pipeline) {
+        Log::Error(Event::Render, "WebGPU: failed to create the mip chain pipeline");
+        return nullptr;
+    }
+    entry.bindGroupLayout = mipChainBindGroupLayout;
+    entry.sampler = mipChainSampler;
+    return &entry;
 }
 
 void Context::releaseClipMaskBindGroups() {
@@ -134,13 +274,21 @@ gfx::ShaderProgramBasePtr Context::getGenericShader(gfx::ShaderRegistry& registr
     return std::static_pointer_cast<gfx::ShaderProgramBase>(std::move(shader));
 }
 
-TileLayerGroupPtr Context::createTileLayerGroup(int32_t layerIndex, std::size_t initialCapacity, std::string name) {
-    auto tileLayerGroup = std::make_shared<webgpu::TileLayerGroup>(layerIndex, initialCapacity, std::move(name));
+TileLayerGroupPtr Context::createTileLayerGroup(int32_t layerIndex,
+                                                std::size_t initialCapacity,
+                                                std::string name,
+                                                bool renderToTerrain) {
+    auto tileLayerGroup = std::make_shared<webgpu::TileLayerGroup>(
+        layerIndex, initialCapacity, std::move(name), renderToTerrain);
     return tileLayerGroup;
 }
 
-LayerGroupPtr Context::createLayerGroup(int32_t layerIndex, std::size_t initialCapacity, std::string name) {
-    auto layerGroup = std::make_shared<webgpu::LayerGroup>(layerIndex, initialCapacity, std::move(name));
+LayerGroupPtr Context::createLayerGroup(int32_t layerIndex,
+                                        std::size_t initialCapacity,
+                                        std::string name,
+                                        bool renderToTerrain) {
+    auto layerGroup = std::make_shared<webgpu::LayerGroup>(
+        layerIndex, initialCapacity, std::move(name), renderToTerrain);
     return layerGroup;
 }
 
@@ -152,8 +300,10 @@ gfx::DynamicTexturePtr Context::createDynamicTexture(Size size, gfx::TexturePixe
     return std::make_shared<DynamicTexture>(*this, size, pixelType);
 }
 
-RenderTargetPtr Context::createRenderTarget(const Size size, const gfx::TextureChannelDataType type) {
-    return std::make_shared<RenderTarget>(*this, size, type);
+RenderTargetPtr Context::createRenderTarget(const Size size,
+                                            const gfx::TextureChannelDataType type,
+                                            const bool stencil) {
+    return std::make_shared<RenderTarget>(*this, size, type, stencil);
 }
 
 void Context::resetState(gfx::DepthMode, gfx::ColorMode) {
@@ -271,6 +421,24 @@ const BufferResource& Context::getTileIndexBuffer() {
         tileIndexBuffer = createBuffer(indices.data(), indices.bytes(), usage, true, true);
     }
     return *tileIndexBuffer;
+}
+
+// Fallback texture for shader-declared but unbound texture slots (mirrors Vulkan's
+// getDummyTexture). WebGPU requires every bind group a pipeline declares to be set
+// on each draw, so an optional/unbound texture binding must still receive a valid
+// texture and sampler. Its contents are never sampled (shaders guard on a flag), so
+// a 1x1 texture is sufficient.
+const std::shared_ptr<Texture2D>& Context::getDummyTexture() {
+    if (!dummyTexture) {
+        auto image = std::make_shared<PremultipliedImage>(Size{1, 1});
+        std::memset(image->data.get(), 0, image->bytes());
+        dummyTexture = std::make_shared<Texture2D>(*this);
+        dummyTexture->setImage(image);
+        dummyTexture->setSamplerConfiguration({.filter = gfx::TextureFilterType::Nearest,
+                                               .wrapU = gfx::TextureWrapType::Clamp,
+                                               .wrapV = gfx::TextureWrapType::Clamp});
+    }
+    return dummyTexture;
 }
 
 bool Context::renderTileClippingMasks(gfx::RenderPass& renderPass,

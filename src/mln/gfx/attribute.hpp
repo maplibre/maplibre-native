@@ -120,11 +120,14 @@ public:
     const VertexBufferResource* vertexBufferResource;
     uint32_t vertexOffset;
     uint32_t bufferIndex;
+    // Attribute advance rate: 0 (default) = one value per vertex; 1 = one value per
+    // instance (glVertexAttribDivisor), for instanced draws.
+    uint32_t divisor = 0;
 
     friend bool operator==(const AttributeBinding& lhs, const AttributeBinding& rhs) {
         return lhs.attribute == rhs.attribute && lhs.vertexStride == rhs.vertexStride &&
                lhs.vertexBufferResource == rhs.vertexBufferResource && lhs.vertexOffset == rhs.vertexOffset &&
-               lhs.bufferIndex == rhs.bufferIndex;
+               lhs.bufferIndex == rhs.bufferIndex && lhs.divisor == rhs.divisor;
     }
 
     bool operator!=(const AttributeBinding& rhs) const { return !(*this == rhs); }
@@ -191,6 +194,18 @@ struct MBGL_VERTEX_ALIGN VertexType<A1, A2, A3, A4, A5, A6> {
     typename A4::Value a4;
     typename A5::Value a5;
     typename A6::Value a6;
+};
+
+template <class A1, class A2, class A3, class A4, class A5, class A6, class A7>
+struct MBGL_VERTEX_ALIGN VertexType<A1, A2, A3, A4, A5, A6, A7> {
+    using Type = VertexType<A1, A2, A3, A4, A5, A6, A7>;
+    typename A1::Value a1;
+    typename A2::Value a2;
+    typename A3::Value a3;
+    typename A4::Value a4;
+    typename A5::Value a5;
+    typename A6::Value a6;
+    typename A7::Value a7;
 };
 
 template <class>

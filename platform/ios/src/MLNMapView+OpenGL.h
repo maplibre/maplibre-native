@@ -25,6 +25,8 @@ private:
   // Implementation of mln::gfx::RendererBackend
 public:
   mln::gfx::Renderable& getDefaultRenderable() override { return *this; }
+  // The map view is not opaque unless the app makes it so (-[MLNMapView setOpaque:])
+  bool showsThroughClear() const override { return !viewOpaque; }
 
 private:
   void activate() override;
@@ -54,4 +56,7 @@ public:
   void layoutChanged() override;
   MLNBackendResource* getObject() override;
   // End implementation of MLNMapViewImpl
+
+private:
+  bool viewOpaque = false;
 };
