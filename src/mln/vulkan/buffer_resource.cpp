@@ -91,7 +91,8 @@ BufferResource::BufferResource(
 
     allocationInfo.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
     allocationInfo.requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-    allocationInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+    // Prefer a HOST_CACHED memory type and skip buffer reads if possible
+    allocationInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
 
     bufferAllocation = std::make_shared<BufferAllocation>(allocator);
     if (!bufferAllocation->create(allocationInfo, bufferInfo)) {
@@ -201,7 +202,10 @@ void BufferResource::update(const void* newData, std::size_t updateSize, std::si
 
     uint8_t* data = static_cast<uint8_t*>(bufferAllocation->mappedBuffer) + getVulkanBufferOffset() + offset;
 
-    const bool unchanged = memcmp(data, newData, updateSize) == 0;
+    VkMemoryAllocateFlags props;
+    vmaGetAllocationMemoryProperties(context.getBackend().getAllocator(), bufferAllocation->allocation, &props);
+
+    const bool unchanged = (props & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) && memcmp(data, newData, updateSize) == 0;
     if (unchanged) {
         // A new buffer has no version yet. Its memory may be reused and already hold these bytes, so it still has to
         // take a version, or the other windows are never updated from this one.
