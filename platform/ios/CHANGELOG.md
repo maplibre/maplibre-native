@@ -4,6 +4,7 @@ MapLibre welcomes participation and contributions from everyone. Please read [`M
 
 ## main
 
+- With 3D terrain, the map now keeps its center on the ground by default, so the camera no longer ends up inside a mountain. The free-camera and eye-position calls, and camera moves that give a center altitude, have the center put back on the ground; turn `MLNMapView.centerClampedToGround` off to place the camera yourself. The higher camera sees more terrain, so replaying a camera path planned for a sea-level center draws more and can run much slower ([#5223](https://github.com/maplibre/maplibre-native/pull/5223)).
 - With a custom style layer (`MLNCustomStyleLayer`) or a plug-in layer drawn after fill extrusions and before symbol layers, or one that turns on culling itself, labels are no longer drawn with half of every glyph missing. The Metal render pass forgot the cull mode it had set when it handed the encoder to the layer, and the labels after it kept the back-face culling of the extrusions.
 - With 3D terrain on, an `MLNImageSource` given a new image or new corners shows the change on the terrain at once, instead of keeping its first image.
 - With 3D terrain, a map pitched at or just under the level-of-detail pitch threshold (60 degrees) no longer shows the sky through the far corners of the view. Such a view needs more mesh tiles than the load mode's cap when the mesh is no deeper than the DEM, and the farthest were dropped.

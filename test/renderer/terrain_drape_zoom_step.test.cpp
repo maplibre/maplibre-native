@@ -157,6 +157,9 @@ TEST(TerrainDrape, CrossingALevelMatchesFreshTerrainDrawables) {
     MapAdapter map(
         frontend, observer, fileSource, MapOptions().withMapMode(MapMode::Continuous).withSize(frontend.getSize()));
     map.setTerrainLoadMode(TerrainLoadMode::Balanced);
+    // The camera stays where the test puts it; a center that rode the ground would end this view
+    // somewhere else after an ease than after a jump.
+    map.setCenterClampedToGround(false);
     map.setBounds(BoundOptions().withMaxPitch(85.0));
     map.getStyle().loadJSON(stepStyle);
 

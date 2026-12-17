@@ -163,7 +163,8 @@ struct TestMetadata {
     mln::MapMode mapMode = mln::MapMode::Static;
     mln::MapDebugOptions debug = mln::MapDebugOptions::NoDebug;
     mln::TerrainSkirtLength terrainSkirtLength = mln::TerrainSkirtLength::Auto;
-    // Map::setCenterClampedToGround; gl-js has it on by default, native off.
+    // Map::setCenterClampedToGround. The map has it on by default; render tests start with it off
+    // unless a test asks for it, since their expected images were made with the center at sea level.
     bool centerClampedToGround = false;
     bool crossSourceCollisions = true;
     bool axonometric = false;

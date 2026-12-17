@@ -311,7 +311,7 @@ class TerrainTestOptions(
 
     // Debug: the native above-ground clearance log (ABOVE-GROUND ...). Off by default and gated in
     // the renderer, so the per-frame elevation sampling only runs while this is on.
-    private fun setCenterClamped(on: Boolean) {
+    fun setCenterClamped(on: Boolean) {
         if (centerClampedToGround == on) return
         centerClampedToGround = on
         map?.setCenterClampedToGround(on)
