@@ -10,18 +10,15 @@ namespace shaders {
 template <>
 struct ShaderSource<BuiltIn::FillShader, gfx::Backend::Type::WebGPU> {
     static constexpr const char* name = "FillShader";
-    static const std::array<AttributeInfo, 3> attributes;
+    static const std::array<AttributeInfo, 2> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 0> textures;
 
     static constexpr const char* vertex = R"(
 struct VertexInput {
     @location(0) position: vec2<i32>,
-#ifndef HAS_UNIFORM_u_color
-    @location(1) color: vec4<f32>,
-#endif
-#ifndef HAS_UNIFORM_u_opacity
-    @location(2) opacity: vec2<f32>,
+#ifdef MLN_FEATURE_INDEX
+    @location(1) feature_index: u32,
 #endif
 };
 
@@ -35,7 +32,7 @@ struct FillDrawableUBO {
     matrix: mat4x4<f32>,
     color_t: f32,
     opacity_t: f32,
-    pad1: f32,
+    feature_base: u32,
     pad2: f32,
 };
 
@@ -65,6 +62,9 @@ struct GlobalIndexUBO {
 
 @group(0) @binding(1) var<uniform> globalIndex: GlobalIndexUBO;
 @group(0) @binding(2) var<storage, read> drawableVector: array<FillDrawableUnionUBO>;
+#ifdef MLN_FEATURE_INDEX
+@group(0) @binding(3) var<storage, read> features: array<f32>;
+#endif
 @group(0) @binding(5) var<uniform> props: FillEvaluatedPropsUBO;
 
 @vertex
@@ -80,14 +80,14 @@ fn main(in: VertexInput) -> VertexOutput {
 #ifdef HAS_UNIFORM_u_color
     color = props.color;
 #else
-    color = unpack_mix_color(in.color, drawable.color_t);
+    color = unpack_mix_color(featureFloat4(drawable.feature_base, in.feature_index, MLN_FEATURE_color), drawable.color_t);
 #endif
 
     var opacity: f32;
 #ifdef HAS_UNIFORM_u_opacity
     opacity = props.opacity;
 #else
-    opacity = unpack_mix_float(in.opacity, drawable.opacity_t);
+    opacity = unpack_mix_float(featureFloat2(drawable.feature_base, in.feature_index, MLN_FEATURE_opacity), drawable.opacity_t);
 #endif
 
     out.color = color;
@@ -142,18 +142,15 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
 template <>
 struct ShaderSource<BuiltIn::FillOutlineShader, gfx::Backend::Type::WebGPU> {
     static constexpr const char* name = "FillOutlineShader";
-    static const std::array<AttributeInfo, 3> attributes;
+    static const std::array<AttributeInfo, 2> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 0> textures;
 
     static constexpr const char* vertex = R"(
 struct VertexInput {
     @location(0) position: vec2<i32>,
-#ifndef HAS_UNIFORM_u_outline_color
-    @location(1) outline_color: vec4<f32>,
-#endif
-#ifndef HAS_UNIFORM_u_opacity
-    @location(2) opacity: vec2<f32>,
+#ifdef MLN_FEATURE_INDEX
+    @location(1) feature_index: u32,
 #endif
 };
 
@@ -168,7 +165,7 @@ struct FillOutlineDrawableUBO {
     matrix: mat4x4<f32>,
     outline_color_t: f32,
     opacity_t: f32,
-    pad1: f32,
+    feature_base: u32,
     pad2: f32,
 };
 
@@ -207,6 +204,9 @@ struct GlobalIndexUBO {
 @group(0) @binding(0) var<uniform> paintParams: GlobalPaintParamsUBO;
 @group(0) @binding(1) var<uniform> globalIndex: GlobalIndexUBO;
 @group(0) @binding(2) var<storage, read> drawableVector: array<FillOutlineDrawableUnionUBO>;
+#ifdef MLN_FEATURE_INDEX
+@group(0) @binding(3) var<storage, read> features: array<f32>;
+#endif
 @group(0) @binding(5) var<uniform> props: FillOutlineEvaluatedPropsUBO;
 
 @vertex
@@ -225,14 +225,14 @@ fn main(in: VertexInput) -> VertexOutput {
 #ifdef HAS_UNIFORM_u_outline_color
     color = props.outline_color;
 #else
-    color = unpack_mix_color(in.outline_color, drawable.outline_color_t);
+    color = unpack_mix_color(featureFloat4(drawable.feature_base, in.feature_index, MLN_FEATURE_outline_color), drawable.outline_color_t);
 #endif
 
     var opacity: f32;
 #ifdef HAS_UNIFORM_u_opacity
     opacity = props.opacity;
 #else
-    opacity = unpack_mix_float(in.opacity, drawable.opacity_t);
+    opacity = unpack_mix_float(featureFloat2(drawable.feature_base, in.feature_index, MLN_FEATURE_opacity), drawable.opacity_t);
 #endif
 
     out.color = color;
@@ -284,24 +284,15 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
 template <>
 struct ShaderSource<BuiltIn::FillPatternShader, gfx::Backend::Type::WebGPU> {
     static constexpr const char* name = "FillPatternShader";
-    static const std::array<AttributeInfo, 5> attributes;
+    static const std::array<AttributeInfo, 2> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 1> textures;
 
     static constexpr const char* vertex = R"(
 struct VertexInput {
     @location(4) position: vec2<i32>,
-#ifndef HAS_UNIFORM_u_color
-    @location(5) color: vec4<f32>,
-#endif
-#ifndef HAS_UNIFORM_u_opacity
-    @location(6) opacity: vec2<f32>,
-#endif
-#ifndef HAS_UNIFORM_u_pattern_from
-    @location(7) pattern_from: vec4<u32>,
-#endif
-#ifndef HAS_UNIFORM_u_pattern_to
-    @location(8) pattern_to: vec4<u32>,
+#ifdef MLN_FEATURE_INDEX
+    @location(5) feature_index: u32,
 #endif
 };
 
@@ -312,14 +303,14 @@ struct VertexOutput {
 #ifndef HAS_UNIFORM_u_color
     @location(2) color: vec4<f32>,
 #endif
-#ifndef HAS_UNIFORM_u_opacity
-    @location(3) opacity: f32,
-#endif
 #ifndef HAS_UNIFORM_u_pattern_from
-    @location(4) pattern_from: vec4<f32>,
+    @location(3) pattern_from: vec4<f32>,
 #endif
 #ifndef HAS_UNIFORM_u_pattern_to
-    @location(5) pattern_to: vec4<f32>,
+    @location(4) pattern_to: vec4<f32>,
+#endif
+#ifndef HAS_UNIFORM_u_opacity
+    @location(5) opacity: f32,
 #endif
 };
 
@@ -332,7 +323,7 @@ struct FillPatternDrawableUBO {
     pattern_to_t: f32,
     opacity_t: f32,
     color_t: f32,
-    pad1: f32,
+    feature_base: u32,
     pad2: f32,
     pad3: f32,
 };
@@ -377,6 +368,9 @@ struct GlobalIndexUBO {
 
 @group(0) @binding(0) var<uniform> paintParams: GlobalPaintParamsUBO;
 @group(0) @binding(2) var<storage, read> drawableVector: array<FillPatternDrawableUBO>;
+#ifdef MLN_FEATURE_INDEX
+@group(0) @binding(3) var<storage, read> features: array<f32>;
+#endif
 @group(0) @binding(4) var<storage, read> tilePropsVector: array<FillPatternTilePropsUBO>;
 @group(0) @binding(5) var<uniform> props: FillEvaluatedPropsUBO;
 @group(0) @binding(1) var<uniform> globalIndex: GlobalIndexUBO;
@@ -392,14 +386,14 @@ fn main(in: VertexInput) -> VertexOutput {
 #ifdef HAS_UNIFORM_u_pattern_from
     pattern_from = tileProps.pattern_from;
 #else
-    pattern_from = vec4<f32>(in.pattern_from);
+    pattern_from = featureFloat4(drawable.feature_base, in.feature_index, MLN_FEATURE_pattern_from);
 #endif
 
     var pattern_to: vec4<f32>;
 #ifdef HAS_UNIFORM_u_pattern_to
     pattern_to = tileProps.pattern_to;
 #else
-    pattern_to = vec4<f32>(in.pattern_to);
+    pattern_to = featureFloat4(drawable.feature_base, in.feature_index, MLN_FEATURE_pattern_to);
 #endif
 
     let pattern_tl_a = pattern_from.xy;
@@ -439,16 +433,16 @@ fn main(in: VertexInput) -> VertexOutput {
         pos
     );
 #ifndef HAS_UNIFORM_u_color
-    out.color = unpack_mix_color(in.color, drawable.color_t);
-#endif
-#ifndef HAS_UNIFORM_u_opacity
-    out.opacity = unpack_mix_float(in.opacity, drawable.opacity_t);
+    out.color = unpack_mix_color(featureFloat4(drawable.feature_base, in.feature_index, MLN_FEATURE_color), drawable.color_t);
 #endif
 #ifndef HAS_UNIFORM_u_pattern_from
     out.pattern_from = pattern_from;
 #endif
 #ifndef HAS_UNIFORM_u_pattern_to
     out.pattern_to = pattern_to;
+#endif
+#ifndef HAS_UNIFORM_u_opacity
+    out.opacity = unpack_mix_float(featureFloat2(drawable.feature_base, in.feature_index, MLN_FEATURE_opacity), drawable.opacity_t);
 #endif
 
     return out;
@@ -462,14 +456,14 @@ struct FragmentInput {
 #ifndef HAS_UNIFORM_u_color
     @location(2) color: vec4<f32>,
 #endif
-#ifndef HAS_UNIFORM_u_opacity
-    @location(3) opacity: f32,
-#endif
 #ifndef HAS_UNIFORM_u_pattern_from
-    @location(4) pattern_from: vec4<f32>,
+    @location(3) pattern_from: vec4<f32>,
 #endif
 #ifndef HAS_UNIFORM_u_pattern_to
-    @location(5) pattern_to: vec4<f32>,
+    @location(4) pattern_to: vec4<f32>,
+#endif
+#ifndef HAS_UNIFORM_u_opacity
+    @location(5) opacity: f32,
 #endif
 };
 
@@ -509,20 +503,6 @@ struct GlobalIndexUBO {
 fn main(in: FragmentInput) -> @location(0) vec4<f32> {
     let tileProps = tilePropsVector[globalIndex.value];
 
-    let color =
-#ifdef HAS_UNIFORM_u_color
-        props.color;
-#else
-        in.color;
-#endif
-
-    let opacity =
-#ifdef HAS_UNIFORM_u_opacity
-        props.opacity;
-#else
-        in.opacity;
-#endif
-
     let pattern_from =
 #ifdef HAS_UNIFORM_u_pattern_from
         tileProps.pattern_from;
@@ -553,6 +533,20 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
     let color_b = textureSample(pattern_texture, texture_sampler, pos_b);
 
     // Mix patterns and apply opacity
+    let opacity =
+#ifdef HAS_UNIFORM_u_opacity
+        props.opacity;
+#else
+        in.opacity;
+#endif
+
+    let color =
+#ifdef HAS_UNIFORM_u_color
+        props.color;
+#else
+        in.color;
+#endif
+
     if (tileProps.sdf > 0.5) {
         let sdf_edge = (256.0 - 64.0) / 256.0;
         let sdf_gamma_a = max(fwidth(color_a.a) * 0.5, 1.0 / 255.0 / 16.0);
@@ -569,24 +563,15 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
 template <>
 struct ShaderSource<BuiltIn::FillOutlinePatternShader, gfx::Backend::Type::WebGPU> {
     static constexpr const char* name = "FillOutlinePatternShader";
-    static const std::array<AttributeInfo, 5> attributes;
+    static const std::array<AttributeInfo, 2> attributes;
     static constexpr std::array<AttributeInfo, 0> instanceAttributes{};
     static const std::array<TextureInfo, 1> textures;
 
     static constexpr const char* vertex = R"(
 struct VertexInput {
     @location(4) position: vec2<i32>,
-#ifndef HAS_UNIFORM_u_color
-    @location(5) color: vec4<f32>,
-#endif
-#ifndef HAS_UNIFORM_u_opacity
-    @location(6) opacity: vec2<f32>,
-#endif
-#ifndef HAS_UNIFORM_u_pattern_from
-    @location(7) pattern_from: vec4<u32>,
-#endif
-#ifndef HAS_UNIFORM_u_pattern_to
-    @location(8) pattern_to: vec4<u32>,
+#ifdef MLN_FEATURE_INDEX
+    @location(5) feature_index: u32,
 #endif
 };
 
@@ -598,14 +583,14 @@ struct VertexOutput {
 #ifndef HAS_UNIFORM_u_color
     @location(3) color: vec4<f32>,
 #endif
-#ifndef HAS_UNIFORM_u_opacity
-    @location(4) opacity: f32,
-#endif
 #ifndef HAS_UNIFORM_u_pattern_from
-    @location(5) pattern_from: vec4<f32>,
+    @location(4) pattern_from: vec4<f32>,
 #endif
 #ifndef HAS_UNIFORM_u_pattern_to
-    @location(6) pattern_to: vec4<f32>,
+    @location(5) pattern_to: vec4<f32>,
+#endif
+#ifndef HAS_UNIFORM_u_opacity
+    @location(6) opacity: f32,
 #endif
 };
 
@@ -618,7 +603,7 @@ struct FillOutlinePatternDrawableUBO {
     pattern_to_t: f32,
     opacity_t: f32,
     color_t: f32,
-    pad1: f32,
+    feature_base: u32,
     pad2: f32,
     pad3: f32,
 };
@@ -663,6 +648,9 @@ struct GlobalIndexUBO {
 
 @group(0) @binding(0) var<uniform> paintParams: GlobalPaintParamsUBO;
 @group(0) @binding(2) var<storage, read> drawableVector: array<FillOutlinePatternDrawableUBO>;
+#ifdef MLN_FEATURE_INDEX
+@group(0) @binding(3) var<storage, read> features: array<f32>;
+#endif
 @group(0) @binding(4) var<storage, read> tilePropsVector: array<FillOutlinePatternTilePropsUBO>;
 @group(0) @binding(5) var<uniform> props: FillEvaluatedPropsUBO;
 @group(0) @binding(1) var<uniform> globalIndex: GlobalIndexUBO;
@@ -678,14 +666,14 @@ fn main(in: VertexInput) -> VertexOutput {
 #ifdef HAS_UNIFORM_u_pattern_from
     pattern_from = tileProps.pattern_from;
 #else
-    pattern_from = vec4<f32>(in.pattern_from);
+    pattern_from = featureFloat4(drawable.feature_base, in.feature_index, MLN_FEATURE_pattern_from);
 #endif
 
     var pattern_to: vec4<f32>;
 #ifdef HAS_UNIFORM_u_pattern_to
     pattern_to = tileProps.pattern_to;
 #else
-    pattern_to = vec4<f32>(in.pattern_to);
+    pattern_to = featureFloat4(drawable.feature_base, in.feature_index, MLN_FEATURE_pattern_to);
 #endif
 
     let pattern_tl_a = pattern_from.xy;
@@ -730,16 +718,16 @@ fn main(in: VertexInput) -> VertexOutput {
     // Fragment positions use a top-left origin, while NDC Y points up.
     out.v_pos = (ndcXY * vec2<f32>(1.0, -1.0) + vec2<f32>(1.0, 1.0)) * 0.5 * paintParams.world_size;
 #ifndef HAS_UNIFORM_u_color
-    out.color = unpack_mix_color(in.color, drawable.color_t);
-#endif
-#ifndef HAS_UNIFORM_u_opacity
-    out.opacity = unpack_mix_float(in.opacity, drawable.opacity_t);
+    out.color = unpack_mix_color(featureFloat4(drawable.feature_base, in.feature_index, MLN_FEATURE_color), drawable.color_t);
 #endif
 #ifndef HAS_UNIFORM_u_pattern_from
     out.pattern_from = pattern_from;
 #endif
 #ifndef HAS_UNIFORM_u_pattern_to
     out.pattern_to = pattern_to;
+#endif
+#ifndef HAS_UNIFORM_u_opacity
+    out.opacity = unpack_mix_float(featureFloat2(drawable.feature_base, in.feature_index, MLN_FEATURE_opacity), drawable.opacity_t);
 #endif
 
     return out;
@@ -755,14 +743,14 @@ struct FragmentInput {
 #ifndef HAS_UNIFORM_u_color
     @location(3) color: vec4<f32>,
 #endif
-#ifndef HAS_UNIFORM_u_opacity
-    @location(4) opacity: f32,
-#endif
 #ifndef HAS_UNIFORM_u_pattern_from
-    @location(5) pattern_from: vec4<f32>,
+    @location(4) pattern_from: vec4<f32>,
 #endif
 #ifndef HAS_UNIFORM_u_pattern_to
-    @location(6) pattern_to: vec4<f32>,
+    @location(5) pattern_to: vec4<f32>,
+#endif
+#ifndef HAS_UNIFORM_u_opacity
+    @location(6) opacity: f32,
 #endif
 };
 
@@ -802,20 +790,6 @@ struct GlobalIndexUBO {
 fn main(in: FragmentInput) -> @location(0) vec4<f32> {
     let tileProps = tilePropsVector[globalIndex.value];
 
-    let color =
-#ifdef HAS_UNIFORM_u_color
-        props.color;
-#else
-        in.color;
-#endif
-
-    let opacity =
-#ifdef HAS_UNIFORM_u_opacity
-        props.opacity;
-#else
-        in.opacity;
-#endif
-
     let pattern_from =
 #ifdef HAS_UNIFORM_u_pattern_from
         tileProps.pattern_from;
@@ -846,6 +820,20 @@ fn main(in: FragmentInput) -> @location(0) vec4<f32> {
     let color_b = textureSample(pattern_texture, texture_sampler, pos_b);
 
     // Mix patterns and apply opacity
+    let opacity =
+#ifdef HAS_UNIFORM_u_opacity
+        props.opacity;
+#else
+        in.opacity;
+#endif
+
+    let color =
+#ifdef HAS_UNIFORM_u_color
+        props.color;
+#else
+        in.color;
+#endif
+
     let dist = length(in.v_pos - in.position.xy);
     let alpha = 1.0 - smoothstep(0.0, 1.0, dist);
 
