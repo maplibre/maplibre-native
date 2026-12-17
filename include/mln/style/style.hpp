@@ -20,6 +20,7 @@ namespace style {
 
 class Light;
 class Terrain;
+class Sky;
 class Source;
 class Layer;
 
@@ -56,6 +57,14 @@ public:
     const Terrain* getTerrain() const;
 
     void setTerrain(std::unique_ptr<Terrain>);
+
+    // Sky: the style's root `sky`, or null when it has none. With no sky nothing is drawn above
+    // the horizon and the terrain has no fog.
+    Sky* getSky();
+    const Sky* getSky() const;
+
+    void setSky(std::unique_ptr<Sky>);
+
     // Global state, used by the "global-state" expression.
     // Setting a null value resets the property to the default defined in the
     // style's root "state" property (or null if there is none).

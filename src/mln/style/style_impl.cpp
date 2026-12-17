@@ -129,6 +129,8 @@ void Style::Impl::parse(const std::string& json_) {
 
     setLight(std::make_unique<Light>(parser.light));
 
+    setSky(parser.sky ? std::make_unique<Sky>(*parser.sky) : nullptr);
+
     if (parser.terrain) {
         setTerrain(std::make_unique<Terrain>(*parser.terrain));
     } else {
@@ -360,6 +362,25 @@ Terrain* Style::Impl::getTerrain() const {
     return terrain.get();
 }
 
+void Style::Impl::setSky(std::unique_ptr<Sky> sky_) {
+    sky = std::move(sky_);
+    if (sky) {
+        sky->setObserver(this);
+    }
+    observer->onUpdate();
+}
+
+Sky* Style::Impl::getSky() const {
+    return sky.get();
+}
+
+std::optional<Immutable<Sky::Impl>> Style::Impl::getSkyImpl() const {
+    if (!sky) {
+        return std::nullopt;
+    }
+    return sky->impl;
+}
+
 std::string Style::Impl::getName() const {
     return name;
 }
@@ -536,6 +557,10 @@ void Style::Impl::onLightChanged(const Light&) {
 }
 
 void Style::Impl::onTerrainChanged(const Terrain&) {
+    observer->onUpdate();
+}
+
+void Style::Impl::onSkyChanged(const Sky&) {
     observer->onUpdate();
 }
 
