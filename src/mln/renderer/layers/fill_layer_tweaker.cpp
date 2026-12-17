@@ -15,6 +15,7 @@
 #include <mln/shaders/fill_layer_ubo.hpp>
 #include <mln/style/layers/fill_layer_properties.hpp>
 #include <mln/util/convert.hpp>
+#include <mln/util/projection.hpp>
 #include <mln/util/std.hpp>
 
 namespace mln {
@@ -42,13 +43,9 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
             .color = evaluated.get<FillColor>().constantOr(FillColor::defaultValue()),
             .outline_color = evaluated.get<FillOutlineColor>().constantOr(FillOutlineColor::defaultValue()),
             .opacity = evaluated.get<FillOpacity>().constantOr(FillOpacity::defaultValue()),
-            .rounded_corner_distance = evaluated.get<FillRoundedCornerDistance>(),
             .fade = crossfade.t,
             .from_scale = crossfade.fromScale,
-            .to_scale = crossfade.toScale,
-            .pad1 = 0,
-            .pad2 = 0,
-            .pad3 = 0};
+            .to_scale = crossfade.toScale};
         context.emplaceOrUpdateUniformBuffer(evaluatedPropsUniformBuffer, &propsUBO);
         propertiesUpdated = false;
     }
@@ -59,6 +56,7 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
     const auto anchor = evaluated.get<FillTranslateAnchor>();
     const auto zoom = static_cast<float>(parameters.state.getZoom());
     const auto intZoom = parameters.state.getIntegerZoom();
+    const auto roundedCornerDistanceInMeters = evaluated.get<FillRoundedCornerDistance>();
 
 #if MLN_UBO_CONSOLIDATION
     int i = 0;
@@ -108,6 +106,13 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
             textureSize = tex->getSize();
         }
 
+        float roundedCornerDistance = 0;
+        if (roundedCornerDistanceInMeters > 0) {
+            const double latitude = LatLngBounds(tileID.canonical).center().latitude();
+            const double tileUnitsPerMeter = Projection::getTileUnitsPerMeterAtLatitude(latitude, tileID.canonical.z);
+            roundedCornerDistance = static_cast<float>(roundedCornerDistanceInMeters * tileUnitsPerMeter);
+        }
+
 #if !MLN_UBO_CONSOLIDATION
         auto& drawableUniforms = drawable.mutableUniformBuffers();
 #endif
@@ -119,11 +124,11 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                 const FillDrawableUBO drawableUBO = {
 #endif
                     .matrix = util::cast<float>(matrix),
+                    .rounded_corner_distance = roundedCornerDistance,
 
                     .color_t = std::get<0>(binders->get<FillColor>()->interpolationFactor(zoom)),
                     .opacity_t = std::get<0>(binders->get<FillOpacity>()->interpolationFactor(zoom)),
-                    .pad1 = 0,
-                    .pad2 = 0
+                    .pad1 = 0
                 };
 
 #if !MLN_UBO_CONSOLIDATION
@@ -161,14 +166,14 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
 
                     .pixel_coord_lower = {static_cast<float>(pixelX & 0xFFFF), static_cast<float>(pixelY & 0xFFFF)},
                     .tile_ratio = tileRatio,
+                    .rounded_corner_distance = roundedCornerDistance,
 
                     .pattern_from_t = std::get<0>(binders->get<FillPattern>()->interpolationFactor(zoom)),
                     .pattern_to_t = std::get<0>(binders->get<FillPattern>()->interpolationFactor(zoom)),
                     .opacity_t = std::get<0>(binders->get<FillOpacity>()->interpolationFactor(zoom)),
                     .color_t = std::get<0>(binders->get<FillColor>()->interpolationFactor(zoom)),
                     .pad1 = 0,
-                    .pad2 = 0,
-                    .pad3 = 0
+                    .pad2 = 0
                 };
 
 #if MLN_UBO_CONSOLIDATION
@@ -181,7 +186,7 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .pattern_to = patternPosB ? util::cast<float>(patternPosB->tlbr()) : std::array<float, 4>{0},
 
                     .texsize = {static_cast<float>(textureSize.width), static_cast<float>(textureSize.height)},
-                    .sdf = sdfPattern, .pad2 = 0
+                    .sdf = sdfPattern, .pad1 = 0
                 };
 
 #if !MLN_UBO_CONSOLIDATION
@@ -221,7 +226,7 @@ void FillLayerTweaker::execute(LayerGroupBase& layerGroup, const PaintParameters
                     .pattern_to = patternPosB ? util::cast<float>(patternPosB->tlbr()) : std::array<float, 4>{0},
 
                     .texsize = {static_cast<float>(textureSize.width), static_cast<float>(textureSize.height)},
-                    .sdf = sdfPattern, .pad2 = 0
+                    .sdf = sdfPattern, .pad1 = 0
                 };
 
 #if !MLN_UBO_CONSOLIDATION

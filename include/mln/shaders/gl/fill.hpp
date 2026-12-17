@@ -10,24 +10,20 @@ struct ShaderSource<BuiltIn::FillShader, gfx::Backend::Type::OpenGL> {
     static constexpr const char* name = "FillShader";
     static constexpr const char* vertex = R"(layout (std140) uniform FillDrawableUBO {
     highp mat4 u_matrix;
+    highp float u_rounded_corner_distance;
     // Interpolations
     highp float u_color_t;
     highp float u_opacity_t;
     lowp float drawable_pad1;
-    lowp float drawable_pad2;
 };
 
 layout (std140) uniform FillEvaluatedPropsUBO {
     highp vec4 u_color;
     highp vec4 u_outline_color;
     highp float u_opacity;
-    highp float u_rounded_corner_distance;
     highp float u_fade;
     highp float u_from_scale;
     highp float u_to_scale;
-    lowp float props_pad1;
-    lowp float props_pad2;
-    lowp float props_pad3;
 };
 
 layout (location = 0) in vec2 a_pos;
@@ -60,13 +56,9 @@ lowp float opacity = u_opacity;
     highp vec4 u_color;
     highp vec4 u_outline_color;
     highp float u_opacity;
-    highp float u_rounded_corner_distance;
     highp float u_fade;
     highp float u_from_scale;
     highp float u_to_scale;
-    lowp float props_pad1;
-    lowp float props_pad2;
-    lowp float props_pad3;
 };
 
 #ifndef HAS_UNIFORM_u_color

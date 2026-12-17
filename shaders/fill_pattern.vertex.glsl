@@ -15,6 +15,7 @@ layout (std140) uniform FillPatternDrawableUBO {
     highp vec2 u_pixel_coord_upper;
     highp vec2 u_pixel_coord_lower;
     highp float u_tile_ratio;
+    highp float u_rounded_corner_distance;
     // Interpolations
     highp float u_pattern_from_t;
     highp float u_pattern_to_t;
@@ -22,7 +23,6 @@ layout (std140) uniform FillPatternDrawableUBO {
     highp float u_color_t;
     lowp float drawable_pad1;
     lowp float drawable_pad2;
-    lowp float drawable_pad3;
 };
 
 layout (std140) uniform FillPatternTilePropsUBO {
@@ -30,20 +30,16 @@ layout (std140) uniform FillPatternTilePropsUBO {
     highp vec4 u_pattern_to;
     highp vec2 u_texsize;
     lowp float u_sdf;
-    lowp float tileprops_pad2;
+    lowp float tileprops_pad1;
 };
 
 layout (std140) uniform FillEvaluatedPropsUBO {
     highp vec4 u_color;
     highp vec4 u_outline_color;
     highp float u_opacity;
-    highp float u_rounded_corner_distance;
     highp float u_fade;
     highp float u_from_scale;
     highp float u_to_scale;
-    lowp float props_pad1;
-    lowp float props_pad2;
-    lowp float props_pad3;
 };
 
 layout (location = 0) in vec2 a_pos;

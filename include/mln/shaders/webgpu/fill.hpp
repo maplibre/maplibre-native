@@ -33,10 +33,10 @@ struct VertexOutput {
 
 struct FillDrawableUBO {
     matrix: mat4x4<f32>,
+    rounded_corner_distance: f32,
     color_t: f32,
     opacity_t: f32,
     pad1: f32,
-    pad2: f32,
 };
 
 struct FillDrawableUnionUBO {
@@ -49,13 +49,9 @@ struct FillEvaluatedPropsUBO {
     color: vec4<f32>,
     outline_color: vec4<f32>,
     opacity: f32,
-    rounded_corner_distance: f32,
     fade: f32,
     from_scale: f32,
     to_scale: f32,
-    pad1: f32,
-    pad2: f32,
-    pad3: f32,
 };
 
 struct GlobalIndexUBO {
@@ -102,13 +98,9 @@ struct FillEvaluatedPropsUBO {
     color: vec4<f32>,
     outline_color: vec4<f32>,
     opacity: f32,
-    rounded_corner_distance: f32,
     fade: f32,
     from_scale: f32,
     to_scale: f32,
-    pad1: f32,
-    pad2: f32,
-    pad3: f32,
 };
 
 @group(0) @binding(5) var<uniform> props: FillEvaluatedPropsUBO;
@@ -328,13 +320,13 @@ struct FillPatternDrawableUBO {
     pixel_coord_upper: vec2<f32>,
     pixel_coord_lower: vec2<f32>,
     tile_ratio: f32,
+    rounded_corner_distance: f32,
     pattern_from_t: f32,
     pattern_to_t: f32,
     opacity_t: f32,
     color_t: f32,
     pad1: f32,
     pad2: f32,
-    pad3: f32,
 };
 
 struct FillPatternTilePropsUBO {
@@ -342,20 +334,16 @@ struct FillPatternTilePropsUBO {
     pattern_to: vec4<f32>,
     texsize: vec2<f32>,
     sdf: f32,
-    pad2: f32,
+    pad1: f32,
 };
 
 struct FillEvaluatedPropsUBO {
     color: vec4<f32>,
     outline_color: vec4<f32>,
     opacity: f32,
-    rounded_corner_distance: f32,
     fade: f32,
     from_scale: f32,
     to_scale: f32,
-    pad1: f32,
-    pad2: f32,
-    pad3: f32,
 };
 
 struct GlobalPaintParamsUBO {
@@ -478,20 +466,16 @@ struct FillPatternTilePropsUBO {
     pattern_to: vec4<f32>,
     texsize: vec2<f32>,
     sdf: f32,
-    pad2: f32,
+    pad1: f32,
 };
 
 struct FillEvaluatedPropsUBO {
     color: vec4<f32>,
     outline_color: vec4<f32>,
     opacity: f32,
-    rounded_corner_distance: f32,
     fade: f32,
     from_scale: f32,
     to_scale: f32,
-    pad1: f32,
-    pad2: f32,
-    pad3: f32,
 };
 
 struct GlobalIndexUBO {
@@ -635,13 +619,9 @@ struct FillEvaluatedPropsUBO {
     color: vec4<f32>,
     outline_color: vec4<f32>,
     opacity: f32,
-    rounded_corner_distance: f32,
     fade: f32,
     from_scale: f32,
     to_scale: f32,
-    pad1: f32,
-    pad2: f32,
-    pad3: f32,
 };
 
 struct GlobalPaintParamsUBO {
@@ -778,13 +758,9 @@ struct FillEvaluatedPropsUBO {
     color: vec4<f32>,
     outline_color: vec4<f32>,
     opacity: f32,
-    rounded_corner_distance: f32,
     fade: f32,
     from_scale: f32,
     to_scale: f32,
-    pad1: f32,
-    pad2: f32,
-    pad3: f32,
 };
 
 struct GlobalIndexUBO {
@@ -969,13 +945,9 @@ struct FillEvaluatedPropsUBO {
     color: vec4<f32>,
     outline_color: vec4<f32>,
     opacity: f32,
-    rounded_corner_distance: f32,
     fade: f32,
     from_scale: f32,
     to_scale: f32,
-    pad1: f32,
-    pad2: f32,
-    pad3: f32,
 };
 
 struct GlobalPaintParamsUBO {
