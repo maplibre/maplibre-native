@@ -8,6 +8,10 @@ MapLibre welcomes participation and contributions from everyone. Please read [`M
 
 - Add `MLNPluginTypeStyleLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `MLNStyle` returns one for such a layer from the style JSON, and `-initWithIdentifier:type:source:error:` creates one to add at runtime. Set its properties by their style-spec names with `-setValue:forStyleProperty:error:`. Errors are reported with the new `MLNErrorCodeInvalidStyleLayer` ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
 
+### Bug fixes
+
+- Fix a revalidated resource reverting to stale data: when the server answered a must-revalidate request with a changed resource, the next `304 Not Modified` delivered the previously cached data again and stored it in the cache under the new ETag.
+
 ## 7.1.0
 
 ### Features

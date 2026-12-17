@@ -84,6 +84,18 @@ app.get('/revalidate-modified', function(req, res) {
 });
 
 
+app.get('/revalidate-changed', function(req, res) {
+    // The resource changed after the client cached it: the prior ETag gets the
+    // new data, the new ETag gets 304.
+    res.setHeader('Cache-Control', 'max-age=1, must-revalidate');
+    if (req.headers['if-none-match'] == 'changed') {
+        res.status(304).end();
+    } else {
+        res.setHeader('ETag', 'changed');
+        res.status(200).send('Changed value');
+    }
+});
+
 var revalidateEtagCounter = 1;
 app.get('/revalidate-etag', function(req, res) {
     res.setHeader('ETag', 'response-' + revalidateEtagCounter);

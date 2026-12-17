@@ -201,6 +201,45 @@ TEST(OnlineFileSource, TEST_REQUIRES_SERVER(RetryOnClockSkew)) {
     loop.run();
 }
 
+// MainResourceLoader passes the data of an expired must-revalidate cache entry
+// as priorData, to be delivered if the server answers 304. When the server
+// answers 200 instead, that data is superseded: a later 304 for the new ETag
+// must not deliver it, or the stale data is handed out (and cached) as the
+// response to the new ETag.
+TEST(OnlineFileSource, TEST_REQUIRES_SERVER(RevalidateChangedDropsPriorData)) {
+    util::RunLoop loop;
+    std::unique_ptr<FileSource> fs = std::make_unique<OnlineFileSource>(ResourceOptions::Default(), ClientOptions());
+
+    Resource resource{Resource::Unknown, "http://127.0.0.1:3000/revalidate-changed"};
+    resource.priorData = std::make_shared<std::string>("Prior value");
+    resource.priorEtag.emplace("prior");
+
+    int counter = 0;
+    std::unique_ptr<AsyncRequest> req = fs->request(resource, [&](Response res) {
+        switch (counter++) {
+            case 0: {
+                // The resource changed on the server: a 200 with the new data.
+                ASSERT_EQ(nullptr, res.error);
+                EXPECT_FALSE(res.notModified);
+                ASSERT_TRUE(res.data.get());
+                EXPECT_EQ("Changed value", *res.data);
+                ASSERT_TRUE(res.etag);
+                EXPECT_EQ("changed", *res.etag);
+            } break;
+            case 1: {
+                // The refresh with the new ETag is answered 304: nothing changed
+                // since the data delivered above.
+                ASSERT_EQ(nullptr, res.error);
+                EXPECT_TRUE(res.notModified);
+                EXPECT_FALSE(res.data.get()) << "304 delivered superseded prior data: " << *res.data;
+                loop.stop();
+            } break;
+        }
+    });
+
+    loop.run();
+}
+
 TEST(OnlineFileSource, TEST_REQUIRES_SERVER(RespectPriorExpires)) {
     util::RunLoop loop;
     std::unique_ptr<FileSource> fs = std::make_unique<OnlineFileSource>(ResourceOptions::Default(), ClientOptions());
