@@ -6,7 +6,8 @@ import SwiftUI
 /// layout property, here read from the feature, so the boxes around the building alternate between two models. The
 /// heading, size and opacity are paint properties. Whether the building hides the models behind it is the
 /// `model-occlusion` paint property, which is the same for a whole layer, so the style has a layer of each kind and a
-/// feature's `occluded` property filters it into one of them.
+/// feature's `occluded` property filters it into one of them. The blue boxes have an unlit top and lit walls, which
+/// `model-material-colors` shades down to the shade floor.
 struct GltfDemoView: View {
     @StateObject private var status = DemoStatus()
     @State private var models = GltfModels()
@@ -31,15 +32,24 @@ struct GltfModels: Equatable {
     var scale = 8.0 // meters, the boxes being one unit on every side
     var opacity = 1.0
     var occlusion = true
+    var shadeFloor = 0.32 // the layer's default
 
     /// The models, in the order of `GltfMap.positions`.
-    static let urls = ["asset://box-red.glb", "asset://box-blue.glb"]
+    static let urls = ["asset://box-red.glb", "asset://box-shaded.glb"]
 
     func properties(at index: Int) -> [String: Any] {
         [
             "model": Self.urls[index % Self.urls.count], "heading": heading, "scale": scale, "opacity": opacity,
-            "occluded": occlusion,
+            "occluded": occlusion, "materials": materials,
         ]
+    }
+
+    /// The `model-material-colors` of the shaded box: the shade floor of its lit walls, which keep their own blue.
+    /// Its unlit top takes no floor, and the red box's material is unnamed, so both are left alone.
+    private var materials: String {
+        let colors: [String: Any] = ["side": ["floor": shadeFloor]]
+        guard let data = try? JSONSerialization.data(withJSONObject: colors) else { return "" }
+        return String(decoding: data, as: UTF8.self)
     }
 }
 
@@ -54,6 +64,7 @@ private struct GltfControls: View {
             slider("Heading", $models.heading, 0 ... 360)
             slider("Size", $models.scale, 2 ... 20)
             slider("Opacity", $models.opacity, 0.1 ... 1)
+            slider("Shading", $models.shadeFloor, 0 ... 1)
         }
         .font(.subheadline)
     }
