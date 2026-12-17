@@ -84,7 +84,7 @@ MLNStyleLayer* LayerManagerDarwin::createPeer(style::Layer* layer) {
   // Runtime plugins register core factories through the C API, without an
   // Objective-C peer factory. Their layers share one peer class, so style
   // enumeration (including accessibility) never inserts a nil peer.
-  if (!getFactory(layer->getTypeInfo()) && isPluginLayerType(layer->getTypeInfo()->type)) {
+  if (isPluginLayerType(layer->getTypeInfo()->type)) {
     return [[MLNPluginTypeStyleLayer alloc] initWithRawLayer:layer];
   }
   return nullptr;
