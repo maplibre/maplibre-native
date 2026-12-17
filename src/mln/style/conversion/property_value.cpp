@@ -4,6 +4,8 @@
 #include <mln/style/conversion_impl.hpp>
 #include <mln/style/conversion.hpp>
 
+#include <type_traits>
+
 namespace mln {
 namespace style {
 namespace conversion {
@@ -24,6 +26,10 @@ std::optional<PropertyValue<T>> Converter<PropertyValue<T>>::operator()(const Co
     if (isExpression(value)) {
         ParsingContext ctx(valueTypeToExpressionType<T>());
         ParseResult parsed = ctx.parseLayerPropertyExpression(value);
+        // colorArray also accepts a single color
+        if (!parsed && std::is_same_v<T, std::vector<Color>>) {
+            parsed = ParsingContext(type::Color).parseLayerPropertyExpression(value);
+        }
         if (!parsed) {
             error.message = ctx.getCombinedErrors();
             return std::nullopt;
