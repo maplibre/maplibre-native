@@ -9,6 +9,7 @@
 #import "MLNHeatmapStyleLayer_Private.h"
 #import "MLNHillshadeStyleLayer_Private.h"
 #import "MLNLineStyleLayer_Private.h"
+#import "MLNPluginTypeStyleLayer.h"
 #import "MLNRasterStyleLayer_Private.h"
 #import "MLNSymbolStyleLayer_Private.h"
 
@@ -80,15 +81,22 @@ MLNStyleLayer* LayerManagerDarwin::createPeer(style::Layer* layer) {
   if (auto* factory = getPeerFactory(layer->getTypeInfo())) {
     return factory->createPeer(layer);
   }
-#if MLN_WITH_PLUGINS
   // Runtime plugins register core factories through the C API, without an
-  // Objective-C peer factory. Give them the common style-layer interface so
-  // style enumeration (including accessibility) never inserts a nil peer.
-  if (!getFactory(layer->getTypeInfo()) && hasLayerType(layer->getTypeInfo()->type)) {
-    return [[MLNStyleLayer alloc] initWithRawLayer:layer];
+  // Objective-C peer factory. Their layers share one peer class, so style
+  // enumeration (including accessibility) never inserts a nil peer.
+  if (isPluginLayerType(layer->getTypeInfo()->type)) {
+    return [[MLNPluginTypeStyleLayer alloc] initWithRawLayer:layer];
   }
-#endif
   return nullptr;
+}
+
+bool LayerManagerDarwin::isPluginLayerType(const std::string& type) noexcept {
+#if MLN_WITH_PLUGINS
+  // Built-in types are in typeToFactory; runtime types only in the core.
+  return getFactory(type) == nullptr && hasLayerType(type);
+#else
+  return false;
+#endif
 }
 
 void LayerManagerDarwin::addLayerType(std::unique_ptr<LayerPeerFactory> factory) {

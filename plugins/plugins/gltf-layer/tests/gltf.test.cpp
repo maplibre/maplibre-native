@@ -1,5 +1,6 @@
 #include "gltf_layer.hpp"
 #include <gtest/gtest.h>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -109,12 +110,12 @@ std::vector<uint8_t> meshGLB(const std::string& graph,
 
 // The mesh-space position (the `model` attribute) of vertex `index` of a laid-out bucket.
 const float* modelPosition(const mln_plugin_bucket_v1& bucket, size_t index) {
-    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 4);
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 48 + 4);
 }
 
 // The mesh-space normal of vertex `index` of a laid-out bucket.
 const float* modelNormal(const mln_plugin_bucket_v1& bucket, size_t index) {
-    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 16);
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 48 + 16);
 }
 
 // Whether create_resource refuses `glb`, leaving no handle.
@@ -304,7 +305,7 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     // Two in-tile points; the out-of-tile pair belongs to the neighbouring tiles.
     bucket = layOut(layer, {{0, 0}, {8191, 8191}, {8192, 0}, {-1, 0}}, {triangle}, instance);
     ASSERT_TRUE(bucket.vertex_stream_count == 1 && bucket.vertex_streams[0].vertex_count == 6);
-    ASSERT_TRUE(bucket.vertex_streams[0].stride == 44);
+    ASSERT_TRUE(bucket.vertex_streams[0].stride == 48);
     ASSERT_TRUE(bucket.index_count == 6 && bucket.drawable_count == 1);
     for (size_t i = 0; i < bucket.index_count; ++i) ASSERT_TRUE(bucket.indices[i] < 6);
     ASSERT_TRUE(bucket.feature_vertex_ranges[0].feature_index == 3);
@@ -330,6 +331,24 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     std::vector<uint8_t> output(uniform.byte_size);
     ASSERT_TRUE(layer.update_uniform_block(&uniformContext, 0, output.data(), output.size()) == MLN_PLUGIN_STATUS_OK);
     ASSERT_TRUE(reinterpret_cast<const float*>(output.data())[20 + 2] == 4.5f);
+    // The style's light reaches the shader after the property bindings: the direction towards it, normalized, and its
+    // color decoded from sRGB to linear. The host's direction is the one fill extrusions take, whose horizontal part
+    // points away from the light, so it is turned around. A light without a direction shines straight down.
+    const auto expectLight = [&](std::array<float, 3> direction,
+                                 std::array<float, 3> color,
+                                 std::array<float, 8> expected,
+                                 const char* name) {
+        std::copy(direction.begin(), direction.end(), uniformContext.light_direction);
+        std::copy(color.begin(), color.end(), uniformContext.light_color);
+        ASSERT_EQ(layer.update_uniform_block(&uniformContext, 0, output.data(), output.size()), MLN_PLUGIN_STATUS_OK);
+        const float* floats = reinterpret_cast<const float*>(output.data()) + 32;
+        for (size_t i = 0; i < expected.size(); ++i)
+            EXPECT_NEAR(floats[i], expected[i], 1e-4f) << name << " [" << i << "]";
+    };
+    expectLight({3, 0, 4}, {1, 0.5f, 0}, {-0.6f, 0, 0.8f, 0, 1, 0.21404f, 0, 0}, "light");
+    expectLight({0, 2, 0}, {1, 1, 1}, {0, -1, 0, 0, 1, 1, 1, 0}, "light at the horizon");
+    expectLight({0, 0, 0}, {1, 1, 1}, {0, 0, 1, 0, 1, 1, 1, 0}, "no direction");
+    expectLight({std::nanf(""), 0, 1}, {1, 1, 1}, {0, 0, 1, 0, 1, 1, 1, 0}, "NaN direction");
     // A host whose context predates pixels_per_meter passes a smaller struct, which is refused rather than read past.
     uniformContext.struct_size = offsetof(mln_plugin_uniform_context_v1, pixels_per_meter);
     ASSERT_EQ(layer.update_uniform_block(&uniformContext, 0, output.data(), output.size()),
@@ -349,7 +368,7 @@ TEST(GltfLayer, DescriptorParserAndLayout) {
     for (size_t i = 0; i < bucket.feature_vertex_range_count; ++i) {
         const auto& range = bucket.feature_vertex_ranges[i];
         ASSERT_TRUE(range.feature_index == 100 + i && range.vertex_count == 3);
-        const float* color = reinterpret_cast<const float*>(bucket.vertex_streams[0].data + range.first_vertex * 44 +
+        const float* color = reinterpret_cast<const float*>(bucket.vertex_streams[0].data + range.first_vertex * 48 +
                                                             28);
         ASSERT_TRUE(color[0] == static_cast<float>((i % modelCount) / 100.0));
     }
@@ -376,6 +395,12 @@ TEST(GltfLayer, AssetVariants) {
     // An extension that is only used, not required, leaves the model drawable.
     void* used = createModel(layer, triangleGLB("1,1,1,1", R"("extensionsUsed":["KHR_materials_unlit"],)"));
     layer.destroy_resource(used);
+    // The plugin implements KHR_materials_unlit, so a model that requires it is drawable too.
+    void* required = createModel(layer,
+                                 triangleGLB("1,1,1,1",
+                                             R"("extensionsUsed":["KHR_materials_unlit"],)"
+                                             R"("extensionsRequired":["KHR_materials_unlit"],)"));
+    layer.destroy_resource(required);
 
     // Normalized integer positions map onto [0, 1], so a quantized triangle has the size of the float one.
     void* quantized = createModel(layer, quantizedTriangleGLB());
@@ -549,7 +574,7 @@ TEST(GltfLayer, HostileAssets) {
 namespace {
 // The linear color (the `color` attribute) of vertex `index` of a laid-out bucket.
 const float* vertexColor(const mln_plugin_bucket_v1& bucket, size_t index) {
-    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 44 + 28);
+    return reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 48 + 28);
 }
 
 // Two triangles of one mesh: the first with the material "body", the second with an unnamed material.
@@ -609,6 +634,9 @@ TEST(GltfLayer, MaterialColors) {
         {R"({"body":{"color":[0,0,0],"mix":"1"}})", body},
         {R"({"body":{"mix":1}})", body},
         {R"({"body":[0,0,0]})", body},
+        // An entry with a floor and no color keeps the material's color, whatever its `mix`.
+        {R"({"body":{"floor":0.5}})", body},
+        {R"({"body":{"mix":0.5,"floor":0.5}})", body},
         // So is a value that is not a JSON object.
         {R"([{"body":{"color":[0,0,0]}}])", body},
         {R"({"body":{"color":[0,0,0]})", body},
@@ -641,6 +669,50 @@ TEST(GltfLayer, MaterialColors) {
     expectColor(bodyColor, body, "nested");
     expectColor(unnamedColor, unnamed, "nested");
     layer.destroy_resource(model);
+}
+
+namespace {
+// The shade floor (the `shade` attribute) of vertex `index` of a laid-out bucket.
+float vertexShade(const mln_plugin_bucket_v1& bucket, size_t index) {
+    return *reinterpret_cast<const float*>(bucket.vertex_streams[0].data + index * 48 + 44);
+}
+
+// The shade floor of the "body" triangle of `glb` when a feature's `model-material-colors` is `json`.
+float layOutShade(const mln_plugin_layer_type_v1& layer, const std::vector<uint8_t>& glb, const std::string& json) {
+    void* model = createModel(layer, glb);
+    void* instance = nullptr;
+    const auto bucket = layOut(layer, {{0, 0}}, {model}, instance, 3, {json});
+    const float shade = vertexShade(bucket, 0);
+    layer.destroy_layout(instance);
+    layer.destroy_resource(model);
+    return shade;
+}
+} // namespace
+
+TEST(GltfLayer, ShadeFloors) {
+    ASSERT_TRUE(mln_gltf_layer_register(capture, nullptr, 0) == MLN_PLUGIN_STATUS_OK);
+    const auto& layer = registered->layer_types[0];
+    const auto lit = namedMaterialsGLB();
+    const auto unlit = makeGLB(
+        R"({"asset":{"version":"2.0"},"extensionsUsed":["KHR_materials_unlit"],"scene":0,"scenes":[{"nodes":[0]}],)"
+        R"("nodes":[{"mesh":0}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0}]}],)"
+        R"("materials":[{"name":"body","extensions":{"KHR_materials_unlit":{}}}],"buffers":[{"byteLength":44}],)" +
+            std::string(triangleViews) + "," + triangleAccessors + "}",
+        triangleBuffer());
+
+    // A lit material is shaded down to the default floor, unless its entry gives its own, clamped as `mix` is.
+    EXPECT_NEAR(layOutShade(layer, lit, ""), 0.32f, 1e-6f);
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":[0,0,0]}})"), 0.32f, 1e-6f);
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":[0,0,0],"floor":0.58}})"), 0.58f, 1e-6f);
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":[0,0,0],"floor":2}})"), 1.0f, 1e-6f);
+    // An entry with a floor that is not a number is ignored whole, as one with a bad `mix` is.
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":[0,0,0],"floor":"1"}})"), 0.32f, 1e-6f);
+    // A floor needs no color, but a color of the wrong shape still voids the entry.
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"floor":0.58}})"), 0.58f, 1e-6f);
+    EXPECT_NEAR(layOutShade(layer, lit, R"({"body":{"color":"red","floor":0.58}})"), 0.32f, 1e-6f);
+    // An unlit material is not shaded, whatever floor its entry gives.
+    EXPECT_NEAR(layOutShade(layer, unlit, ""), 1.0f, 1e-6f);
+    EXPECT_NEAR(layOutShade(layer, unlit, R"({"body":{"color":[0,0,0],"floor":0.1}})"), 1.0f, 1e-6f);
 }
 
 namespace {
@@ -706,6 +778,35 @@ TEST(GltfLayer, UnreadableAttributes) {
         void* instance = nullptr;
         const auto bucket = layOut(layer, {{0, 0}}, {model}, instance);
         ASSERT_EQ(bucket.vertex_streams[0].vertex_count, 3u);
+        layer.destroy_layout(instance);
+        layer.destroy_resource(model);
+    }
+
+    // A zero normal, which an unlit material may hold as it needs none, has no direction to normalize, so it points
+    // up as a missing one does rather than reaching the shader as NaN.
+    {
+        std::vector<uint8_t> bin = triangleBuffer();
+        bin.resize(44);
+        for (int i = 0; i < 9; ++i) appendFloat(bin, 0.0f);
+        void* model = createModel(
+            layer,
+            meshGLB(R"("scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)",
+                    R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},)"
+                    R"({"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"},)"
+                    R"({"bufferView":2,"componentType":5126,"count":3,"type":"VEC3"}])",
+                    R"("bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":36},)"
+                    R"({"buffer":0,"byteOffset":36,"byteLength":6},{"buffer":0,"byteOffset":44,"byteLength":36}])",
+                    bin,
+                    R"("attributes":{"POSITION":0,"NORMAL":2},"indices":1)"));
+        void* instance = nullptr;
+        const auto bucket = layOut(layer, {{0, 0}}, {model}, instance);
+        ASSERT_EQ(bucket.vertex_streams[0].vertex_count, 3u);
+        for (size_t vertex = 0; vertex < 3; ++vertex) {
+            const float* normal = modelNormal(bucket, vertex);
+            EXPECT_EQ(normal[0], 0.0f);
+            EXPECT_EQ(normal[1], 1.0f);
+            EXPECT_EQ(normal[2], 0.0f);
+        }
         layer.destroy_layout(instance);
         layer.destroy_resource(model);
     }

@@ -29,6 +29,12 @@ public:
 
     void registerNative(jni::JNIEnv&);
 
+    /**
+     * @brief Whether a plugin registered the layer type at runtime, so that
+     * its layers have no generated peer class and use PluginLayer instead.
+     */
+    bool isPluginLayerType(const std::string& type) noexcept;
+
 private:
     LayerManagerAndroid();
     /**

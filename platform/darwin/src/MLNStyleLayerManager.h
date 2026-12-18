@@ -18,6 +18,13 @@ public:
 
     MLNStyleLayer* createPeer(style::Layer*);
 
+    /**
+     * Whether a plugin registered the layer type at runtime, so that its
+     * layers have no style layer class of their own and use
+     * MLNPluginTypeStyleLayer instead.
+     */
+    bool isPluginLayerType(const std::string& type) noexcept;
+
 public:
     /**
      * Enables a layer type for JSON style only.
