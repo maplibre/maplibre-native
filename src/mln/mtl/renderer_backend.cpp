@@ -23,6 +23,7 @@
 #include <mln/shaders/mtl/heatmap_texture.hpp>
 #include <mln/shaders/mtl/hillshade.hpp>
 #include <mln/shaders/mtl/hillshade_prepare.hpp>
+#include <mln/shaders/mtl/layer_composite.hpp>
 #include <mln/shaders/mtl/line.hpp>
 #include <mln/shaders/mtl/location_indicator.hpp>
 #include <mln/shaders/mtl/raster.hpp>
@@ -104,6 +105,7 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::HeatmapTextureShader,
                   shaders::BuiltIn::HillshadeShader,
                   shaders::BuiltIn::HillshadePrepareShader,
+                  shaders::BuiltIn::LayerCompositeShader,
                   shaders::BuiltIn::ColorReliefShader,
                   shaders::BuiltIn::LineShader,
                   shaders::BuiltIn::LineGradientShader,

@@ -20,6 +20,7 @@
 #include <mln/shaders/vulkan/heatmap_texture.hpp>
 #include <mln/shaders/vulkan/hillshade.hpp>
 #include <mln/shaders/vulkan/hillshade_prepare.hpp>
+#include <mln/shaders/vulkan/layer_composite.hpp>
 #include <mln/shaders/vulkan/line.hpp>
 #include <mln/shaders/vulkan/location_indicator.hpp>
 #include <mln/shaders/vulkan/raster.hpp>
@@ -711,6 +712,7 @@ void RendererBackend::initShaders(gfx::ShaderRegistry& shaders, const ProgramPar
                   shaders::BuiltIn::HeatmapTextureShader,
                   shaders::BuiltIn::HillshadeShader,
                   shaders::BuiltIn::HillshadePrepareShader,
+                  shaders::BuiltIn::LayerCompositeShader,
                   shaders::BuiltIn::LineShader,
                   shaders::BuiltIn::LineGradientShader,
                   shaders::BuiltIn::LineSDFShader,

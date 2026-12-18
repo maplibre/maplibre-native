@@ -81,6 +81,12 @@ public:
 
     virtual std::unique_ptr<OffscreenTexture> createOffscreenTexture(Size, TextureChannelDataType) = 0;
 
+    /// Create an offscreen texture, optionally with depth and stencil attachments
+    virtual std::unique_ptr<OffscreenTexture> createOffscreenTexture(Size,
+                                                                     TextureChannelDataType,
+                                                                     bool depth,
+                                                                     bool stencil) = 0;
+
     template <RenderbufferPixelType pixelType>
     Renderbuffer<pixelType> createRenderbuffer(const Size size) {
         return {size, createRenderbufferResource(pixelType, size)};
@@ -148,7 +154,10 @@ public:
     virtual DynamicTexturePtr createDynamicTexture(Size size, TexturePixelType pixelType) = 0;
 
     /// Create a render target
-    virtual RenderTargetPtr createRenderTarget(const Size size, const TextureChannelDataType type) = 0;
+    /// @param depthStencil Whether the target has depth and stencil attachments, which tile clipping needs
+    virtual RenderTargetPtr createRenderTarget(const Size size,
+                                               const TextureChannelDataType type,
+                                               bool depthStencil) = 0;
 
     /// Resets the context state to defaults
     virtual void resetState(gfx::DepthMode depthMode, gfx::ColorMode colorMode) = 0;

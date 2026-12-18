@@ -37,6 +37,7 @@ list(APPEND
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/heatmap_texture.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/hillshade_prepare.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/hillshade.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/layer_composite.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/color_relief.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/line.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/gl/line_gradient.hpp
@@ -115,6 +116,7 @@ list(APPEND INCLUDE_FILES
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/hillshade_layer_ubo.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/color_relief_layer_ubo.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/hillshade_prepare_layer_ubo.hpp
+        ${PROJECT_SOURCE_DIR}/include/mln/shaders/layer_composite_ubo.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/layer_ubo.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/line_layer_ubo.hpp
         ${PROJECT_SOURCE_DIR}/include/mln/shaders/location_indicator_ubo.hpp

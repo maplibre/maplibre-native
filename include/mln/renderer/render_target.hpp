@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/gfx/types.hpp>
+#include <mln/util/color.hpp>
 #include <mln/util/size.hpp>
 
 #include <functional>
@@ -28,8 +29,16 @@ using LayerGroupBasePtr = std::shared_ptr<LayerGroupBase>;
 /// Render target class
 class RenderTarget {
 public:
-    RenderTarget(gfx::Context& context, const Size size, const gfx::TextureChannelDataType type);
+    /// @param depthStencil Whether the target has depth and stencil attachments. With them, the layer groups
+    /// are clipped to their tiles with stencil masks of their own, which start from a cleared stencil buffer.
+    RenderTarget(gfx::Context& context,
+                 const Size size,
+                 const gfx::TextureChannelDataType type,
+                 bool depthStencil = false);
     ~RenderTarget();
+
+    /// The color the target is cleared to before each render, opaque black unless set
+    void setClearColor(const Color& color) noexcept { clearColor = color; }
 
     /// Get the render target texture
     const gfx::Texture2DPtr& getTexture();
@@ -84,6 +93,8 @@ public:
 protected:
     gfx::Context& context;
     std::unique_ptr<gfx::OffscreenTexture> offscreenTexture;
+    const bool depthStencil;
+    Color clearColor = Color::black();
     using LayerGroupMap = std::map<int32_t, LayerGroupBasePtr>;
     LayerGroupMap layerGroupsByLayerIndex;
     bool rendered = false;

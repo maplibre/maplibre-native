@@ -4,6 +4,7 @@
 #include <mln/style/conversion/json.hpp>
 #include <mln/style/conversion/layer.hpp>
 #include <mln/style/layers/background_layer_impl.hpp>
+#include <mln/style/layers/line_layer.hpp>
 
 #include <rapidjson/prettywriter.h>
 
@@ -46,6 +47,36 @@ TEST(StyleConversion, LayerTransition) {
     ASSERT_STREQ("background", layer->getTypeInfo()->type);
     ASSERT_EQ(400ms, *static_cast<BackgroundLayer*>(layer.get())->impl().paint.get<BackgroundColor>().options.duration);
     ASSERT_EQ(500ms, *static_cast<BackgroundLayer*>(layer.get())->impl().paint.get<BackgroundColor>().options.delay);
+}
+
+TEST(StyleConversion, LineLayerOpacity) {
+    auto layer = parseLayer(R"JSON({
+        "type": "line",
+        "id": "line",
+        "source": "source",
+        "paint": {
+            "line-layer-opacity": ["interpolate", ["linear"], ["zoom"], 5, 0.2, 10, 0.8],
+            "line-layer-opacity-transition": {
+                "duration": 300
+            }
+        }
+    })JSON");
+    ASSERT_NE(nullptr, layer);
+    const auto& line = static_cast<const LineLayer&>(*layer);
+    EXPECT_TRUE(line.getLineLayerOpacity().isExpression());
+    EXPECT_EQ(300ms, *line.getLineLayerOpacityTransition().duration);
+    const auto serialized = layer->serialize();
+    EXPECT_EQ(1u, serialized.getObject()->at("paint").getObject()->count("line-layer-opacity"));
+
+    // The opacity applies to the whole layer, so it cannot depend on a feature
+    EXPECT_EQ(nullptr, parseLayer(R"JSON({
+        "type": "line",
+        "id": "line",
+        "source": "source",
+        "paint": {
+            "line-layer-opacity": ["get", "opacity"]
+        }
+    })JSON"));
 }
 
 TEST(StyleConversion, SerializeDefaults) {

@@ -30,6 +30,10 @@ public:
     virtual float getRotation() const { return 0.0f; }
 
 protected:
+    /// Create a combined depth and stencil image with a view of it
+    /// @param format Set to the format chosen for the image, or left as is when the device has none
+    UniqueImageAllocation createDepthStencilImage(const vk::Extent2D& size, vk::Format& format, const char* name) const;
+
     RendererBackend& backend;
 
     vk::Extent2D extent;

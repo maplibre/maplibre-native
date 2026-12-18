@@ -261,6 +261,20 @@ const std::vector<TextureInfo> HeatmapTextureShaderInfo::textures = {
     TextureInfo{"u_color_ramp", idHeatmapColorRampTexture},
 };
 
+// Layer Composite
+using LayerCompositeShaderInfo = ShaderInfo<BuiltIn::LayerCompositeShader, gfx::Backend::Type::OpenGL>;
+
+const std::vector<UniformBlockInfo> LayerCompositeShaderInfo::uniformBlocks = {
+    UniformBlockInfo{"GlobalPaintParamsUBO", idGlobalPaintParamsUBO},
+    UniformBlockInfo{"LayerCompositePropsUBO", idLayerCompositePropsUBO},
+};
+const std::vector<AttributeInfo> LayerCompositeShaderInfo::attributes = {
+    AttributeInfo{"a_pos", idLayerCompositePosVertexAttribute},
+};
+const std::vector<TextureInfo> LayerCompositeShaderInfo::textures = {
+    TextureInfo{"u_image", idLayerCompositeImageTexture},
+};
+
 // Hillshade Prepare
 using HillshadePrepareShaderInfo = ShaderInfo<BuiltIn::HillshadePrepareShader, gfx::Backend::Type::OpenGL>;
 

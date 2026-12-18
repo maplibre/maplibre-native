@@ -57,7 +57,8 @@ public:
 Context::Context(RendererBackend& backend_)
     : gfx::Context(vulkan::maximumVertexBindingCount),
       backend(backend_),
-      globalUniformBuffers(DescriptorSetType::Global, 0, 0, shaders::globalUBOCount) {
+      globalUniformBuffers(DescriptorSetType::Global, 0, 0, shaders::globalUBOCount),
+      offscreenGlobalUniformBuffers(DescriptorSetType::Global, 0, 0, shaders::globalUBOCount) {
     {
         std::scoped_lock lock(glslangMutex);
         if (glslangRefCount++ == 0) {
@@ -163,9 +164,11 @@ void Context::destroyResources() {
     frameResources.clear();
 
     globalUniformBuffers.freeDescriptorSets();
+    offscreenGlobalUniformBuffers.freeDescriptorSets();
 
     for (size_t i = 0; i < globalUniformBuffers.allocatedSize(); i++) {
         globalUniformBuffers.set(i, nullptr);
+        offscreenGlobalUniformBuffers.set(i, nullptr);
     }
 
     dummyBuffer.reset();
@@ -521,8 +524,10 @@ gfx::DynamicTexturePtr Context::createDynamicTexture(Size size, gfx::TexturePixe
     return std::make_shared<DynamicTexture>(*this, size, pixelType);
 }
 
-RenderTargetPtr Context::createRenderTarget(const Size size, const gfx::TextureChannelDataType type) {
-    return std::make_shared<RenderTarget>(*this, size, type);
+RenderTargetPtr Context::createRenderTarget(const Size size,
+                                            const gfx::TextureChannelDataType type,
+                                            bool depthStencil) {
+    return std::make_shared<RenderTarget>(*this, size, type, depthStencil);
 }
 
 std::unique_ptr<gfx::OffscreenTexture> Context::createOffscreenTexture(Size size,
@@ -564,16 +569,32 @@ void Context::bindGlobalUniformBuffers(gfx::RenderPass& renderPass) const noexce
     auto& renderPassImpl = static_cast<RenderPass&>(renderPass);
     auto& context = const_cast<Context&>(*this);
 
-    auto& renderableResource = renderPassImpl.getDescriptor().renderable.getResource<SurfaceRenderableResource>();
-    if (renderableResource.hasSurfaceTransformSupport()) {
-        const float surfaceRotation = renderableResource.getRotation();
-        const float sinRot = std::sin(surfaceRotation);
-        const float cosRot = std::cos(surfaceRotation);
-
-        const shaders::GlobalPlatformParamsUBO platformUBO = {.surfaceRotation = {cosRot, -sinRot, sinRot, cosRot}};
-        context.globalUniformBuffers.createOrUpdate(
-            shaders::idGlobalPlatformParamsUBO, &platformUBO, sizeof(platformUBO), context);
+    auto& renderableResource = backend.getDefaultRenderable().getResource<SurfaceRenderableResource>();
+    if (!renderableResource.hasSurfaceTransformSupport()) {
+        context.globalUniformBuffers.bindDescriptorSets(renderPassImpl.getEncoder());
+        return;
     }
+
+    if (&renderPassImpl.getDescriptor().renderable != &backend.getDefaultRenderable()) {
+        // Offscreen targets are not rotated with the surface
+        context.offscreenGlobalUniformBuffers.set(shaders::idGlobalPaintParamsUBO,
+                                                  globalUniformBuffers.get(shaders::idGlobalPaintParamsUBO));
+        if (!offscreenGlobalUniformBuffers.get(shaders::idGlobalPlatformParamsUBO)) {
+            const shaders::GlobalPlatformParamsUBO platformUBO = {.surfaceRotation = {1, 0, 0, 1}};
+            context.offscreenGlobalUniformBuffers.createOrUpdate(
+                shaders::idGlobalPlatformParamsUBO, &platformUBO, sizeof(platformUBO), context);
+        }
+        context.offscreenGlobalUniformBuffers.bindDescriptorSets(renderPassImpl.getEncoder());
+        return;
+    }
+
+    const float surfaceRotation = renderableResource.getRotation();
+    const float sinRot = std::sin(surfaceRotation);
+    const float cosRot = std::cos(surfaceRotation);
+
+    const shaders::GlobalPlatformParamsUBO platformUBO = {.surfaceRotation = {cosRot, -sinRot, sinRot, cosRot}};
+    context.globalUniformBuffers.createOrUpdate(
+        shaders::idGlobalPlatformParamsUBO, &platformUBO, sizeof(platformUBO), context);
 
     context.globalUniformBuffers.bindDescriptorSets(renderPassImpl.getEncoder());
 }
@@ -663,7 +684,7 @@ bool Context::renderTileClippingMasks(gfx::RenderPass& renderPass,
     commandBuffer->bindVertexBuffers(0, vertexBuffers, offset, dispatcher);
     commandBuffer->bindIndexBuffer(clipping.indexBuffer->getVulkanBuffer(), 0, vk::IndexType::eUint16, dispatcher);
 
-    auto& renderableResource = renderPassImpl.getDescriptor().renderable.getResource<SurfaceRenderableResource>();
+    auto& renderableResource = renderPassImpl.getDescriptor().renderable.getResource<RenderableResource>();
     const float rad = renderableResource.getRotation();
     const mat4 rotationMat = {
         std::cos(rad), -std::sin(rad), 0, 0, std::sin(rad), std::cos(rad), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
