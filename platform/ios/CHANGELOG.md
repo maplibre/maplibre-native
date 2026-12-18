@@ -8,6 +8,10 @@ MapLibre welcomes participation and contributions from everyone. Please read [`M
 
 - Add `MLNPluginTypeStyleLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `MLNStyle` returns one for such a layer from the style JSON, and `-initWithIdentifier:type:source:error:` creates one to add at runtime. Set its properties by their style-spec names with `-setValue:forStyleProperty:error:`. Errors are reported with the new `MLNErrorCodeInvalidStyleLayer` ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
 
+### Bug fixes
+
+- Log core and network messages that contain `%` (such as a percent-encoded file URL) as text instead of reading them as a format string, which could crash the app ([#5253](https://github.com/maplibre/maplibre-native/issues/5253)).
+
 ## 7.1.0
 
 ### Features
