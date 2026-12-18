@@ -67,6 +67,8 @@ struct ModelVertex {
     float color[4];
     // The vertex's glTF material, which `model-material-colors` names it by, or -1 for none.
     int32_t material;
+    // Whether the material is KHR_materials_unlit, which draws its color as is, with no light.
+    bool unlit;
 };
 struct Model {
     std::vector<ModelVertex> vertices;
@@ -75,12 +77,20 @@ struct Model {
     std::vector<std::string> materials;
 };
 
-// A color that `model-material-colors` mixes into a material's base color.
+// How bright a lit surface that faces away from the light is, as a fraction of its color: the light adds the rest
+// in proportion to how squarely the surface faces it.
+constexpr float defaultShadeFloor = 0.32f;
+
+// A color that `model-material-colors` mixes into a material's base color, and the material's shade floor.
 struct MaterialColor {
-    // Linear, as the base colors are.
+    // Linear, as the base colors are. An entry that gives only a floor has no color and keeps the base color.
     float color[4];
+    bool hasColor;
     bool hasAlpha;
     float mix;
+    // The material's shade floor, in place of `defaultShadeFloor`, when `hasFloor`.
+    float floor;
+    bool hasFloor;
 };
 
 // `position` is only the anchor in tile units. The model-space `model` offset is combined with it in the
@@ -91,9 +101,12 @@ struct Vertex {
     float model[3];
     float normal[3];
     float color[4];
+    // The shade floor: 1 draws the color as is, with no light.
+    float shade;
 };
-static_assert(offsetof(Vertex, model) == 4 && offsetof(Vertex, normal) == 16 && offsetof(Vertex, color) == 28);
-static_assert(sizeof(Vertex) == 44);
+static_assert(offsetof(Vertex, model) == 4 && offsetof(Vertex, normal) == 16 && offsetof(Vertex, color) == 28 &&
+              offsetof(Vertex, shade) == 44);
+static_assert(sizeof(Vertex) == 48);
 
 struct Layout {
     uint32_t extent = 8192;
@@ -104,7 +117,7 @@ struct Layout {
     std::vector<mln_plugin_segment_v1> segments;
     std::vector<mln_plugin_feature_vertex_range_v1> featureRanges;
     std::array<mln_plugin_vertex_stream_v1, 1> streams{};
-    std::array<mln_plugin_attribute_binding_v1, 4> attributes{};
+    std::array<mln_plugin_attribute_binding_v1, 5> attributes{};
     std::array<mln_plugin_drawable_descriptor_v1, 1> drawables{};
     // The last `model-material-colors` parsed, by material name. The features of a tile usually share one value,
     // so it is parsed again only when it changes.
@@ -278,6 +291,9 @@ Matrix normalMatrix(const Matrix& matrix) {
     return result;
 }
 
+// A normal that is zero, or that the transform collapses, has no direction, and the shader's normalize would turn it
+// into NaN. Unlit materials need no normals, so a file may well leave theirs zero. Such a normal points up instead,
+// as a primitive without normals does. One that is not finite is left so, and its primitive is not drawn.
 void transformNormal(const Matrix& matrix, const double input[3], float output[3]) {
     double length = 0.0;
     for (int row = 0; row < 3; ++row) {
@@ -289,6 +305,10 @@ void transformNormal(const Matrix& matrix, const double input[3], float output[3
     length = std::sqrt(length);
     if (length > std::numeric_limits<double>::epsilon()) {
         for (size_t i = 0; i < 3; ++i) output[i] = static_cast<float>(output[i] / length);
+    } else if (std::isfinite(length)) {
+        output[0] = 0.0f;
+        output[1] = 1.0f;
+        output[2] = 0.0f;
     }
 }
 
@@ -417,11 +437,15 @@ bool appendPrimitive(Parser& parser,
     // Textures are not part of the plugin ABI, so only the material's base color factor is honored.
     double color[4]{0.72, 0.64, 0.48, 1.0};
     int32_t material = -1;
+    bool unlit = false;
     if (hasMaterial) {
         material = primitive.material;
         const auto& gltfMaterial = source.materials[material];
         const auto& factor = gltfMaterial.pbr_metallic_roughness.base_color_factor;
         std::copy(std::begin(factor), std::end(factor), color);
+        for (uint32_t i = 0; i < gltfMaterial.ext.extensions_count; ++i) {
+            unlit |= tg3_str_equals_cstr(gltfMaterial.ext.extensions[i].name, "KHR_materials_unlit") != 0;
+        }
         // The alpha of the base color counts for BLEND only: an OPAQUE material ignores it, as the spec has it, and
         // a MASK one is either drawn or not, which with no textures to vary the alpha is decided here, once.
         if (tg3_str_equals_cstr(gltfMaterial.alpha_mode, "MASK")) {
@@ -453,6 +477,7 @@ bool appendPrimitive(Parser& parser,
         }
         for (size_t c = 0; c < 4; ++c) vertex.color[c] = static_cast<float>(color[c]);
         vertex.material = material;
+        vertex.unlit = unlit;
         output.vertices.push_back(vertex);
     }
     const auto backOffset = static_cast<uint32_t>(output.vertices.size());
@@ -522,7 +547,7 @@ std::unique_ptr<Model> parseGLB(const uint8_t* bytes, size_t size, std::string& 
     // wrong, so it is rejected instead.
     for (uint32_t i = 0; i < source->extensions_required_count; ++i) {
         const auto& name = source->extensions_required[i];
-        if (!tg3_str_equals_cstr(name, "KHR_mesh_quantization")) {
+        if (!tg3_str_equals_cstr(name, "KHR_mesh_quantization") && !tg3_str_equals_cstr(name, "KHR_materials_unlit")) {
             error = "GLB requires the unsupported extension " + std::string(name.data, name.len);
             return {};
         }
@@ -600,10 +625,12 @@ float srgbToLinear(float c) {
 }
 
 // The colors of `model-material-colors`, by material name: a JSON object such as
-// {"body": {"color": [1, 0, 0], "mix": 0.5}}. `color` is an sRGB [r, g, b] or [r, g, b, a] from 0 to 1, as style
-// colors are, and `mix` (default 1) is how far it replaces the material's base color. An entry that is not of this
-// shape is ignored, and so is the whole value when it is not a JSON object, so a bad value draws the model's own
-// colors.
+// {"body": {"color": [1, 0, 0], "mix": 0.5, "floor": 0.6}}. `color` is an sRGB [r, g, b] or [r, g, b, a] from 0 to
+// 1, as style colors are, and `mix` (default 1) is how far it replaces the material's base color. `floor` (default
+// 0.32), from 0 to 1, is how bright the material is where it faces away from the light: 1 is as flat as an unlit
+// material, which no floor lights. An entry needs a color, a floor or both: {"body": {"floor": 0.6}} changes only
+// the shading, and keeps the material's own color. An entry that is not of this shape is ignored, and so is the whole
+// value when it is not a JSON object, so a bad value draws the model's own colors.
 std::unordered_map<std::string, MaterialColor> parseMaterialColors(std::string_view source) {
     std::unordered_map<std::string, MaterialColor> result;
     if (source.empty()) return result;
@@ -615,16 +642,27 @@ std::unordered_map<std::string, MaterialColor> parseMaterialColors(std::string_v
     if (document.HasParseError() || !document.IsObject()) return result;
     for (const auto& member : document.GetObject()) {
         if (!member.value.IsObject()) continue;
-        const auto color = member.value.FindMember("color");
-        if (color == member.value.MemberEnd() || !color->value.IsArray()) continue;
-        const auto components = color->value.GetArray();
-        if (components.Size() != 3 && components.Size() != 4) continue;
-        MaterialColor entry{{0, 0, 0, 1}, components.Size() == 4, 1};
+        MaterialColor entry{{0, 0, 0, 1}, false, false, 1, defaultShadeFloor, false};
         bool valid = true;
-        for (rapidjson::SizeType c = 0; c < components.Size(); ++c) valid &= unitNumber(components[c], entry.color[c]);
+        const auto color = member.value.FindMember("color");
+        if (color != member.value.MemberEnd()) {
+            if (!color->value.IsArray()) continue;
+            const auto components = color->value.GetArray();
+            if (components.Size() != 3 && components.Size() != 4) continue;
+            entry.hasColor = true;
+            entry.hasAlpha = components.Size() == 4;
+            for (rapidjson::SizeType c = 0; c < components.Size(); ++c) {
+                valid &= unitNumber(components[c], entry.color[c]);
+            }
+        }
         const auto mix = member.value.FindMember("mix");
         if (mix != member.value.MemberEnd()) valid &= unitNumber(mix->value, entry.mix);
-        if (!valid) continue;
+        const auto floor = member.value.FindMember("floor");
+        if (floor != member.value.MemberEnd()) {
+            valid &= unitNumber(floor->value, entry.floor);
+            entry.hasFloor = true;
+        }
+        if (!valid || (!entry.hasColor && !entry.hasFloor)) continue;
         // The fragment shader encodes linear colors to sRGB, so the color is decoded to match the base colors.
         for (size_t c = 0; c < 3; ++c) entry.color[c] = srgbToLinear(entry.color[c]);
         result.insert_or_assign(std::string(member.name.GetString(), member.name.GetStringLength()), entry);
@@ -761,11 +799,14 @@ mln_plugin_status layoutFeature(void* instance, const mln_plugin_feature_v1* fea
                     std::copy_n(source.position, 3, vertex.model);
                     std::copy_n(source.normal, 3, vertex.normal);
                     std::copy_n(source.color, 4, vertex.color);
+                    vertex.shade = source.unlit ? 1.0f : defaultShadeFloor;
                     if (source.material >= 0 && static_cast<size_t>(source.material) < materialColors.size()) {
                         if (const auto* materialColor = materialColors[source.material]) {
-                            for (size_t c = 0; c < (materialColor->hasAlpha ? 4 : 3); ++c) {
+                            const size_t components = !materialColor->hasColor ? 0 : materialColor->hasAlpha ? 4 : 3;
+                            for (size_t c = 0; c < components; ++c) {
                                 vertex.color[c] += (materialColor->color[c] - vertex.color[c]) * materialColor->mix;
                             }
+                            if (materialColor->hasFloor && !source.unlit) vertex.shade = materialColor->floor;
                         }
                     }
                     layout.vertices.push_back(vertex);
@@ -819,6 +860,7 @@ mln_plugin_status finishLayout(void* instance, mln_plugin_bucket_v1* output) {
         {sizeof(mln_plugin_attribute_binding_v1), 4, vertexStream, offsetof(Vertex, model), 0},
         {sizeof(mln_plugin_attribute_binding_v1), 5, vertexStream, offsetof(Vertex, normal), 0},
         {sizeof(mln_plugin_attribute_binding_v1), 6, vertexStream, offsetof(Vertex, color), 0},
+        {sizeof(mln_plugin_attribute_binding_v1), 7, vertexStream, offsetof(Vertex, shade), 0},
     }};
 
     if (!layout.segments.empty()) {
@@ -851,17 +893,23 @@ void destroyLayout(void* instance) {
 }
 
 // Must stay layout-compatible with GltfUBO in gltf_shader_metal.hpp and gltf_shader_glsl.hpp. Everything from
-// `heading` onwards is written by the host through the property bindings below, never by this plugin.
+// `heading` to `interpolation` is written by the host through the property bindings below, never by this plugin.
 struct alignas(16) DrawableUBO {
     float matrix[16];
     float camera[4];
     float view[4];
     float heading, scale, opacity, padding;
     float interpolation[4];
+    // The style's `light`, the one fill extrusions are lit by: the direction towards it, normalized, in the tile's
+    // frame (x east, y south, z up), already turned with the map when the light is anchored to the viewport; then its
+    // color, linear as the base colors are. The fourth component of each is unused.
+    float light[4];
+    float lightColor[4];
 };
 static_assert(offsetof(DrawableUBO, heading) == 96);
 static_assert(offsetof(DrawableUBO, interpolation) == 112);
-static_assert(sizeof(DrawableUBO) == 128);
+static_assert(offsetof(DrawableUBO, light) == 128 && offsetof(DrawableUBO, lightColor) == 144);
+static_assert(sizeof(DrawableUBO) == 160);
 
 mln_plugin_status updateUniform(const mln_plugin_uniform_context_v1* context,
                                 uint32_t id,
@@ -880,6 +928,25 @@ mln_plugin_status updateUniform(const mln_plugin_uniform_context_v1* context,
     value.view[0] = static_cast<float>(context->bearing);
     value.view[1] = context->pixel_ratio;
     value.view[2] = context->pixels_per_meter;
+    // The host's light direction is the style's `light` position as fill extrusions take it. Their walls' normals
+    // point into the building, since exterior rings wind clockwise in tile coordinates, so its horizontal part points
+    // away from the light: a position at 0° (north) has a positive y (south). A mesh's normals point out of it, so
+    // the direction towards the light turns that part around. A light at the origin, or one whose position is not
+    // finite, has no direction: it shines straight down.
+    const float* position = context->light_direction;
+    const double direction[3]{-double(position[0]), -double(position[1]), double(position[2])};
+    const double length = std::sqrt(direction[0] * direction[0] + direction[1] * direction[1] +
+                                    direction[2] * direction[2]);
+    if (std::isfinite(length) && length > std::numeric_limits<float>::epsilon()) {
+        for (size_t i = 0; i < 3; ++i) value.light[i] = static_cast<float>(direction[i] / length);
+    } else {
+        value.light[2] = 1.0f;
+    }
+    // Style colors are sRGB, and the fragment shader lights linear colors.
+    for (size_t i = 0; i < 3; ++i) {
+        const float c = context->light_color[i];
+        value.lightColor[i] = std::isfinite(c) ? srgbToLinear(std::clamp(c, 0.0f, 1.0f)) : 1.0f;
+    }
     std::memcpy(output, &value, sizeof(value));
     return MLN_PLUGIN_STATUS_OK;
 }
@@ -972,9 +1039,11 @@ const mln_plugin_property_descriptor_v1 properties[] = {
     // "{\"body\": {\"color\": [1, 0, 0], \"mix\": 0.5}}", not the object itself, which a style property cannot hold. A
     // feature property with the JSON text, or a ["concat", ...] that builds it, works as well. `color` is sRGB
     // [r, g, b] or [r, g, b, a] from 0 to 1, and `mix` (default 1) is how far it replaces the material's base color.
-    // An alpha below 1 draws the material translucent. The materials it does not name keep their own
-    // colors, so an app can recolor parts of a model, for a theme or a state, without loading another file. It is
-    // applied when the tile is laid out, so it does not transition.
+    // An alpha below 1 draws the material translucent. `floor` (default 0.32), from 0 to 1, is how bright a lit
+    // material stays where it faces away from the light, 1 drawing it flat; an entry may give a floor without a
+    // color, such as "{\"side\": {\"floor\": 0.6}}", to change only the shading. The materials it does not name keep
+    // their own colors, so an app can recolor parts of a model, for a theme or a state, without loading another file.
+    // It is applied when the tile is laid out, so it does not transition.
     layoutStringProperty(str("model-material-colors")),
     // true draws the mesh depth tested against the map, so extrusions can hide it. false draws it above everything
     // beneath it in the layer order.
@@ -994,6 +1063,7 @@ const mln_plugin_shader_attribute_v1 shaderAttributes[] = {
     {sizeof(mln_plugin_shader_attribute_v1), 4, 4, str("a_model"), MLN_PLUGIN_VERTEX_FLOAT_X3},
     {sizeof(mln_plugin_shader_attribute_v1), 5, 5, str("a_normal"), MLN_PLUGIN_VERTEX_FLOAT_X3},
     {sizeof(mln_plugin_shader_attribute_v1), 6, 6, str("a_color"), MLN_PLUGIN_VERTEX_FLOAT_X4},
+    {sizeof(mln_plugin_shader_attribute_v1), 7, 7, str("a_shade"), MLN_PLUGIN_VERTEX_FLOAT},
 };
 static_assert(std::size(shaderAttributes) <= MLN_PLUGIN_MAX_VERTEX_ATTRIBUTES);
 

@@ -52,7 +52,8 @@
       "source": "models",
       "filter": ["==", ["get", "occluded"], true],
       "layout": {
-        "model-url": ["get", "model"]
+        "model-url": ["get", "model"],
+        "model-material-colors": ["get", "materials"]
       },
       "paint": {
         "model-occlusion": true,
@@ -67,7 +68,8 @@
       "source": "models",
       "filter": ["==", ["get", "occluded"], false],
       "layout": {
-        "model-url": ["get", "model"]
+        "model-url": ["get", "model"],
+        "model-material-colors": ["get", "materials"]
       },
       "paint": {
         "model-occlusion": false,
