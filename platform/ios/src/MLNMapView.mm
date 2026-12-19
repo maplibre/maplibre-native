@@ -514,6 +514,7 @@ public:
 
   BOOL _createdFromIB;
   BOOL _fastPFOREnabled;
+  float _keepUprightMargin;
 }
 
 // MARK: - Setup & Teardown -
@@ -521,6 +522,7 @@ public:
 - (void)initDefaults {
   _createdFromIB = NO;
   _fastPFOREnabled = NO;
+  _keepUprightMargin = 0;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -606,6 +608,7 @@ public:
   [super awakeFromNib];
   MLNMapOptions *options = [[MLNMapOptions alloc] init];
   options.fastPFOREnabled = _fastPFOREnabled;
+  options.keepUprightMargin = _keepUprightMargin;
   [self commonInitWithOptions:options];
   self.styleURL = nil;
 
@@ -738,6 +741,7 @@ public:
       .withConstrainMode(mln::ConstrainMode::None)
       .withViewportMode(mln::ViewportMode::Default)
       .withCrossSourceCollisions(enableCrossSourceCollisions)
+      .withKeepUprightMargin(mlnMapoptions.keepUprightMargin)
       .withFastPFOREnabled(mlnMapoptions.fastPFOREnabled);
 
   mln::TileServerOptions *tileServerOptions =
@@ -7975,6 +7979,13 @@ static void *windowScreenContext = &windowScreenContext;
 }
 - (void)setFastPFOREnabled:(BOOL)fastPFOREnabled {
   _fastPFOREnabled = fastPFOREnabled;
+}
+
+- (float)keepUprightMargin {
+  return _keepUprightMargin;
+}
+- (void)setKeepUprightMargin:(float)keepUprightMargin {
+  _keepUprightMargin = keepUprightMargin;
 }
 
 @end

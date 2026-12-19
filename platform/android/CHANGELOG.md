@@ -4,6 +4,7 @@
 
 ### ✨ Features and improvements
 
+- Add `MapLibreMapOptions.keepUprightMargin()` (or `app:maplibre_keepUprightMargin`), off by default: with a margin in degrees, a line label with `text-keep-upright` keeps the reading direction it was drawn with until it reads more than the margin past the vertical, so labels on lines close to the vertical, such as the road ahead in a map turned with the direction of travel, no longer flip back and forth while the map rotates. Icons are not affected ([#4904](https://github.com/maplibre/maplibre-native/pull/4904)).
 - Add `PluginLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `Style.getLayer()` returns one for such a layer from the style JSON, and `new PluginLayer(id, type, sourceId)` creates one to add at runtime. Set its properties by their style-spec names with `PropertyValue` and `Expression`, as with any other layer ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
 
 ## 13.8.1
