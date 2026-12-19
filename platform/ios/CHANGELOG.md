@@ -7,11 +7,13 @@ MapLibre welcomes participation and contributions from everyone. Please read [`M
 ### Features
 
 - Add `MLNMapView.cachedTileFallbackEnabled`: while a tile is loading, the map draws the tiles closest in zoom that are already in the in-memory tile cache for the same area, so a camera jump to a place or zoom seen before shows no empty areas. Cached child tiles are drawn up to `cachedTileFallbackMaxChildZoomDelta` levels below (default 2), over the nearest cached parent tile up to `cachedTileFallbackMaxParentZoomDelta` levels above (default all). No network requests are made for them. Off by default; `MLNSource.cachedTileFallbackEnabled` overrides it per source ([#5125](https://github.com/maplibre/maplibre-native/pull/5125)).
+- Add `MLNPluginTypeStyleLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `MLNStyle` returns one for such a layer from the style JSON, and `-initWithIdentifier:type:source:error:` creates one to add at runtime. Set its properties by their style-spec names with `-setValue:forStyleProperty:error:`. Errors are reported with the new `MLNErrorCodeInvalidStyleLayer` ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
 
 ## 7.1.0
 
 ### Features
 
+- Enable rendered feature capture with `MLNMapView.captureRenderedFeatureInfo` and choose which source properties are kept with `captureRenderedFeatureProperties`. `MLNMapOptions.featureInfoEnabled` and the Interface Builder attribute are removed. A change applies only to tiles loaded after it.
 - Add `MLNFillStyleLayer.fillRoundedCornerDistance` for the new `fill-rounded-corner-distance` paint property, which rounds the corners of fill polygons: the given distance in meters on each side of a corner is cut off and replaced by a curve. A fill layer that uses it can take up to twice as much memory ([#4670](https://github.com/maplibre/maplibre-native/pull/4670)).
 - Add `MLNSource.isVolatile`: a source whose tiles are never written to the ambient cache on disk, as `Source.setVolatile()` on Android ([#4843](https://github.com/maplibre/maplibre-native/issues/4843)).
 - Make symbol guard checks opt-in, so symbol-dense tiles load faster. To keep them, set the environment variable `MLN_SYMBOL_GUARDS=1` before the first map loads ([#4871](https://github.com/maplibre/maplibre-native/pull/4871)).

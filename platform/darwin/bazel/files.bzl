@@ -112,6 +112,7 @@ MLN_DARWIN_OBJC_HEADERS = [
     "src/NSValue+MLNAdditions.h",
     "src/MLNPluginLayer.h",
     "src/MLNPluginStyleLayer.h",
+    "src/MLNPluginTypeStyleLayer.h",
     "src/MLNNetworkResponse.h",
 ]
 
@@ -228,6 +229,7 @@ MLN_DARWIN_PUBLIC_OBJCPP_SOURCE = [
     "src/NSValue+MLNStyleAttributeAdditions.mm",
     "src/MLNPluginLayer.mm",
     "src/MLNPluginStyleLayer.mm",
+    "src/MLNPluginTypeStyleLayer.mm",
     "src/MLNNetworkResponse.mm",
 ]
 MLN_DARWIN_PUBLIC_OBJC_SOURCE = [
