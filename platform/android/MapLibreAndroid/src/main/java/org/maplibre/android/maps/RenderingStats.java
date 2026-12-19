@@ -2,6 +2,8 @@ package org.maplibre.android.maps;
 
 import androidx.annotation.NonNull;
 
+import com.google.gson.JsonObject;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -126,11 +128,17 @@ public class RenderingStats {
     public final String featureID;
     public final NDCBound ndcBound;
     public final Set<TileID> tileIDs;
+    public final JsonObject properties;
 
     public FeatureInfo(String featureID, NDCBound ndcBound, Set<TileID> tileIDs) {
+      this(featureID, ndcBound, tileIDs, new JsonObject());
+    }
+
+    public FeatureInfo(String featureID, NDCBound ndcBound, Set<TileID> tileIDs, JsonObject properties) {
       this.featureID = featureID;
       this.ndcBound = ndcBound;
       this.tileIDs = tileIDs;
+      this.properties = properties == null ? new JsonObject() : properties;
     }
   }
 

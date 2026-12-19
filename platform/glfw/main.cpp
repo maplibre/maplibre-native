@@ -169,14 +169,14 @@ int main(int argc, char* argv[]) {
 
     mln::Map map(rendererFrontend,
                  *view,
-                 mln::MapOptions()
-                     .withSize(view->getSize())
-                     .withPixelRatio(view->getPixelRatio())
-                     .withRenderedFeatureInfo(showFeaturesFlag),
+                 mln::MapOptions().withSize(view->getSize()).withPixelRatio(view->getPixelRatio()),
                  resourceOptions,
                  clientOptions,
                  actionJournalOptions);
 
+    if (showFeaturesFlag) {
+        map.setCaptureRenderedFeatureInfo(true);
+    }
     map.setBounds(mln::BoundOptions().withMaxPitch(settings.maxPitch));
 
     backend.setMap(&map);

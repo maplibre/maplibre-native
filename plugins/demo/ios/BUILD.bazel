@@ -24,6 +24,7 @@ swift_library(
     deps = [
         # The generated wrapper of each plugin that has a demo. The app registers a plugin when its demo opens.
         "//platform:ios-sdk",
+        "//plugins/ios/gltf-layer",
         "//plugins/ios/ngon-layer",
     ],
 )
@@ -44,7 +45,10 @@ ios_application(
     infoplists = ["Info.plist"],
     minimum_os_version = "16.0",
     provisioning_profile = "//platform/ios:xcode_profile",
-    resources = ["//plugins/demo/assets:styles"],
+    resources = [
+        "//plugins/demo/assets:models",
+        "//plugins/demo/assets:styles",
+    ],
     target_compatible_with = _PLUGINS_ONLY,
     version = ":plugin_demo_version",
     visibility = ["//visibility:public"],

@@ -43,11 +43,6 @@ MLN_EXPORT
 @property (nonatomic) bool fastPFOREnabled;
 
 /**
-    Enable reporting of rendered feature IDs and bounds through frame statistics
- */
-@property (nonatomic) bool featureInfoEnabled;
-
-/**
  How far past the vertical a line label kept upright may read before it is turned over, in
  degrees. Defaults to `0`: a label is turned over as soon as it would read from right to left,
  decided anew on every frame, as in MapLibre GL JS.

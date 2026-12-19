@@ -1,0 +1,91 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 256,
+      "height": 256,
+      "description": "An unlit top is drawn in its color as is, and lit walls are shaded down to the default floor, a floor of 0.7 and a floor of 1, which draws them as flat as the top"
+    }
+  },
+  "center": [
+    0,
+    0
+  ],
+  "zoom": 17,
+  "pitch": 45,
+  "bearing": 30,
+  "sources": {
+    "boxes": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "materials": ""
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                -0.0004,
+                0
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "materials": "{\"top\":{\"color\":[0.85,0.12,0.1]},\"side\":{\"color\":[0.85,0.12,0.1],\"floor\":0.7}}"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "materials": "{\"top\":{\"color\":[0.85,0.12,0.1]},\"side\":{\"color\":[0.85,0.12,0.1],\"floor\":1}}"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                0.0004,
+                0
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#eef2f5"
+      }
+    },
+    {
+      "id": "boxes",
+      "type": "gltf",
+      "source": "boxes",
+      "layout": {
+        "model-url": "asset://plugins/plugins/gltf-layer/render-tests/assets/box-shaded.glb",
+        "model-material-colors": [
+          "get",
+          "materials"
+        ]
+      },
+      "paint": {
+        "model-heading": 20,
+        "model-scale": 25
+      }
+    }
+  ]
+}

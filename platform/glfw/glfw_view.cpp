@@ -1479,6 +1479,17 @@ void GLFWView::onDidFinishRenderingFrame(const RenderFrameStatus &status) {
             ss << "\n id=" << feature.first;
             ss << " tiles=" << feature.second.tileIDs.size();
             ss << " bound=" << scaled(bound, width, height);
+            if (feature.second.properties) {
+                ss << " props=";
+                bool firstProperty = true;
+                for (const auto &property : *feature.second.properties) {
+                    if (!firstProperty) {
+                        ss << ",";
+                    }
+                    firstProperty = false;
+                    ss << property.first;
+                }
+            }
         }
         mln::Log::Info(mln::Event::Render, ss.str());
     }

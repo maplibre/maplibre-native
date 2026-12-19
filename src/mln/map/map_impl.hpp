@@ -5,6 +5,7 @@
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/map/rendered_feature_properties.hpp>
 #include <mln/map/transform.hpp>
 #include <mln/renderer/renderer_frontend.hpp>
 #include <mln/renderer/renderer_observer.hpp>
@@ -94,7 +95,10 @@ public:
     const bool crossSourceCollisions;
     const float keepUprightMargin;
     const bool fastPFOREnabled;
-    const bool captureRenderedFeatures;
+
+    // Used when a tile is created. Changing either value does not rebuild tiles already loaded.
+    bool captureRenderedFeatures = false;
+    RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
 
     MapDebugOptions debugOptions{MapDebugOptions::NoDebug};
     std::unique_ptr<gfx::RenderingStatsView> renderingStatsView;

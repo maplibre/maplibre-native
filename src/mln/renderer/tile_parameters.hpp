@@ -1,7 +1,8 @@
 #pragma once
 
-#include <mln/map/mode.hpp>
 #include <mln/actor/scheduler.hpp>
+#include <mln/map/mode.hpp>
+#include <mln/map/rendered_feature_properties.hpp>
 #include <mln/util/feature.hpp>
 
 #include <memory>
@@ -44,6 +45,7 @@ public:
     std::shared_ptr<const GlobalStateMap> globalState = nullptr;
     bool isUpdateSynchronous = false;
     bool captureRenderedFeatures = false;
+    RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
     // Shared by the tiles of a map. A tile without one makes its own.
     std::shared_ptr<LayoutResourceManager> layoutResourceManager = nullptr;
 };

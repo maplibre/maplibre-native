@@ -26,8 +26,13 @@ jobs:
           - os: windows-latest
           - os: ubuntu-26.04
     steps:
+      # install-action runs in bash, which sometimes fails to start on the Windows runners and
+      # then cannot find unzip. A JavaScript action does not depend on bash.
       - uses: taiki-e/install-action@cfdb7ed4ccc7c7dce37759eae89dc5674b469b39 # v2.90.3
+        if: runner.os != 'Windows'
         with: { tool: just }
+      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
+        if: runner.os == 'Windows'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
