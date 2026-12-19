@@ -1,5 +1,3 @@
-enable_testing()
-
 # `mln-plugin-tests` builds the tests of every plugin, which ctest runs from the repository root.
 add_custom_target(mln-plugin-tests)
 
@@ -33,6 +31,10 @@ foreach(manifest ${plugin_manifests})
     target_include_directories(mln-${id} PUBLIC ${directory}/shared/include PRIVATE ${directory}/vendor)
     target_link_libraries(mln-${id} PUBLIC mbgl-core)
 
+    if(NOT MLN_WITH_TESTS)
+        continue()
+    endif()
+
     file(GLOB tests CONFIGURE_DEPENDS ${directory}/tests/*.test.cpp)
     if(MLN_WITH_VULKAN)
         file(GLOB host_tests CONFIGURE_DEPENDS ${directory}/tests/host/*.test.cpp)
@@ -61,6 +63,10 @@ foreach(manifest ${plugin_manifests})
         set_tests_properties(mln-${id}-render-test PROPERTIES RESOURCE_LOCK repository-render-test-report)
     endif()
 endforeach()
+
+if(NOT MLN_WITH_TESTS)
+    return()
+endif()
 
 # The tests of the plugin API of the host.
 add_executable(mln-plugin-api-tests EXCLUDE_FROM_ALL
