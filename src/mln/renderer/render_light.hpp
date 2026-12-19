@@ -6,6 +6,7 @@
 namespace mln {
 
 class TransitionParameters;
+class GlobalStateChange;
 class PropertyEvaluationParameters;
 
 using TransitioningLight = style::LightProperties::Unevaluated;
@@ -16,6 +17,8 @@ public:
     RenderLight(Immutable<style::Light::Impl>);
 
     void transition(const TransitionParameters&);
+    /// Transitions the properties that read a key `change` changed from what they showed under the prior state.
+    void transitionGlobalState(const TransitionParameters&, const GlobalStateChange&);
     void evaluate(const PropertyEvaluationParameters&);
     bool hasTransition() const;
 

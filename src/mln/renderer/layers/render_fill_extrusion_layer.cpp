@@ -128,6 +128,11 @@ void RenderFillExtrusionLayer::transition(const TransitionParameters& parameters
     styleDependencies = unevaluated.getDependencies();
 }
 
+void RenderFillExtrusionLayer::transitionGlobalState(const TransitionParameters& parameters,
+                                                     const GlobalStateChange& change) {
+    unevaluated = impl_cast(baseImpl).paint.transitionedGlobalState(parameters, change, std::move(unevaluated));
+}
+
 void RenderFillExtrusionLayer::evaluate(const PropertyEvaluationParameters& parameters) {
     const auto previousProperties = staticImmutableCast<FillExtrusionLayerProperties>(evaluatedProperties);
     auto properties = makeMutable<FillExtrusionLayerProperties>(

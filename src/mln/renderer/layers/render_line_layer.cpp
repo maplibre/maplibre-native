@@ -66,6 +66,10 @@ void RenderLineLayer::transition(const TransitionParameters& parameters) {
 #endif // MLN_RENDER_BACKEND_METAL
 }
 
+void RenderLineLayer::transitionGlobalState(const TransitionParameters& parameters, const GlobalStateChange& change) {
+    unevaluated = impl_cast(baseImpl).paint.transitionedGlobalState(parameters, change, std::move(unevaluated));
+}
+
 void RenderLineLayer::evaluate(const PropertyEvaluationParameters& parameters) {
     if (colorRampGlobalState != parameters.globalState) {
         const auto& rampValue = unevaluated.get<LineGradient>().getValue();

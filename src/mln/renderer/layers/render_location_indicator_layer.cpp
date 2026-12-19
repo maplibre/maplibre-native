@@ -946,6 +946,11 @@ void RenderLocationIndicatorLayer::transition(const TransitionParameters& parame
     styleDependencies = unevaluated.getDependencies();
 }
 
+void RenderLocationIndicatorLayer::transitionGlobalState(const TransitionParameters& parameters,
+                                                         const GlobalStateChange& change) {
+    unevaluated = impl(baseImpl).paint.transitionedGlobalState(parameters, change, std::move(unevaluated));
+}
+
 void RenderLocationIndicatorLayer::evaluate(const PropertyEvaluationParameters& parameters) {
     passes = RenderPass::Translucent;
     auto properties = makeMutable<LocationIndicatorLayerProperties>(

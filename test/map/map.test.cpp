@@ -23,6 +23,7 @@
 #include <mln/storage/resource_options.hpp>
 #include <mln/style/conversion/json.hpp>
 #include <mln/style/conversion/layer.hpp>
+#include <mln/style/conversion/property_value.hpp>
 #include <mln/style/expression/dsl.hpp>
 #include <mln/style/image_impl.hpp>
 #include <mln/style/image.hpp>
@@ -49,6 +50,7 @@
 #include <mln/util/run_loop.hpp>
 #include <mln/util/timer.hpp>
 
+#include <array>
 #include <atomic>
 
 using namespace mln;
@@ -2392,6 +2394,114 @@ TEST(Map, LocationIndicatorWithoutImages) {
 
     // Neither the accuracy circle nor any image should produce a draw call.
     EXPECT_EQ(test.frontend.render(test.map).stats.numDrawCalls, 0);
+}
+
+namespace {
+
+/// Renders a frame and returns the RGB of the pixel at the centre of the map.
+std::array<uint8_t, 3> renderCenterPixel(MapTest<>& test) {
+    test.map.triggerRepaint();
+    test.frontend.renderFrame();
+    gfx::BackendScope scope{*test.frontend.getBackend()};
+    const auto image = test.frontend.readStillImage();
+    const auto index = (image.size.height / 2 * image.size.width + image.size.width / 2) * 4;
+    return {image.data[index], image.data[index + 1], image.data[index + 2]};
+}
+
+} // namespace
+
+TEST(Map, GlobalStateChangeTransitionsPaintProperty) {
+    MapTest<> test{1, MapMode::Continuous};
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "transition": { "duration": 60000, "delay": 0 },
+      "state": { "color": { "default": "#ff0000" } },
+      "sources": {},
+      "layers": [{
+        "id": "background",
+        "type": "background",
+        "paint": { "background-color": ["global-state", "color"] }
+      }]
+    })STYLE");
+
+    const auto initial = renderCenterPixel(test);
+    ASSERT_GT(initial[0], 240);
+    ASSERT_LT(initial[2], 10);
+
+    test.map.getStyle().setGlobalStateProperty("color", std::string("#0000ff"));
+
+    // The transition starts from the color shown before the change.
+    const auto changed = renderCenterPixel(test);
+    EXPECT_GT(changed[0], 240);
+    EXPECT_LT(changed[2], 15);
+}
+
+TEST(Map, LayerAddedWithGlobalStateChangeShowsNewState) {
+    MapTest<> test{1, MapMode::Continuous};
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "transition": { "duration": 60000, "delay": 0 },
+      "state": { "color": { "default": "#0000ff" } },
+      "sources": {},
+      "layers": [{
+        "id": "base",
+        "type": "background",
+        "paint": { "background-color": "#ff0000" }
+      }]
+    })STYLE");
+
+    const auto initial = renderCenterPixel(test);
+    ASSERT_GT(initial[0], 240);
+    ASSERT_LT(initial[1], 10);
+
+    // The state changes and a layer reading it is added before the next frame.
+    test.map.getStyle().setGlobalStateProperty("color", std::string("#00ff00"));
+
+    conversion::Error error;
+    const auto color = conversion::convertJSON<PropertyValue<Color>>(
+        R"(["global-state", "color"])", error, false, false);
+    ASSERT_TRUE(color) << error.message;
+    auto layer = std::make_unique<BackgroundLayer>("added");
+    layer->setBackgroundColor(*color);
+    test.map.getStyle().addLayer(std::move(layer));
+
+    // The new layer never showed the prior state, so it shows the current one at once.
+    const auto added = renderCenterPixel(test);
+    EXPECT_LT(added[0], 10);
+    EXPECT_GT(added[1], 240);
+    EXPECT_LT(added[2], 10);
+}
+
+TEST(Map, LayerRevealedByGlobalStateChangeShowsNewState) {
+    MapTest<> test{1, MapMode::Continuous};
+    test.map.getStyle().loadJSON(R"STYLE({
+      "version": 8,
+      "transition": { "duration": 60000, "delay": 0 },
+      "state": { "mode": { "default": "b" } },
+      "sources": {},
+      "layers": [{
+        "id": "base",
+        "type": "background",
+        "paint": { "background-color": "#ff0000" }
+      }, {
+        "id": "revealed",
+        "type": "background",
+        "layout": { "visibility": ["case", ["==", ["global-state", "mode"], "a"], "visible", "none"] },
+        "paint": { "background-color": ["match", ["global-state", "mode"], "a", "#00ff00", "#0000ff"] }
+      }]
+    })STYLE");
+
+    const auto initial = renderCenterPixel(test);
+    ASSERT_GT(initial[0], 240);
+    ASSERT_LT(initial[1], 10);
+
+    test.map.getStyle().setGlobalStateProperty("mode", std::string("a"));
+
+    // The layer never showed blue, so it shows green at once rather than fading in from blue.
+    const auto revealed = renderCenterPixel(test);
+    EXPECT_LT(revealed[0], 10);
+    EXPECT_GT(revealed[1], 240);
+    EXPECT_LT(revealed[2], 10);
 }
 
 TEST(Map, TileSelectionOptionsPublishUpdates) {
