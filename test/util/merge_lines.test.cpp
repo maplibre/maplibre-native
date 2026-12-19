@@ -113,6 +113,39 @@ TEST(MergeLines, CircularLines) {
     }
 }
 
+TEST(MergeLines, MultipartBothEnds) {
+    const GeometryCollection left{{{10, 0}, {11, 0}}, {{0, 0}, {1, 0}}};
+    const GeometryCollection right{{{20, 0}, {21, 0}}, {{2, 0}, {3, 0}}};
+    const GeometryCollection middle{{{30, 0}, {31, 0}}, {{1, 0}, {2, 0}}};
+    std::vector<SymbolFeature> features;
+    features.push_back(SymbolFeatureStub{{}, FeatureType::LineString, left.clone(), properties, aaa, {}, 10});
+    features.push_back(SymbolFeatureStub{{}, FeatureType::LineString, right.clone(), properties, aaa, {}, 20});
+    features.push_back(SymbolFeatureStub{{}, FeatureType::LineString, middle.clone(), properties, aaa, {}, 30});
+
+    util::mergeLines(features);
+
+    const GeometryCollection expectedLeft{{{10, 0}, {11, 0}}, {{0, 0}, {1, 0}, {2, 0}, {3, 0}}};
+    const GeometryCollection expectedRight{{{20, 0}, {21, 0}}, {}};
+    const GeometryCollection expectedMiddle{{{30, 0}, {31, 0}}, {}};
+    EXPECT_EQ(features[0].geometry, expectedLeft);
+    EXPECT_EQ(features[1].geometry, expectedRight);
+    EXPECT_EQ(features[2].geometry, expectedMiddle);
+    EXPECT_EQ(features[0].getGeometries(), left);
+    EXPECT_EQ(features[1].getGeometries(), right);
+    EXPECT_EQ(features[2].getGeometries(), middle);
+}
+
+TEST(MergeLines, MultipartWithinFeature) {
+    const GeometryCollection input{{}, {{1, 0}, {2, 0}}, {{0, 0}, {1, 0}}, {{2, 0}, {3, 0}}};
+    std::vector<SymbolFeature> features;
+    features.push_back(SymbolFeatureStub{{}, FeatureType::LineString, input.clone(), properties, aaa, {}, 0});
+
+    util::mergeLines(features);
+
+    const GeometryCollection expected{{}, {{0, 0}, {1, 0}, {2, 0}, {3, 0}}, {}, {}};
+    EXPECT_EQ(features[0].geometry, expected);
+}
+
 TEST(MergeLines, EmptyOuterGeometry) {
     std::vector<mln::SymbolFeature> input;
     input.push_back(SymbolFeatureStub{{}, FeatureType::LineString, {}, properties, aaa, {}, 0});
