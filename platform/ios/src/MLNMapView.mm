@@ -337,8 +337,8 @@ mln::util::UnitBezier MLNUnitBezierForMediaTimingFunction(CAMediaTimingFunction 
     function = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionDefault];
   }
   float p1[2], p2[2];
-  [function getControlPointAtIndex:0 values:p1];
-  [function getControlPointAtIndex:1 values:p2];
+  [function getControlPointAtIndex:1 values:p1];
+  [function getControlPointAtIndex:2 values:p2];
   return {p1[0], p1[1], p2[0], p2[1]};
 }
 
