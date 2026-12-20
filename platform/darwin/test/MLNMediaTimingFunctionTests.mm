@@ -12,7 +12,7 @@ mln::util::UnitBezier MLNUnitBezierForMediaTimingFunction(CAMediaTimingFunction 
 
 - (void)testCustomControlPoints {
   CAMediaTimingFunction *function =
-      [CAMediaTimingFunction functionWithControlPoints:0.25f :0.5f :0.75f :1.0f];
+      [CAMediaTimingFunction functionWithControlPoints:0.25f:0.5f:0.75f:1.0f];
   auto curve = MLNUnitBezierForMediaTimingFunction(function);
   XCTAssertEqual(curve.getP1().first, 0.25);
   XCTAssertEqual(curve.getP1().second, 0.5);
