@@ -106,11 +106,25 @@ public:
             lastCommitted.reset();
         }
 
+        auto* texture = static_cast<Texture2D*>(colorTexture.get())->getMetalTexture();
+
+        // A managed texture (the macOS default) needs a blit sync before the CPU sees what the GPU wrote.
+        if (texture->storageMode() == MTL::StorageMode::StorageModeManaged) {
+            if (auto syncBuffer = NS::RetainPtr(context.getBackend().getCommandQueue()->commandBuffer())) {
+                if (auto* blit = syncBuffer->blitCommandEncoder()) {
+                    blit->synchronizeResource(texture);
+                    blit->endEncoding();
+                }
+                syncBuffer->commit();
+                syncBuffer->waitUntilCompleted();
+            }
+        }
+
         auto data = std::make_unique<uint8_t[]>(colorTexture->getDataSize());
         MTL::Region region = MTL::Region::Make2D(0, 0, size.width, size.height);
         NS::UInteger bytesPerRow = size.width * colorTexture->getPixelStride();
 
-        static_cast<Texture2D*>(colorTexture.get())->getMetalTexture()->getBytes(data.get(), bytesPerRow, region, 0);
+        texture->getBytes(data.get(), bytesPerRow, region, 0);
 
         return {size, std::move(data)};
     }
