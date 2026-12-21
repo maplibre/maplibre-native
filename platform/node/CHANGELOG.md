@@ -3,6 +3,7 @@
 - _...Add new stuff here..._
 - Update @acalcutt/node-pre-gyp to 3.0.0 (tar 8) and require Node.js 22 or newer (by [@acalcutt](https://github.com/acalcutt))
 - Update NAN to 2.30.0 (by [@acalcutt](https://github.com/acalcutt))
+- Remove unused dependencies, including the `npm-run-all` runtime dependency, and the broken `test-render`, `test-query` and `test-expressions` scripts (by [@acalcutt](https://github.com/acalcutt))
 
 ### 🐞 Bug fixes
 - _...Add new stuff here..._
