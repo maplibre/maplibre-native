@@ -44,7 +44,9 @@ RendererBackend::RendererBackend(const gfx::ContextMode contextMode_)
 #if TARGET_OS_SIMULATOR
     baseVertexInstanceDrawingSupported = true;
 #else
-    baseVertexInstanceDrawingSupported = device->supportsFamily(MTL::GPUFamilyApple3);
+    // Intel and AMD Macs are not in an Apple family, but the Mac2 family supports base vertex and instance too.
+    baseVertexInstanceDrawingSupported = device->supportsFamily(MTL::GPUFamilyApple3) ||
+                                         device->supportsFamily(MTL::GPUFamilyMac2);
 #endif
 }
 
