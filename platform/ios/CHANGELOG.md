@@ -2,17 +2,58 @@
 
 MapLibre welcomes participation and contributions from everyone. Please read [`MapLibre iOS Developer Guide`](https://maplibre.org/maplibre-native/docs/book/ios/index.html) to get started.
 
-## main
+## 7.2.0
+
+### 💥 Breaking changes
+
+- Capture rendered feature info with `MLNMapView.captureRenderedFeatureInfo`, which can be switched on and off at any time, and choose which source properties of the captured features are kept with `captureRenderedFeatureProperties`. A change applies only to tiles loaded after it. `MLNMapOptions.featureInfoEnabled` and its Interface Builder attribute are removed ([#5183](https://github.com/maplibre/maplibre-native/pull/5183)).
+
+  <details>
+  <summary>Migration guide</summary>
+
+  Set `captureRenderedFeatureInfo` on the map view instead of `featureInfoEnabled` on `MLNMapOptions`:
+
+  ```swift
+  // Before
+  let options = MLNMapOptions()
+  options.featureInfoEnabled = true
+
+  // After
+  mapView.isCapturingRenderedFeatureInfo = true
+  ```
+
+  ```objc
+  // Before
+  MLNMapOptions *options = [[MLNMapOptions alloc] init];
+  options.featureInfoEnabled = YES;
+
+  // After
+  mapView.captureRenderedFeatureInfo = YES;
+  ```
+
+  Remove the `featureInfoEnabled` user-defined runtime attribute from storyboards and XIBs. `MLNMapView` no longer has this key, so a storyboard that still sets it throws `NSUnknownKeyException` when it loads.
+
+  </details>
+
+### Plugin API
+
+- A layer type can declare layout properties that are resource URLs, also as feature expressions such as `["get", "model_url"]`. The map loads the files that a tile's features name as dependencies of the tile, and passes the plugin the handle it created from each file ([#5060](https://github.com/maplibre/maplibre-native/pull/5060)).
 
 ### Features
 
 - Add `MLNPluginTypeStyleLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `MLNStyle` returns one for such a layer from the style JSON, and `-initWithIdentifier:type:source:error:` creates one to add at runtime. Set its properties by their style-spec names with `-setValue:forStyleProperty:error:`. Errors are reported with the new `MLNErrorCodeInvalidStyleLayer` ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
+- Add `oklch()` colors and the `interpolate-oklch` expression, from maplibre-style-spec v26.7.0. ([#4970](https://github.com/maplibre/maplibre-native/pull/4970)).
+- Performance improvements: an offscreen pass, such as for a heatmap layer or a hillshade tile, no longer blocks the render thread until the GPU has finished it ([#5054](https://github.com/maplibre/maplibre-native/pull/5054)); and a cached tile lookup whose request was cancelled no longer reads the cache database, so the tiles that are still needed load sooner while panning fast ([#5101](https://github.com/maplibre/maplibre-native/pull/5101)).
+
+### Bug fixes
+
+- Fix a crash on a worker thread in `mtl::Texture2D::updateSamplerConfiguration()` while the map loads its first tiles ([#4969](https://github.com/maplibre/maplibre-native/pull/4969)).
+- `number-format` applies `min-fraction-digits` and `max-fraction-digits` to currencies, as MapLibre GL JS does: `["number-format", 12.3, {"locale": "en-US", "currency": "USD", "max-fraction-digits": 0}]` shows `$12` instead of `$12.30`. An omitted limit keeps the currency's own digits ([#4744](https://github.com/maplibre/maplibre-native/pull/4744), [#4986](https://github.com/maplibre/maplibre-native/pull/4986)).
 
 ## 7.1.0
 
 ### Features
 
-- Enable rendered feature capture with `MLNMapView.captureRenderedFeatureInfo` and choose which source properties are kept with `captureRenderedFeatureProperties`. `MLNMapOptions.featureInfoEnabled` and the Interface Builder attribute are removed. A change applies only to tiles loaded after it.
 - Add `MLNFillStyleLayer.fillRoundedCornerDistance` for the new `fill-rounded-corner-distance` paint property, which rounds the corners of fill polygons: the given distance in meters on each side of a corner is cut off and replaced by a curve. A fill layer that uses it can take up to twice as much memory ([#4670](https://github.com/maplibre/maplibre-native/pull/4670)).
 - Add `MLNSource.isVolatile`: a source whose tiles are never written to the ambient cache on disk, as `Source.setVolatile()` on Android ([#4843](https://github.com/maplibre/maplibre-native/issues/4843)).
 - Make symbol guard checks opt-in, so symbol-dense tiles load faster. To keep them, set the environment variable `MLN_SYMBOL_GUARDS=1` before the first map loads ([#4871](https://github.com/maplibre/maplibre-native/pull/4871)).
