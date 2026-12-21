@@ -1263,6 +1263,65 @@ TEST(TerrainCamera, AGestureEndingWhereTheCenterCannotSlideKeepsTheCamera) {
     EXPECT_NEAR(eye().altitude, eyeAtRelease.altitude, 10.0) << "the camera stays where the gesture left it";
 }
 
+// An app that turns the map after a pan, as one following the compass does, turns it about the
+// center, which the start of the pan anchored on the terrain. Over a face steeper than the line of
+// sight, sliding the center to the height of the ground under it overshot: up in the air in front
+// of the face after one pan, inside the rock behind it after the next. The map then turned about
+// the foot of the face low on the screen, then about its top. The anchor puts the center on the
+// ground its line of sight meets, so the map turns about the ground in the middle of the screen.
+TEST(TerrainCamera, ARotationAfterAPanTurnsAboutTheGroundInTheMiddleOfTheScreen) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    fileSource->tileResponse = [](const Resource& resource) {
+        Response res;
+        res.data = std::make_shared<std::string>(makeRampDEMTile(resource.url));
+        return res;
+    };
+    HeadlessFrontend frontend{halfPhone, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(rampStyle);
+    const auto settle = [&] {
+        renderUntilSettled(loop, frontend, map, 24);
+    };
+    // Looking south up the climb, which rises at about 42 degrees, steeper than the line of sight
+    // comes down at pitch 60.
+    map.jumpTo(CameraOptions().withCenter(LatLng{47.27, 11.4041}).withZoom(11.0).withPitch(60.0).withBearing(180.0));
+    settle();
+
+    const ScreenCoordinate middle{halfPhone.width / 2.0, halfPhone.height / 2.0};
+    for (int pan = 0; pan < 4; ++pan) {
+        // A pan just big enough to start, along the climb, as a gesture handler runs it.
+        map.setGestureInProgress(true);
+        map.anchorCenterOnTerrain();
+        map.moveBy({pan % 2 == 0 ? 2.0 : -2.0, 0.0});
+        map.setGestureInProgress(false);
+        settle();
+
+        const LatLng ground = map.latLngForPixelOnTerrain(middle);
+        const auto before = map.pixelForLatLngOnTerrain(ground);
+        ASSERT_NEAR(before.x, middle.x, 0.5) << "pan " << pan;
+        ASSERT_NEAR(before.y, middle.y, 0.5) << "pan " << pan;
+
+        // The app turns the map, and back, as a compass swings: the same center and zoom, a new
+        // bearing. It turns about the vertical through the center, so about the ground on it.
+        const auto camera = map.getCameraOptions();
+        const auto pivot = map.pixelForLatLngOnTerrain(*camera.center);
+        EXPECT_NEAR(pivot.y, middle.y, 1.0) << "pan " << pan << ": the map turns about the ground in the middle";
+        for (const double bearing : {190.0, 180.0}) {
+            map.jumpTo(CameraOptions().withCenter(camera.center).withZoom(camera.zoom).withBearing(bearing));
+            settle();
+            const auto after = map.pixelForLatLngOnTerrain(ground);
+            EXPECT_NEAR(after.x, middle.x, 1.0)
+                << "pan " << pan << ", bearing " << bearing << ": the ground in the middle stays there";
+            EXPECT_NEAR(after.y, middle.y, 1.0)
+                << "pan " << pan << ", bearing " << bearing << ": the ground in the middle stays there";
+        }
+    }
+}
+
 // A fling at a steep pitch towards rising ground carried the eye under the ground: the clamp stands
 // aside while a transition runs. As gl-js keeps the camera above the terrain during an animation,
 // the eye clearance still lifts a fling's camera, which ends the fling at the slope.
@@ -2129,6 +2188,52 @@ TEST(TerrainLoadBudget, DeferredDrapeTargetsAreCounted) {
         << "Performance deferred no drape re-render after the area changed";
     EXPECT_EQ(0, loadBudgetStats({.mode = TerrainLoadMode::Quality, .replaceArea = true}).numDrapeTargetsDeferred)
         << "Quality has no budget to defer by";
+}
+
+// A drape whose content changes on every frame reaches every target in turn: the budget serves the
+// targets it put off first. The area's color changes before each still, as an app moving the light of
+// a draped hillshade changes it. Performance re-renders four targets a still and has at most 24, so
+// once the budget could have gone round them all twice, no ground may still show the color the area
+// had before the changes began.
+TEST(TerrainLoadBudget, ADrapeChangingEveryFrameReachesEveryTarget) {
+    util::RunLoop loop;
+    auto fileSource = std::make_shared<StubFileSource>(ResourceOptions::Default(), ClientOptions());
+    const std::string tile = makeFlatDEMTile();
+    fileSource->tileResponse = [&](const Resource&) {
+        Response res;
+        res.data = std::make_shared<std::string>(tile);
+        return res;
+    };
+    HeadlessFrontend frontend{{390, 844}, 1};
+    MapAdapter map(frontend,
+                   MapObserver::nullObserver(),
+                   fileSource,
+                   MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
+    map.getStyle().loadJSON(drapedFillStyle);
+    map.setTerrainLoadMode(TerrainLoadMode::Performance);
+    map.setBounds(BoundOptions().withMaxPitch(85.0));
+    map.jumpTo(CameraOptions().withCenter(LatLng{47.2692, 11.4041}).withZoom(5.0).withPitch(60.0));
+
+    // Ground still showing the first color, #c33
+    const auto firstColor = [](const PremultipliedImage& image) {
+        int count = 0;
+        for (size_t i = 0; i < image.bytes(); i += 4) {
+            if (image.data[i] > 150 && image.data[i + 2] < 100) ++count;
+        }
+        return count;
+    };
+    ASSERT_GT(firstColor(frontend.render(map).image), 0) << "the first still shows no area";
+
+    const auto budget = terrainLoadBudget(TerrainLoadMode::Performance);
+    const int stills = 2 * static_cast<int>(budget.maxMeshTiles) / budget.drapeRerendersPerFrame + 2;
+    auto* area = static_cast<style::FillLayer*>(map.getStyle().getLayer("area"));
+    PremultipliedImage image;
+    for (int i = 1; i <= stills; ++i) {
+        area->setFillColor(Color{0.0f, static_cast<float>(i) / static_cast<float>(stills), 1.0f, 1.0f});
+        image = frontend.render(map).image;
+    }
+    EXPECT_EQ(0, firstColor(image)) << "pixels of ground still show the first color after " << stills
+                                    << " stills that each changed it";
 }
 
 // A terrain without a DEM source is no terrain: no drape cover to wait for, so no follow-up frames.

@@ -96,7 +96,7 @@ struct SymbolHeightAnchor : LayoutProperty<SymbolHeightAnchorType> {
     static SymbolHeightAnchorType defaultValue() { return SymbolHeightAnchorType::Ground; }
 };
 
-struct SymbolHeightOffset : LayoutProperty<float> {
+struct SymbolHeightOffset : DataDrivenLayoutProperty<float> {
     static constexpr const char *name() { return "symbol-height-offset"; }
     static float defaultValue() { return 0.f; }
 };

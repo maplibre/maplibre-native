@@ -110,7 +110,6 @@ These options belong to the map view and not to the style:
 
 ## Known limitations
 
-- `symbol-height-offset` and `symbol-height-anchor` do not work with terrain: [#5171](https://github.com/maplibre/maplibre-native/issues/5171)
 - The pattern on fill-extrusion walls is shifted against MapLibre GL JS: [#5172](https://github.com/maplibre/maplibre-native/issues/5172)
 - Removing and re-adding terrain leaves the camera too low and the center off: [#5169](https://github.com/maplibre/maplibre-native/issues/5169)
 - Overlay tile sources keep up to 190 tiles loaded at a ground-level eye: [#5174](https://github.com/maplibre/maplibre-native/issues/5174)

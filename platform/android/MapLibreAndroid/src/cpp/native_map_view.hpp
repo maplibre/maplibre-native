@@ -11,24 +11,25 @@
 #include "annotation/marker.hpp"
 #include "annotation/polygon.hpp"
 #include "annotation/polyline.hpp"
-#include "graphics/pointf.hpp"
-#include "graphics/rectf.hpp"
+#include "bitmap.hpp"
 #include "geojson/feature.hpp"
 #include "geojson/geometry.hpp"
-#include "gson/json_object.hpp"
+#include "geometry/lat_lng_bounds.hpp"
 #include "geometry/lat_lng.hpp"
 #include "geometry/projected_meters.hpp"
-#include "style/layers/layer_manager.hpp"
-#include "style/sources/source.hpp"
-#include "geometry/lat_lng_bounds.hpp"
+#include "graphics/pointf.hpp"
+#include "graphics/rectf.hpp"
+#include "gson/json_object.hpp"
+#include "java/util.hpp"
 #include "map/camera_position.hpp"
 #include "map/image.hpp"
-#include "style/light.hpp"
 #include "native_map_options.hpp"
-#include "bitmap.hpp"
+#include "style/layers/layer_manager.hpp"
+#include "style/light.hpp"
+#include "style/sources/source.hpp"
 
 #include <exception>
-#include <string>
+
 #include <jni.h>
 #include <android/native_window.h>
 #include <EGL/egl.h>
@@ -423,6 +424,16 @@ public:
                                 const jni::String& featureId,
                                 const jni::String& layerId,
                                 const jni::String& sourceId);
+
+    jni::Local<jni::Object<java::util::Map>> getRenderedFeatures(JNIEnv&,
+                                                                 const jni::String& featureId,
+                                                                 const jni::String& layerId,
+                                                                 const jni::String& sourceId);
+
+    void setCaptureRenderedFeatureInfo(JNIEnv&, jni::jboolean);
+    jni::jboolean getCaptureRenderedFeatureInfo(JNIEnv&);
+    void setCaptureRenderedFeatureProperties(JNIEnv&, const jni::Array<jni::String>&);
+    jni::Local<jni::Array<jni::String>> getCaptureRenderedFeatureProperties(JNIEnv&);
 
 private:
     std::shared_ptr<AndroidRendererFrontend> rendererFrontend;

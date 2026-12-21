@@ -2,6 +2,7 @@
 
 #include <mln/gfx/context.hpp>
 #include <mln/gfx/drawable.hpp>
+#include <mln/gfx/image_drawable_data.hpp>
 #include <mln/renderer/layer_group.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/render_tree.hpp>
@@ -84,7 +85,8 @@ void RasterLayerTweaker::execute([[maybe_unused]] LayerGroupBase& layerGroup,
         }
         // Image drawables have a tile too, which places them in terrain drape targets. Only they
         // carry data, and they are always drawn aligned, as before they had a tile.
-        const bool isImage = !!drawable.getData();
+        const auto* imageData = static_cast<const gfx::ImageDrawableData*>(drawable.getData().get());
+        const bool isImage = imageData != nullptr;
         const UnwrappedTileID tileID = drawable.getTileID()->toUnwrapped();
         const mat4 matrix = getTileMatrix(tileID,
                                           parameters,
@@ -100,7 +102,9 @@ void RasterLayerTweaker::execute([[maybe_unused]] LayerGroupBase& layerGroup,
 #else
         const RasterDrawableUBO drawableUBO = {
 #endif
-            /* .matrix = */ util::cast<float>(matrix)
+            .matrix = util::cast<float>(matrix),
+            .image_warp = isImage ? imageData->imageWarp : std::array<float, 3>{0.0f, 0.0f, 1.0f},
+            .pad1 = 0.0f
         };
 #if MLN_UBO_CONSOLIDATION
         drawable.setUBOIndex(i++);

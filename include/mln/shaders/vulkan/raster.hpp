@@ -34,6 +34,8 @@ layout(push_constant) uniform Constants {
 
 struct RasterDrawableUBO {
     mat4 matrix;
+    vec3 image_warp;
+    float pad1;
 };
 
 layout(std140, set = LAYER_SET_INDEX, binding = idRasterDrawableUBO) readonly buffer RasterDrawableUBOVector {
@@ -55,8 +57,8 @@ layout(set = LAYER_SET_INDEX, binding = idRasterEvaluatedPropsUBO) uniform Raste
     float pad2;
 } props;
 
-layout(location = 0) out vec2 frag_position0;
-layout(location = 1) out vec2 frag_position1;
+layout(location = 0) out vec3 frag_position0;
+layout(location = 1) out vec3 frag_position1;
 
 void main() {
     const RasterDrawableUBO drawable = drawableVector.drawable_ubo[constant.ubo_index];
@@ -70,15 +72,23 @@ void main() {
     // as an arbitrarily high number to preserve adequate precision when rendering.
     // This is also the same value as the EXTENT we are using for our tile buffer pos coordinates,
     // so math for modifying either is consistent.
-    frag_position0 = (((in_texture_position / 8192.0) - 0.5) / props.buffer_scale ) + 0.5;
-    frag_position1 = (frag_position0 * props.scale_parent) + props.tl_parent;
+    const vec2 pos0 = (((in_texture_position / 8192.0) - 0.5) / props.buffer_scale ) + 0.5;
+    const vec2 pos1 = (pos0 * props.scale_parent) + props.tl_parent;
+
+    // An image source is mapped projectively onto its corners: the texture position is weighted by
+    // the reciprocal of the mapping's denominator here and divided by it per fragment. image_warp.z
+    // blends towards the bilinear mapping, whose weight is one, and is one for raster tiles.
+    const float denominator = dot(drawable.image_warp.xy, in_texture_position / 8192.0) + 1.0;
+    const float perspectiveRatio = mix(1.0 / denominator, 1.0, drawable.image_warp.z);
+    frag_position0 = vec3(pos0 * perspectiveRatio, perspectiveRatio);
+    frag_position1 = vec3(pos1 * perspectiveRatio, perspectiveRatio);
 }
 )";
 
     static constexpr auto fragment = R"(
 
-layout(location = 0) in vec2 frag_position0;
-layout(location = 1) in vec2 frag_position1;
+layout(location = 0) in vec3 frag_position0;
+layout(location = 1) in vec3 frag_position1;
 
 layout(location = 0) out vec4 out_color;
 
@@ -108,8 +118,8 @@ void main() {
 #endif
 
     // read and cross-fade colors from the main and parent tiles
-    vec4 color0 = texture(image0_sampler, frag_position0);
-    vec4 color1 = texture(image1_sampler, frag_position1);
+    vec4 color0 = texture(image0_sampler, frag_position0.xy / frag_position0.z);
+    vec4 color1 = texture(image1_sampler, frag_position1.xy / frag_position1.z);
     if (color0.a > 0.0) {
         color0.rgb = color0.rgb / color0.a;
     }

@@ -17,9 +17,11 @@ enum {
 
 struct alignas(16) RasterDrawableUBO {
     /*  0 */ float4x4 matrix;
-    /* 64 */
+    /* 64 */ packed_float3 image_warp;
+    /* 76 */ float pad1;
+    /* 80 */
 };
-static_assert(sizeof(RasterDrawableUBO) == 4 * 16, "wrong size");
+static_assert(sizeof(RasterDrawableUBO) == 5 * 16, "wrong size");
 
 /// Evaluated properties that do not depend on the tile
 struct alignas(16) RasterEvaluatedPropsUBO {
@@ -61,8 +63,8 @@ struct VertexStage {
 
 struct FragmentStage {
     float4 position [[position, invariant]];
-    float2 pos0;
-    float2 pos1;
+    float3 pos0;
+    float3 pos1;
 };
 
 FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
@@ -84,10 +86,17 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     const float2 pos0 = (((float2(vertx.texture_pos) / 8192.0) - 0.5) / props.buffer_scale ) + 0.5;
     const float2 pos1 = (pos0 * props.scale_parent) + props.tl_parent;
 
+    // An image source is mapped projectively onto its corners: the texture position is weighted by
+    // the reciprocal of the mapping's denominator here and divided by it per fragment. image_warp.z
+    // blends towards the bilinear mapping, whose weight is one, and is one for raster tiles.
+    const float3 warp = float3(drawable.image_warp);
+    const float denominator = dot(warp.xy, float2(vertx.texture_pos) / 8192.0) + 1.0;
+    const float perspectiveRatio = mix(1.0 / denominator, 1.0, warp.z);
+
     return {
         .position    = position,
-        .pos0        = pos0,
-        .pos1        = pos1,
+        .pos0        = float3(pos0 * perspectiveRatio, perspectiveRatio),
+        .pos1        = float3(pos1 * perspectiveRatio, perspectiveRatio),
     };
 }
 
@@ -102,8 +111,8 @@ half4 fragment fragmentMain(FragmentStage in [[stage_in]],
 #endif
 
     // read and cross-fade colors from the main and parent tiles
-    float4 color0 = image0.sample(image0_sampler, in.pos0);
-    float4 color1 = image1.sample(image1_sampler, in.pos1);
+    float4 color0 = image0.sample(image0_sampler, in.pos0.xy / in.pos0.z);
+    float4 color1 = image1.sample(image1_sampler, in.pos1.xy / in.pos1.z);
     if (color0.a > 0.0) {
         color0.rgb = color0.rgb / color0.a;
     }

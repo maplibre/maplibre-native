@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace mln {
@@ -55,6 +56,12 @@ using PointAndCameraDistance = std::pair<Point<float>, float>;
 /// terrain, line-placed labels are projected on the CPU, so their glyph anchors must be lifted
 /// here the way maplibre-gl-js's `getElevation` callback does; nullptr = flat.
 using SymbolElevationFn = std::function<float(const Point<float>&)>;
+/// The elevation of a symbol raised by its `symbol-height-offset`: `getElevation` (null off terrain) plus
+/// `heightOffset` meters. Returns `getElevation` when the offset is zero; otherwise fills `storage` and
+/// returns it, so it lives as long as `storage` and `getElevation` do.
+const SymbolElevationFn* withHeightOffset(const SymbolElevationFn* getElevation,
+                                          float heightOffset,
+                                          std::optional<SymbolElevationFn>& storage);
 PointAndCameraDistance project(const Point<float>& point,
                                const mat4& matrix,
                                const SymbolElevationFn* getElevation = nullptr);

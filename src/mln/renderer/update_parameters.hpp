@@ -1,6 +1,7 @@
 #pragma once
 
 #include <mln/map/mode.hpp>
+#include <mln/map/rendered_feature_properties.hpp>
 #include <mln/map/transform_state.hpp>
 #include <mln/style/light.hpp>
 #include <mln/style/terrain.hpp>
@@ -60,6 +61,7 @@ public:
     const bool fastPFOREnabled = false;
 
     const bool captureRenderedFeatures = false;
+    const RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
 
     double tileLodMinRadius = 3;
     double tileLodScale = 1;

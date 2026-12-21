@@ -287,6 +287,8 @@ CLLocationCoordinate2D randomWorldCoordinate(void) {
 - (void)viewDidLoad {
   [super viewDidLoad];
 
+  self.mapView.captureRenderedFeatureInfo = YES;
+
   [self addPluginLayers];
 
   // Keep track of current map state and debug preferences,

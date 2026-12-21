@@ -348,14 +348,13 @@ bool SymbolBucket::hasVariableTextAnchors() const {
     return hasTextVariableAnchorOffset() || !layout->get<TextVariableAnchor>().empty();
 }
 
-mat4 SymbolBucket::elevatedMatrix(const mat4& matrix) const {
-    const float height = layout->get<style::SymbolHeightOffset>();
-    if (height == 0.0f) {
+mat4 SymbolBucket::elevatedMatrix(const mat4& matrix, const float heightOffset) {
+    if (heightOffset == 0.0f) {
         return matrix;
     }
     // Tile matrices take z in meters, as fill-extrusion heights do
     mat4 elevated;
-    matrix::translate(elevated, matrix, 0, 0, height);
+    matrix::translate(elevated, matrix, 0, 0, heightOffset);
     return elevated;
 }
 
@@ -367,10 +366,8 @@ std::pair<uint32_t, bool> SymbolBucket::registerAtCrossTileIndex(CrossTileSymbol
                                                                  const RenderTile& renderTile,
                                                                  const SymbolElevationFn* getElevation) {
     // The terrain is ignored when the height offset is measured from sea level.
-    bool firstTimeAdded = index.addBucket(renderTile.getOverscaledTileID(),
-                                          elevatedMatrix(renderTile.matrix),
-                                          *this,
-                                          heightAnchorGround() ? getElevation : nullptr);
+    bool firstTimeAdded = index.addBucket(
+        renderTile.getOverscaledTileID(), renderTile.matrix, *this, heightAnchorGround() ? getElevation : nullptr);
     return std::make_pair(bucketInstanceId, firstTimeAdded);
 }
 

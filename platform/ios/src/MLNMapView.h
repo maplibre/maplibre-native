@@ -6,6 +6,7 @@
 #import "MLNGeometry.h"
 #import "MLNMapCamera.h"
 #import "MLNMapOptions.h"
+#import "MLNRenderingStats.h"
 #import "MLNStyle.h"
 #import "MLNTypes.h"
 
@@ -476,6 +477,29 @@ MLN_EXPORT
  The default value of this property is `YES`.
  */
 @property (nonatomic, assign) BOOL prefetchesTiles;
+
+/**
+ A Boolean value indicating whether the map retains the features rendered in each frame.
+
+ When this property is `YES`, feature ids, bounds, and source properties appear in
+ ``MLNRenderingStats.frameRenderedFeatures`` and can be counted with
+ ``renderedFeatureCountForFeatureID:LayerID:SourceID:``.
+
+ Enabling or disabling capture applies only to tiles loaded after the change. Tiles already
+ parsed are not reloaded. The default value is `NO`.
+ */
+@property (nonatomic, getter=isCapturingRenderedFeatureInfo) BOOL captureRenderedFeatureInfo;
+
+/**
+ Source property names retained for rendered features.
+
+ `nil`, the default, retains every source property. An empty array retains none. Any other
+ array retains only those names. Feature ids and bounds are retained either way while
+ ``captureRenderedFeatureInfo`` is enabled.
+
+ A change applies only to tiles loaded after it. Tiles already parsed are not reloaded.
+ */
+@property (nonatomic, nullable, copy) NSArray<NSString *> *captureRenderedFeatureProperties;
 
 /**
  A Boolean value indicating whether the map may cache tiles for different zoom levels or not.
@@ -2413,7 +2437,7 @@ of north, the map will automatically snap to exact north.
  ``MLNVectorTileSource/featuresInSourceLayersWithIdentifiers:predicate:`` and
  ``MLNShapeSource/featuresMatchingPredicate:`` methods on the relevant sources.
 
- @param rect A rectangle expressed in the map view’s coordinate system.
+ @param rect A rectangle expressed in NDC coordinates.
  @param styleLayerIdentifiers A set of strings that correspond to the names of
     layers defined in the current style. Only the features contained in these
     layers are included in the returned array.
@@ -2428,12 +2452,30 @@ of north, the map will automatically snap to exact north.
     NS_SWIFT_NAME(visibleFeatures(in:styleLayerIdentifiers:predicate:));
 
 /**
- If MLNMapOptions.featureInfoEnabled is set, returns the number of features rendered in the previous
- frame for a given feature, layer and source.  A nil value for any criterion matches all values.
+ If ``captureRenderedFeatureInfo`` is enabled, returns the number of features rendered in the
+ previous frame for a given feature, layer and source.  A nil value for any criterion matches all
+ values.
  */
 - (unsigned)renderedFeatureCountForFeatureID:(nullable NSString *)featureID
                                      LayerID:(nullable NSString *)layerID
                                     SourceID:(nullable NSString *)sourceID;
+
+/**
+ Features rendered in the last completed frame that match the given ids, if
+ ``captureRenderedFeatureInfo`` is enabled. A nil value for any criterion matches all values.
+
+ The dictionary keys are ``MLNSourceLayerID`` and the values are ``MLNFeatureInfo`` arrays. The
+ store is updated after ``mapViewDidFinishRenderingFrame:fullyRendered:renderingStats:`` returns,
+ so a query from that callback sees the previous frame.
+
+ @return Matching features grouped by source and style layer. Empty when capture is off or no frame
+    is stored.
+ */
+- (NSDictionary<MLNSourceLayerID *, NSArray<MLNFeatureInfo *> *> *)
+    renderedFeaturesForFeatureID:(nullable NSString *)featureID
+                         LayerID:(nullable NSString *)layerID
+                        SourceID:(nullable NSString *)sourceID
+    NS_SWIFT_NAME(renderedFeatures(forFeatureID:layerID:sourceID:));
 
 // MARK: Debugging the Map
 

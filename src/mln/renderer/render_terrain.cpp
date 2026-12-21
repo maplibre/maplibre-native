@@ -244,7 +244,7 @@ size_t RenderTerrain::meshTileCap(const size_t modeCap,
 }
 
 std::optional<uint8_t> RenderTerrain::sourceMinZoomReach() {
-    return sourcesEndBelowMinZoom ? std::optional<uint8_t>{2} : std::nullopt;
+    return sourcesEndBelowMinZoom ? std::optional<uint8_t>{0} : std::nullopt;
 }
 
 void RenderTerrain::setSourcesEndBelowMinZoomForTesting(bool end) {
@@ -1285,7 +1285,11 @@ std::optional<LatLng> RenderTerrain::pickLatLng(const TransformState& state, con
         return std::nullopt;
     }
     return pickTerrainSurface(
-        state, pixel, [&index](const LatLng& latLng) { return index->getElevation(latLng); }, index->getMaxElevation());
+        state,
+        pixel,
+        [&index](const LatLng& latLng) { return index->getElevation(latLng); },
+        index->getMaxElevation(),
+        index->getMinElevation());
 }
 
 bool RenderTerrain::ElevationGridCopy::isCopyOf(const DEMData* dem) const {

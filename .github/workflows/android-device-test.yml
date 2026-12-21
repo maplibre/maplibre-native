@@ -148,13 +148,15 @@ jobs:
         run:
           echo "run_device_test=true" >> "$GITHUB_ENV"
 
+      # a skipped build still posts the (required) test check, as skipped
       - uses: LouisBrunner/checks-action@937cbbcde3259005b50746dc91cde29098aac2ff # v3.1.0
-        if: env.run_device_test == 'true'
+        if: env.run_device_test == 'true' || steps.parent_workflow.outputs.was_skipped == 'true' && !matrix.test.benchmark
         id: create_check
         with:
           token: ${{ steps.generate_token.outputs.token }}
           details_url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          status: in_progress
+          status: ${{ env.run_device_test == 'true' && 'in_progress' || 'completed' }}
+          conclusion: ${{ env.run_device_test != 'true' && 'skipped' || '' }}
           name: ${{ matrix.test.name }}
           sha: ${{ github.event.workflow_run.head_sha }}
 

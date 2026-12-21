@@ -95,7 +95,8 @@ public:
                                                             : std::nullopt) {}
 
     const SymbolBucket& getBucket() const { return bucket.get(); }
-    /// Tile-local point -> terrain elevation for collision projection; null off terrain
+    /// Tile-local point -> terrain elevation for collision projection; null off terrain. A symbol's
+    /// `symbol-height-offset` is added to it with `withHeightOffset`.
     const SymbolElevationFn* getElevation() const { return elevation ? &*elevation : nullptr; }
     const style::SymbolLayoutProperties::PossiblyEvaluated& getLayout() const { return *getBucket().layout; }
     const RenderTile& getRenderTile() const { return renderTile.get(); }
@@ -114,7 +115,7 @@ public:
     bool pitchIconWithMap = getLayout().get<IconPitchAlignment>() == AlignmentType::Map;
     SymbolPlacementType placementType = getLayout().get<SymbolPlacement>();
 
-    mat4 posMatrix = getBucket().elevatedMatrix(renderTile.get().matrix);
+    mat4 posMatrix = renderTile.get().matrix;
     mat4 textLabelPlaneMatrix = getLabelPlaneMatrix(
         posMatrix, pitchTextWithMap, rotateTextWithMap, state, pixelsToTileUnits);
     mat4 iconLabelPlaneMatrix = (rotateTextWithMap == rotateIconWithMap && pitchTextWithMap == pitchIconWithMap)
@@ -151,7 +152,10 @@ public:
 
     bool hasIconTextFit = getLayout().get<IconTextFit>() != IconTextFitType::None;
 
-    std::optional<CollisionBoundaries> avoidEdges;
+    // The tile edges as projected at the height `edgesHeightOffset`, the `symbol-height-offset` of the last
+    // symbol placed; `Placement::placeSymbol` updates them for each symbol.
+    mutable std::optional<CollisionBoundaries> avoidEdges;
+    mutable float edgesHeightOffset = 0.0f;
     std::optional<SymbolElevationFn> elevation;
 };
 
@@ -250,7 +254,7 @@ void Placement::placeSymbolBucket(const BucketPlacementData& params, std::set<ui
                          collisionIndex.getTransformState(),
                          placementZoom,
                          collisionGroups.get(params.sourceId),
-                         getAvoidEdges(symbolBucket, symbolBucket.elevatedMatrix(renderTile.matrix)),
+                         getAvoidEdges(symbolBucket, renderTile.matrix),
                          placementTerrain};
     for (const SymbolInstance& symbol : getSortedSymbols(params, ctx.pixelRatio)) {
         if (!symbol.check(SYM_GUARD_LOC)) continue;
@@ -287,6 +291,15 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
     }
     const SymbolBucket& bucket = ctx.getBucket();
     const mat4& posMatrix = ctx.posMatrix;
+    // The symbol is placed at its `symbol-height-offset` above the ground, and so are the tile edges it is
+    // checked against.
+    const float heightOffset = symbolInstance.getHeightOffset();
+    std::optional<SymbolElevationFn> raisedElevation;
+    const SymbolElevationFn* getElevation = withHeightOffset(ctx.getElevation(), heightOffset, raisedElevation);
+    if (heightOffset != ctx.edgesHeightOffset) {
+        ctx.avoidEdges = getAvoidEdges(bucket, SymbolBucket::elevatedMatrix(posMatrix, heightOffset));
+        ctx.edgesHeightOffset = heightOffset;
+    }
     const auto& collisionGroup = ctx.collisionGroup;
     auto variableTextAnchors = symbolInstance.getTextAnchors();
     textBoxes.clear();
@@ -351,7 +364,7 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                                                                  ctx.avoidEdges,
                                                                  collisionGroup.second,
                                                                  textBoxes,
-                                                                 ctx.getElevation());
+                                                                 getElevation);
                 if (placedFeature.first) {
                     placedOrientations.emplace(symbolInstance.getCrossTileID(), orientation);
                 }
@@ -427,13 +440,8 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                                                           ctx.pitchTextWithMap,
                                                           static_cast<float>(ctx.getTransformState().getBearing()));
                     textBoxes.clear();
-                    if (!canPlaceAtVariableAnchor(textBox,
-                                                  anchor,
-                                                  shift,
-                                                  variableTextAnchors,
-                                                  posMatrix,
-                                                  ctx.pixelRatio,
-                                                  ctx.getElevation())) {
+                    if (!canPlaceAtVariableAnchor(
+                            textBox, anchor, shift, variableTextAnchors, posMatrix, ctx.pixelRatio, getElevation)) {
                         continue;
                     }
 
@@ -451,7 +459,7 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                                                                 ctx.avoidEdges,
                                                                 collisionGroup.second,
                                                                 textBoxes,
-                                                                ctx.getElevation());
+                                                                getElevation);
 
                     if (doVariableIconPlacement) {
                         auto placedIconFeature = collisionIndex.placeFeature(
@@ -469,7 +477,7 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                             ctx.avoidEdges,
                             collisionGroup.second,
                             iconBoxes,
-                            ctx.getElevation());
+                            getElevation);
                         iconBoxes.clear();
                         if (!placedIconFeature.first) continue;
                     }
@@ -568,7 +576,7 @@ JointPlacement Placement::placeSymbol(const SymbolInstance& symbolInstance, cons
                                                ctx.avoidEdges,
                                                collisionGroup.second,
                                                iconBoxes,
-                                               ctx.getElevation());
+                                               getElevation);
         };
 
         std::pair<bool, bool> placedIcon;
@@ -813,7 +821,7 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
     const bool updateTextFitIcon = layout.get<IconTextFit>() != IconTextFitType::None &&
                                    (bucket.allowVerticalPlacement || hasVariableAnchors) &&
                                    (bucket.hasIconData() || bucket.hasSdfIconData());
-    const mat4 tileMatrix = bucket.elevatedMatrix(tile.matrix);
+    const mat4& tileMatrix = tile.matrix;
     bool result = false;
 
     if (alongLine) {
@@ -902,8 +910,12 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
                 const Point<float> tileAnchor = symbol.anchorPoint;
                 // On 3D terrain the anchor sits on the surface, so project it with its elevation
                 // (as maplibre-gl-js does for variable anchors); the shader treats the result as final.
+                // Its `symbol-height-offset` raises it further.
+                std::optional<SymbolElevationFn> raisedElevation;
+                const SymbolElevationFn* symbolElevation = withHeightOffset(
+                    getElevation, symbol.heightOffset, raisedElevation);
                 const auto projectedAnchor = project(
-                    tileAnchor, pitchWithMap ? tileMatrix : labelPlaneMatrix, getElevation);
+                    tileAnchor, pitchWithMap ? tileMatrix : labelPlaneMatrix, symbolElevation);
                 const float perspectiveRatio = 0.5f +
                                                0.5f * (state.getCameraToCenterDistance() / projectedAnchor.second);
                 float renderTextSize = evaluateSizeForFeature(partiallyEvaluatedSize, symbol) * perspectiveRatio /
@@ -929,7 +941,7 @@ bool Placement::updateBucketDynamicAttributeData(SymbolBucket& bucket,
                 if (pitchWithMap) {
                     shiftedAnchor = project(Point<float>(tileAnchor.x + shift.x, tileAnchor.y + shift.y),
                                             labelPlaneMatrix,
-                                            getElevation)
+                                            symbolElevation)
                                         .first;
                 } else if (rotateWithMap) {
                     auto rotated = util::rotate(shift, -state.getPitch());
@@ -1535,7 +1547,7 @@ void TilePlacement::placeSymbolBucket(const BucketPlacementData& params, std::se
                          collisionIndex.getTransformState(),
                          placementZoom,
                          collisionGroups.get(params.sourceId),
-                         getAvoidEdges(bucket, bucket.elevatedMatrix(renderTile.matrix)),
+                         getAvoidEdges(bucket, renderTile.matrix),
                          placementTerrain};
 
     // In this case we first try to place symbols, which intersects the tile
@@ -1546,17 +1558,20 @@ void TilePlacement::placeSymbolBucket(const BucketPlacementData& params, std::se
 
     // Keeps the data necessary to find a feature location according to a tile.
     struct NeighborTileData {
-        NeighborTileData(const CollisionIndex& collisionIndex,
-                         const SymbolBucket& bucket,
-                         UnwrappedTileID id_,
-                         Point<float> shift_)
+        NeighborTileData(const CollisionIndex& collisionIndex, UnwrappedTileID id_, Point<float> shift_)
             : id(id_),
               shift(shift_),
               matrix() {
             collisionIndex.getTransformState().matrixFor(matrix, id);
             matrix::multiply(matrix, collisionIndex.getTransformState().getProjectionMatrix(), matrix);
-            matrix = bucket.elevatedMatrix(matrix);
             borders = collisionIndex.projectTileBoundaries(matrix);
+        }
+
+        /// The borders of this tile as projected at `heightOffset` meters
+        CollisionBoundaries bordersAt(const CollisionIndex& collisionIndex, float heightOffset) const {
+            return heightOffset == 0.0f
+                       ? borders
+                       : collisionIndex.projectTileBoundaries(SymbolBucket::elevatedMatrix(matrix, heightOffset));
         }
 
         UnwrappedTileID id;
@@ -1569,16 +1584,22 @@ void TilePlacement::placeSymbolBucket(const BucketPlacementData& params, std::se
     uint32_t x = renderTile.id.canonical.x;
     uint32_t y = renderTile.id.canonical.y;
     const std::array<NeighborTileData, 4> neighbours{{
-        {collisionIndex, bucket, UnwrappedTileID(z, x, y - 1), {0.0f, util::EXTENT}},  // top
-        {collisionIndex, bucket, UnwrappedTileID(z, x, y + 1), {0.0f, -util::EXTENT}}, // bottom
-        {collisionIndex, bucket, UnwrappedTileID(z, x - 1, y), {util::EXTENT, 0.0f}},  // left
-        {collisionIndex, bucket, UnwrappedTileID(z, x + 1, y), {-util::EXTENT, 0.0f}}  // right
+        {collisionIndex, UnwrappedTileID(z, x, y - 1), {0.0f, util::EXTENT}},  // top
+        {collisionIndex, UnwrappedTileID(z, x, y + 1), {0.0f, -util::EXTENT}}, // bottom
+        {collisionIndex, UnwrappedTileID(z, x - 1, y), {util::EXTENT, 0.0f}},  // left
+        {collisionIndex, UnwrappedTileID(z, x + 1, y), {-util::EXTENT, 0.0f}}  // right
     }};
+
+    // The symbol being checked and its elevation, raised by its `symbol-height-offset`. The tile borders are
+    // projected at that height too.
+    std::optional<SymbolElevationFn> raisedElevation;
+    const SymbolElevationFn* symbolElevation = ctx.getElevation();
+    float heightOffset = 0.0f;
 
     auto collisionBoxIntersectsTileEdges = [&](const CollisionBox& collisionBox,
                                                Point<float> shift) noexcept -> IntersectStatus {
         IntersectStatus intersects = collisionIndex.intersectsTileEdges(
-            collisionBox, shift, ctx.posMatrix, ctx.pixelRatio, *tileBorders, ctx.getElevation());
+            collisionBox, shift, ctx.posMatrix, ctx.pixelRatio, *tileBorders, symbolElevation);
         // Check if this symbol intersects the neighbor tile borders. If so, it
         // also shall be placed with priority.
         for (const auto& neighbor : neighbours) {
@@ -1587,8 +1608,8 @@ void TilePlacement::placeSymbolBucket(const BucketPlacementData& params, std::se
                                                             shift + neighbor.shift,
                                                             neighbor.matrix,
                                                             ctx.pixelRatio,
-                                                            neighbor.borders,
-                                                            ctx.getElevation());
+                                                            neighbor.bordersAt(collisionIndex, heightOffset),
+                                                            symbolElevation);
         }
         return intersects;
     };
@@ -1657,6 +1678,13 @@ void TilePlacement::placeSymbolBucket(const BucketPlacementData& params, std::se
     for (const SymbolInstance& symbol : symbolInstances) {
         if (!symbol.check(SYM_GUARD_LOC)) {
             continue;
+        }
+        heightOffset = symbol.getHeightOffset();
+        symbolElevation = withHeightOffset(ctx.getElevation(), heightOffset, raisedElevation);
+        if (heightOffset != ctx.edgesHeightOffset) {
+            // Also sets `tileBorders`
+            ctx.avoidEdges = getAvoidEdges(bucket, SymbolBucket::elevatedMatrix(renderTile.matrix, heightOffset));
+            ctx.edgesHeightOffset = heightOffset;
         }
         const auto intersectStatus = symbolIntersectsTileEdges(symbol);
         if (intersectStatus.flags == IntersectStatus::None) {

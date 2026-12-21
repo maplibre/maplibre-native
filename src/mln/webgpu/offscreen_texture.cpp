@@ -67,7 +67,17 @@ public:
     }
 
     void swap() override {
-        // Offscreen targets do not present to a surface.
+        // Offscreen targets do not present to a surface. The commands that rendered the texture have been
+        // submitted, so the chain is rebuilt from it here: once per render, not once per frame.
+        if (mipmapped) {
+            generateMipChain();
+        }
+    }
+
+    void setMipmapped(bool mipmapped_, uint8_t maxAnisotropy_) {
+        mipmapped = mipmapped_;
+        maxAnisotropy = maxAnisotropy_;
+        applyMipmapping(*colorTexture);
     }
 
     const mln::webgpu::RendererBackend& getBackend() const override {
@@ -88,7 +98,7 @@ public:
 
         auto& texture = static_cast<Texture2D&>(*colorTexture);
         texture.create();
-        return texture.getTextureView();
+        return texture.getAttachmentView();
     }
 
     std::optional<wgpu::TextureFormat> getColorTextureFormat() const override {
@@ -319,9 +329,41 @@ private:
                                     WGPUTextureUsage_CopySrc | WGPUTextureUsage_RenderAttachment);
             webgpuTexture->setSizeChangedCallback([this](const Size& newSize) { handleResize(newSize); });
         }
-        texture->setSamplerConfiguration(
-            {gfx::TextureFilterType::Linear, gfx::TextureWrapType::Clamp, gfx::TextureWrapType::Clamp});
+        applyMipmapping(*texture);
         return texture;
+    }
+
+    void applyMipmapping(gfx::Texture2D& texture) {
+        static_cast<Texture2D&>(texture).setMipChain(mipmapped);
+        texture.setSamplerConfiguration({.filter = gfx::TextureFilterType::Linear,
+                                         .wrapU = gfx::TextureWrapType::Clamp,
+                                         .wrapV = gfx::TextureWrapType::Clamp,
+                                         .maxAnisotropy = mipmapped ? maxAnisotropy : uint8_t{1},
+                                         .mipmapped = mipmapped});
+    }
+
+    void generateMipChain() {
+        auto& texture = static_cast<Texture2D&>(*colorTexture);
+        auto& backend = static_cast<const RendererBackend&>(context.getBackend());
+        auto device = static_cast<WGPUDevice>(backend.getDevice());
+        if (!device || !texture.getTexture()) {
+            return;
+        }
+        WGPUCommandEncoderDescriptor encoderDesc = {};
+        encoderDesc.label = {"Mip chain", WGPU_STRLEN};
+        WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(device, &encoderDesc);
+        if (!encoder) {
+            return;
+        }
+        if (texture.generateMipChain(encoder)) {
+            WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, nullptr);
+            context.getBufferUploader().submit(commands);
+            if (commands) {
+                wgpuCommandBufferRelease(commands);
+                context.renderingStats().numMipmapChainsBuilt++;
+            }
+        }
+        wgpuCommandEncoderRelease(encoder);
     }
 
     void handleResize(const Size& newSize) {
@@ -347,6 +389,8 @@ private:
     Context& context;
     Size size;
     const gfx::TextureChannelDataType type;
+    bool mipmapped = false;
+    uint8_t maxAnisotropy = 1;
     gfx::Texture2DPtr colorTexture;
     gfx::Texture2DPtr depthTexture;
     std::function<void(const Size&)> sizeListener;
@@ -375,6 +419,10 @@ PremultipliedImage OffscreenTexture::readStillImage() {
 
 const gfx::Texture2DPtr& OffscreenTexture::getTexture() {
     return getResource<OffscreenTextureResource>().getTexture();
+}
+
+void OffscreenTexture::setMipmapped(bool mipmapped, uint8_t maxAnisotropy) {
+    getResource<OffscreenTextureResource>().setMipmapped(mipmapped, maxAnisotropy);
 }
 
 gfx::Texture2DPtr OffscreenTexture::takeTexture() {

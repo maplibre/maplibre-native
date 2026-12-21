@@ -562,6 +562,7 @@ enum {
     idSymbolPosOffsetAttribute,
     idSymbolDataAttribute,
     idSymbolPixelOffsetAttribute,
+    idSymbolHeightOffsetAttribute,
 #endif
 
     idSymbolProjectedPosAttribute,

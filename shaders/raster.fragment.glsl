@@ -15,14 +15,15 @@ layout (std140) uniform RasterEvaluatedPropsUBO {
 uniform sampler2D u_image0;
 uniform sampler2D u_image1;
 
-in vec2 v_pos0;
-in vec2 v_pos1;
+// highp: dividing by the perspective weight in mediump blurs large image sources on fp16 GPUs
+in highp vec3 v_pos0;
+in highp vec3 v_pos1;
 
 void main() {
 
     // read and cross-fade colors from the main and parent tiles
-    vec4 color0 = texture(u_image0, v_pos0);
-    vec4 color1 = texture(u_image1, v_pos1);
+    vec4 color0 = texture(u_image0, v_pos0.xy / v_pos0.z);
+    vec4 color1 = texture(u_image1, v_pos1.xy / v_pos1.z);
     if (color0.a > 0.0) {
         color0.rgb = color0.rgb / color0.a;
     }

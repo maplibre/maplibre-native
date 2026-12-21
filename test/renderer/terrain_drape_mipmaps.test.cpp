@@ -128,7 +128,8 @@ Rendered renderLine(double pitch) {
 }
 
 // The mean darkness of each row of the view, 0 to 255 below the white drape, over the middle of the
-// row; the rows run from the top of the view down.
+// row; the rows run from the top of the view down. Darkness is alpha less green: the sky above the
+// horizon is clear, and reads as 0 like the white ground.
 std::vector<double> rowDarkness(const PremultipliedImage& image) {
     std::vector<double> rows;
     const uint32_t from = image.size.width / 8;
@@ -136,7 +137,8 @@ std::vector<double> rowDarkness(const PremultipliedImage& image) {
     for (uint32_t y = 0; y < image.size.height; ++y) {
         double sum = 0;
         for (uint32_t x = from; x < to; ++x) {
-            sum += 255 - image.data.get()[(y * image.size.width + x) * 4 + 1];
+            const uint8_t* px = image.data.get() + (y * image.size.width + x) * 4;
+            sum += px[3] - px[1];
         }
         rows.push_back(sum / (to - from));
     }
@@ -145,14 +147,14 @@ std::vector<double> rowDarkness(const PremultipliedImage& image) {
 
 } // namespace
 
-// Only the OpenGL and Metal drape targets build a mip chain.
+// Only the OpenGL, Metal and WebGPU drape targets build a mip chain.
 // Lines one pixel wide every 33 m, draped on flat ground seen at 84 degrees: far off, a row of the
 // view spans many lines and a line is much thinner than a row. Sampled from the target's base level
 // alone, the terrain pass steps over most of them: rows alternate between catching a line and seeing
 // bare ground, which shows as dashes and moire. Sampled from a mip chain every row averages the lines
 // it spans, so the darkness changes smoothly from row to row.
 TEST(TerrainDrapeMipmaps, ThinLinesDoNotAliasFarAcrossSteepGround) {
-#if !(MLN_RENDER_BACKEND_OPENGL || MLN_RENDER_BACKEND_METAL)
+#if !(MLN_RENDER_BACKEND_OPENGL || MLN_RENDER_BACKEND_METAL || MLN_RENDER_BACKEND_WEBGPU)
     GTEST_SKIP() << "drape targets have no mip chain on this backend";
 #endif
     const std::vector<double> rows = rowDarkness(renderLine(84.0).image);
@@ -179,7 +181,7 @@ TEST(TerrainDrapeMipmaps, ThinLinesDoNotAliasFarAcrossSteepGround) {
 // The chain is rebuilt from a drape target's base level each time the target is rendered, and not
 // otherwise: a view that stays put re-renders no target, so it rebuilds no chain.
 TEST(TerrainDrapeMipmaps, ChainsAreRebuiltOnlyWhenATargetIsRendered) {
-#if !(MLN_RENDER_BACKEND_OPENGL || MLN_RENDER_BACKEND_METAL)
+#if !(MLN_RENDER_BACKEND_OPENGL || MLN_RENDER_BACKEND_METAL || MLN_RENDER_BACKEND_WEBGPU)
     GTEST_SKIP() << "drape targets have no mip chain on this backend";
 #endif
     const Rendered rendered = renderLine(84.0);

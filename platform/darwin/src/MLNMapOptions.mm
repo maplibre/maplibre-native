@@ -14,7 +14,6 @@
     _pluginLayers = nil;
     _actionJournalOptions = [[MLNActionJournalOptions alloc] init];
     _fastPFOREnabled = NO;
-    _featureInfoEnabled = NO;
   }
 
   return self;

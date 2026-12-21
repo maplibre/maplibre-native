@@ -115,8 +115,8 @@ jobs:
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1
           HOMEBREW_NO_INSTALL_CLEANUP: 1
+          HOMEBREW_NO_INSTALL_UPGRADE: 1
         run: |
-          brew list ccache || brew install ccache
           brew list ninja || brew install ninja
           brew list pkg-config || brew install pkg-config
           brew list glfw || brew install glfw
@@ -178,6 +178,9 @@ jobs:
         if: runner.os == 'MacOS' || runner.os == 'Linux'
         uses: hendrikmuhs/ccache-action@dbeefd73e8e2ffc1bbc412570072735eb4db3607 # v1.2.25
         with:
+          # Homebrew has no bottles for macOS Intel any more, so it would build ccache and its
+          # dependencies from source. Download a prebuilt ccache instead.
+          install: ${{ runner.os == 'macOS' && matrix.arch == 'x86_64' && 'binary' || 'detect' }}
           key: ${{ matrix.runs-on }}-${{ matrix.arch }}-${{ env.BUILDTYPE }}-${{ github.job }}-${{ github.sha }}
           restore-keys: |
             ${{ matrix.runs-on }}-${{ matrix.arch }}-${{ env.BUILDTYPE }}-${{ github.job }}-${{ github.ref }}-${{ github.sha }}

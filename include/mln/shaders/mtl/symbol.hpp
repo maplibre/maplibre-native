@@ -113,6 +113,7 @@ struct SymbolInstance {
     ushort2 texture_rect[2];
     short2 pixeloffset[2];
     ushort2 size_sdf;
+    float height_offset; // `symbol-height-offset`, in meters
 };
 
 struct DynamicInstance {
@@ -210,7 +211,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     }
 
     const float ele = get_elevation(
-        a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
+        a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled) +
+        symbol.height_offset;
     const float4 projectedPoint = drawable.matrix * float4(a_pos, ele, 1);
     const float camera_to_anchor_distance = projectedPoint.w;
     // See comments in symbol_sdf.vertex
@@ -313,6 +315,7 @@ struct SymbolInstance {
     ushort2 texture_rect[2];
     short2 pixeloffset[2];
     ushort2 size_sdf;
+    float height_offset; // `symbol-height-offset`, in meters
 };
 
 struct DynamicInstance {
@@ -428,7 +431,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     }
 
     const float ele = get_elevation(
-        a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
+        a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled) +
+        symbol.height_offset;
     const float4 projectedPoint = drawable.matrix * float4(a_pos, ele, 1);
     const float camera_to_anchor_distance = projectedPoint.w;
     // If the label is pitched with the map, layout is done in pitched space,
@@ -594,6 +598,7 @@ struct SymbolInstance {
     ushort2 texture_rect[2];
     short2 pixeloffset[2];
     ushort2 size_sdf;
+    float height_offset; // `symbol-height-offset`, in meters
 };
 
 struct DynamicInstance {
@@ -711,7 +716,8 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
     }
 
     const float ele = get_elevation(
-        a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled);
+        a_pos, demTexture, demSampler, drawable.dem_coords, drawable.dem_unpack, drawable.dem_dim, drawable.dem_exaggeration, drawable.dem_enabled) +
+        symbol.height_offset;
     const float4 projectedPoint = drawable.matrix * float4(a_pos, ele, 1);
     const float camera_to_anchor_distance = projectedPoint.w;
     // If the label is pitched with the map, layout is done in pitched space,

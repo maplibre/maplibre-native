@@ -5,6 +5,7 @@
 #include <mln/map/map_observer.hpp>
 #include <mln/map/map_options.hpp>
 #include <mln/map/mode.hpp>
+#include <mln/map/rendered_feature_properties.hpp>
 #include <mln/map/transform.hpp>
 #include <mln/renderer/renderer_frontend.hpp>
 #include <mln/renderer/renderer_observer.hpp>
@@ -98,7 +99,10 @@ public:
     const float pixelRatio;
     const bool crossSourceCollisions;
     const bool fastPFOREnabled;
-    const bool captureRenderedFeatures;
+
+    // Used when a tile is created. Changing either value does not rebuild tiles already loaded.
+    bool captureRenderedFeatures = false;
+    RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
 
     MapDebugOptions debugOptions{MapDebugOptions::NoDebug};
     std::unique_ptr<gfx::RenderingStatsView> renderingStatsView;
@@ -199,7 +203,11 @@ public:
     /// Applies the clamp for the heights last reported, or leaves it to the end of a running
     /// transition.
     void applyCenterClamp();
+    /// Slides the center along the line of sight onto the ground it meets there, from the loaded
+    /// heights; where they do not say, to the height last reported under the center.
     void anchorCenterOnTerrain();
+    /// Slides the center along the line of sight to the height last reported under it.
+    void anchorCenterOnReportedGround();
     /// Slides the centre along the line of sight to `altitudeMeters`, the zoom following, so the
     /// camera stays where it is. False, changing nothing, when there was nothing to move, the line
     /// of sight nearly grazes the plane at that altitude, the plane is (nearly) at the camera, or

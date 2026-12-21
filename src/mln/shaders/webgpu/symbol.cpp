@@ -8,13 +8,14 @@ namespace shaders {
 // Symbol Icon
 using SymbolIconShaderSource = ShaderSource<BuiltIn::SymbolIconShader, gfx::Backend::Type::WebGPU>;
 
-const std::array<AttributeInfo, 6> SymbolIconShaderSource::attributes = {
+const std::array<AttributeInfo, 7> SymbolIconShaderSource::attributes = {
     AttributeInfo{3, gfx::AttributeDataType::Short4, idSymbolPosOffsetAttribute},
     AttributeInfo{4, gfx::AttributeDataType::UShort4, idSymbolDataAttribute},
     AttributeInfo{5, gfx::AttributeDataType::Short4, idSymbolPixelOffsetAttribute},
     AttributeInfo{6, gfx::AttributeDataType::Float3, idSymbolProjectedPosAttribute},
     AttributeInfo{7, gfx::AttributeDataType::Float, idSymbolFadeOpacityAttribute},
     AttributeInfo{8, gfx::AttributeDataType::Float, idSymbolOpacityAttribute},
+    AttributeInfo{9, gfx::AttributeDataType::Float, idSymbolHeightOffsetAttribute},
 };
 
 const std::array<TextureInfo, 3> SymbolIconShaderSource::textures = {
@@ -26,7 +27,7 @@ const std::array<TextureInfo, 3> SymbolIconShaderSource::textures = {
 // Symbol SDF
 using SymbolSDFShaderSource = ShaderSource<BuiltIn::SymbolSDFShader, gfx::Backend::Type::WebGPU>;
 
-const std::array<AttributeInfo, 10> SymbolSDFShaderSource::attributes = {
+const std::array<AttributeInfo, 11> SymbolSDFShaderSource::attributes = {
     AttributeInfo{3, gfx::AttributeDataType::Short4, idSymbolPosOffsetAttribute},
     AttributeInfo{4, gfx::AttributeDataType::UShort4, idSymbolDataAttribute},
     AttributeInfo{5, gfx::AttributeDataType::Short4, idSymbolPixelOffsetAttribute},
@@ -37,6 +38,7 @@ const std::array<AttributeInfo, 10> SymbolSDFShaderSource::attributes = {
     AttributeInfo{10, gfx::AttributeDataType::Float, idSymbolOpacityAttribute},
     AttributeInfo{11, gfx::AttributeDataType::Float, idSymbolHaloWidthAttribute},
     AttributeInfo{12, gfx::AttributeDataType::Float, idSymbolHaloBlurAttribute},
+    AttributeInfo{13, gfx::AttributeDataType::Float, idSymbolHeightOffsetAttribute},
 };
 
 const std::array<TextureInfo, 3> SymbolSDFShaderSource::textures = {
@@ -48,7 +50,7 @@ const std::array<TextureInfo, 3> SymbolSDFShaderSource::textures = {
 // Symbol Text and Icon
 using SymbolTextAndIconShaderSource = ShaderSource<BuiltIn::SymbolTextAndIconShader, gfx::Backend::Type::WebGPU>;
 
-const std::array<AttributeInfo, 9> SymbolTextAndIconShaderSource::attributes = {
+const std::array<AttributeInfo, 10> SymbolTextAndIconShaderSource::attributes = {
     AttributeInfo{3, gfx::AttributeDataType::Short4, idSymbolPosOffsetAttribute},
     AttributeInfo{4, gfx::AttributeDataType::UShort4, idSymbolDataAttribute},
     AttributeInfo{5, gfx::AttributeDataType::Float3, idSymbolProjectedPosAttribute},
@@ -58,6 +60,7 @@ const std::array<AttributeInfo, 9> SymbolTextAndIconShaderSource::attributes = {
     AttributeInfo{9, gfx::AttributeDataType::Float, idSymbolOpacityAttribute},
     AttributeInfo{10, gfx::AttributeDataType::Float, idSymbolHaloWidthAttribute},
     AttributeInfo{11, gfx::AttributeDataType::Float, idSymbolHaloBlurAttribute},
+    AttributeInfo{12, gfx::AttributeDataType::Float, idSymbolHeightOffsetAttribute},
 };
 
 const std::array<TextureInfo, 4> SymbolTextAndIconShaderSource::textures = {
