@@ -331,8 +331,8 @@ fn main(in: VertexInput) -> VertexOutput {
 
     // Raise the extrusion by the terrain elevation sampled once at the polygon centroid, and
     // drop ground-level floors slightly so buildings don't hang off a slope (as the plain
-    // extrusion shader does). The pattern position and the side gradient keep the height
-    // above the ground, so the pattern does not shift with the terrain.
+    // extrusion shader does). As in maplibre-gl-js, the wall pattern follows the raised height
+    // and the side gradient keeps the height above the ground.
     let ele = fillExtrusionElevation(vec2<f32>(f32(in.centroid.x), f32(in.centroid.y)), drawable);
     let liftedZ = z + ele - select(10.0, 0.0, t > 0.0 || baseValue > 0.0) * drawable.dem_enabled;
 
@@ -342,7 +342,7 @@ fn main(in: VertexInput) -> VertexOutput {
     if (normal.z == 1.0) {
         patternPos = vec2<f32>(in.position);
     } else {
-        patternPos = vec2<f32>(edgedistance, z * drawable.height_factor);
+        patternPos = vec2<f32>(edgedistance, liftedZ * drawable.height_factor);
     }
 
     let pixelRatio = paintParams.pixel_ratio;

@@ -24,6 +24,7 @@ struct Vertex {
 };
 static_assert(sizeof(Vertex) == 8);
 struct Layout {
+    uint32_t extent = 8192;
     double cornerDistance = 0;
     std::vector<Vertex> vertices;
     std::vector<uint16_t> indices{0, 2, 1, 1, 2, 3};
@@ -85,6 +86,10 @@ Vertex vertex(const Point& p, bool discarded, uint16_t edge = 0) {
     const auto fx = uint16_t((q[0] - x) * 128), fy = uint16_t((q[1] - y) * 128);
     return {{int16_t(x), int16_t(y)}, {uint16_t((fx * 256 + fy) * 2 + discarded), edge}};
 }
+// True when the wall runs along the clip line of the tile's buffer, beyond one edge of the tile.
+bool isBoundaryEdge(const Point& a, const Point& b, double extent) {
+    return (a[0] == b[0] && (a[0] < 0 || a[0] > extent)) || (a[1] == b[1] && (a[1] < 0 || a[1] > extent));
+}
 void emitPolygon(Layout& l, Polygon& poly) {
     if (poly.size() > 501) {
         std::nth_element(poly.begin() + 1, poly.begin() + 501, poly.end(), [](const Ring& a, const Ring& b) {
@@ -103,13 +108,15 @@ void emitPolygon(Layout& l, Polygon& poly) {
     if (pointCount <= UINT16_MAX) reservePrimitive(l, uint32_t(pointCount));
     // Adjacent instance attributes read the same outline buffer, shifted by one
     // record. Ring terminators suppress walls joining unrelated rings/features.
+    // As in the built-in layer, a skipped wall adds nothing to the edge distance of the walls after it.
     for (const auto& ring : poly) {
         uint32_t distance = 0;
         for (size_t i = 0; i < ring.size(); ++i) {
             const bool last = i + 1 == ring.size();
-            const bool discarded = last || quantize(ring[i]) == quantize(ring[i + 1]);
+            const bool discarded = last || quantize(ring[i]) == quantize(ring[i + 1]) ||
+                                   isBoundaryEdge(ring[i], ring[i + 1], l.extent);
             l.vertices.push_back(vertex(ring[i], discarded, uint16_t(distance)));
-            if (!last) {
+            if (!discarded) {
                 const auto edge = uint16_t(std::hypot(ring[i + 1][0] - ring[i][0], ring[i + 1][1] - ring[i][1]));
                 distance = (distance + edge > UINT16_MAX ? 0 : distance) + edge;
             }
@@ -155,6 +162,7 @@ mln_plugin_status createLayout(const mln_plugin_layout_context_v1* context, void
         (context->property_count && !context->properties))
         return MLN_PLUGIN_STATUS_INVALID_ARGUMENT;
     auto layout = std::make_unique<Layout>();
+    layout->extent = context->extent;
     for (size_t i = 0; i < context->property_count; ++i) {
         const auto& p = context->properties[i];
         if (std::string_view(p.name.data, p.name.size) == "fill-extrusion-rounded-corner-distance")
