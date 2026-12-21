@@ -1,20 +1,26 @@
 # Changelog MapLibre Native for Android
 
-## main
+## 13.9.0
 
 ### ✨ Features and improvements
 
+- 💥 Breaking: Capture rendered feature info with `MapLibreMap.setCaptureRenderedFeatureInfo()`, which can be switched on and off at any time, and choose which source properties of the captured features are kept with `setCaptureRenderedFeatureProperties()`. A change applies only to tiles loaded after it. `MapLibreMapOptions.featureInfoEnabled()`, `MapLibreMapOptions.getFeatureInfoEnabled()` and the `app:maplibre_featureInfoEnabled` attribute are removed ([#5183](https://github.com/maplibre/maplibre-native/pull/5183)).
+
+  > To migrate: call `map.setCaptureRenderedFeatureInfo(true)` in `onMapReady()` instead of `MapLibreMapOptions.featureInfoEnabled(true)`, and remove `app:maplibre_featureInfoEnabled` from your layouts.
+
 - Add `PluginLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `Style.getLayer()` returns one for such a layer from the style JSON, and `new PluginLayer(id, type, sourceId)` creates one to add at runtime. Set its properties by their style-spec names with `PropertyValue` and `Expression`, as with any other layer ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
-
-## 13.8.1
-
-### Features and improvements
-
-- Capture feature properties when render introspection is enabled.
+- Plugin API: a layer type can declare layout properties that are resource URLs, also as feature expressions such as `["get", "model_url"]`. The map loads the files that a tile's features name as dependencies of the tile, and passes the plugin the handle it created from each file ([#5060](https://github.com/maplibre/maplibre-native/pull/5060)).
+- Add `oklch()` colors and the `interpolate-oklch` expression, from maplibre-style-spec v26.7.0 ([#4970](https://github.com/maplibre/maplibre-native/pull/4970)).
+- A cached tile lookup whose request was cancelled no longer reads the cache database, so the tiles that are still needed load sooner while panning fast ([#5101](https://github.com/maplibre/maplibre-native/pull/5101)).
 
 ### 🐞 Bug fixes
 
-- Redraw `TextureView` maps when their window becomes visible, fixing an idle map in a dialog staying blank after returning from the background.
+- Redraw `TextureView` maps when their window becomes visible, fixing an idle map in a dialog staying blank after returning from the background ([#5149](https://github.com/maplibre/maplibre-native/pull/5149)).
+- With Vulkan, work around a PowerVR driver bug that failed to create the location indicator's pipeline, for example on a Pixel 11 Pro, and made the app run out of memory ([#5160](https://github.com/maplibre/maplibre-native/pull/5160)).
+- With Vulkan, a buffer that is updated with the bytes it already holds no longer leaves its other copy stale ([#5190](https://github.com/maplibre/maplibre-native/pull/5190)).
+- With OpenGL ES, overlapping symbols are drawn in their new order after the map rotates. They kept the order they had before the rotation ([#4978](https://github.com/maplibre/maplibre-native/pull/4978)).
+- With OpenGL ES, the location indicator layer no longer leaves a stale shader program in the GL state ([#5131](https://github.com/maplibre/maplibre-native/pull/5131)).
+- `number-format` applies `min-fraction-digits` and `max-fraction-digits` to currencies, as MapLibre GL JS does: `["number-format", 12.3, {"locale": "en-US", "currency": "USD", "max-fraction-digits": 0}]` shows `$12` instead of `$12.30`. An omitted limit keeps the currency's own digits ([#4744](https://github.com/maplibre/maplibre-native/pull/4744), [#4986](https://github.com/maplibre/maplibre-native/pull/4986)).
 
 ## 13.8.0
 
