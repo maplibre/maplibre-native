@@ -1,6 +1,7 @@
 ## main
 ### ✨ Features and improvements
 - _...Add new stuff here..._
+- Update @acalcutt/node-pre-gyp to 3.0.0 (tar 8) and require Node.js 22 or newer (by [@acalcutt](https://github.com/acalcutt))
 
 ### 🐞 Bug fixes
 - _...Add new stuff here..._
