@@ -116,11 +116,23 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: 1
           HOMEBREW_NO_INSTALL_CLEANUP: 1
         run: |
-          brew list ccache || brew install ccache
           brew list ninja || brew install ninja
           brew list pkg-config || brew install pkg-config
-          brew list glfw || brew install glfw
           brew list libuv || brew install libuv
+
+      # Homebrew has no Intel bottles, so its ccache builds LLVM from source.
+      - name: Install ccache (MacOS)
+        if: runner.os == 'macOS'
+        env:
+          CCACHE_VERSION: "4.14.4"
+          CCACHE_SHA256: "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72"
+        run: |
+          curl -fsSLo ccache.tar.gz "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-darwin.tar.gz"
+          echo "${CCACHE_SHA256}  ccache.tar.gz" | shasum -a 256 -c -
+          tar xzf ccache.tar.gz
+          sudo install -m 755 "ccache-${CCACHE_VERSION}-darwin/ccache" /usr/local/bin/ccache
+          rm -rf ccache.tar.gz "ccache-${CCACHE_VERSION}-darwin"
+          ccache --version
 
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux'
@@ -207,7 +219,7 @@ jobs:
       - name: Configure maplibre-native (MacOS)
         if: runner.os == 'macOS'
         run: |
-          cmake --preset macos-metal-node -DCMAKE_BUILD_TYPE=${{ env.BUILDTYPE }}
+          cmake --preset macos-metal-node -DCMAKE_BUILD_TYPE=${{ env.BUILDTYPE }} -DMLN_WITH_GLFW=OFF
 
       - name: Configure maplibre-native (Linux)
         if: runner.os == 'Linux'
