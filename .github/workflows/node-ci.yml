@@ -256,6 +256,10 @@ jobs:
         run: |
           cmake --build build
 
+      - name: Show GPU (MacOS)
+        if: runner.os == 'macOS'
+        run: system_profiler SPDisplaysDataType
+
       - name: Run render tests on macOS
         id: render_tests
         if: runner.os == 'macOS'
