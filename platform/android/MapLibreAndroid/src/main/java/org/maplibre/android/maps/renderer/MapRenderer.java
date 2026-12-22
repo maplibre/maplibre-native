@@ -68,6 +68,7 @@ public abstract class MapRenderer implements MapRendererScheduler {
               renderSurfaceOnTop, initCallback);
     }
 
+    renderer.setAntialiasingSampleCount(options.getAntialiasingSampleCount());
     return renderer;
   }
 
@@ -149,6 +150,16 @@ public abstract class MapRenderer implements MapRendererScheduler {
   }
 
   /**
+   * Set the number of samples per pixel used to anti-alias the map's geometry with multisampling.
+   *
+   * @param sampleCount the number of samples per pixel; 1 or less disables multisampling
+   * @see org.maplibre.android.maps.MapLibreMapOptions#antialiasingSampleCount(int)
+   */
+  public void setAntialiasingSampleCount(int sampleCount) {
+    nativeSetAntialiasingSampleCount(sampleCount);
+  }
+
+  /**
    * May be called from any thread.
    * <p>
    * Called from the native peer to schedule work on the GL
@@ -181,6 +192,8 @@ public abstract class MapRenderer implements MapRendererScheduler {
   private native void nativeRender();
 
   private native void nativeSetSwapBehaviorFlush(boolean flush);
+
+  private native void nativeSetAntialiasingSampleCount(int sampleCount);
 
   private long timeElapsed;
 
