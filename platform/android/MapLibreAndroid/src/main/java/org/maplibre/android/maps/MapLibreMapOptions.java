@@ -102,6 +102,7 @@ public class MapLibreMapOptions implements Parcelable {
 
   private boolean asyncRendererCleanup = false;
   private boolean fastPFOREnabled = false;
+  private int antialiasingSampleCount = 1;
 
   /**
    * Creates a new MapLibreMapOptions object.
@@ -170,6 +171,8 @@ public class MapLibreMapOptions implements Parcelable {
     asyncRendererCleanup = in.readByte() != 0;
 
     fastPFOREnabled = in.readByte() != 0;
+
+    antialiasingSampleCount = in.readInt();
   }
 
   /**
@@ -346,6 +349,10 @@ public class MapLibreMapOptions implements Parcelable {
 
       maplibreMapOptions.fastPFOREnabled(
               typedArray.getBoolean(R.styleable.maplibre_MapView_maplibre_fastPFOREnabled, false)
+      );
+
+      maplibreMapOptions.antialiasingSampleCount(
+              typedArray.getInteger(R.styleable.maplibre_MapView_maplibre_antialiasingSampleCount, 1)
       );
     } finally {
       typedArray.recycle();
@@ -870,6 +877,23 @@ public class MapLibreMapOptions implements Parcelable {
   }
 
   /**
+   * Set the number of samples per pixel used to anti-alias the edges of the map's geometry, such as
+   * fill extrusions and model layers, with multisampling. Defaults to 1, which disables multisampling.
+   * <p>
+   * The count is capped at what the device supports, and multisampling is skipped where the device
+   * supports none. Only the OpenGL ES renderer honours it. Multisampling costs memory and GPU time
+   * in proportion to the count, so measure before enabling it.
+   * </p>
+   *
+   * @param sampleCount the number of samples per pixel, such as 4; 1 or less disables multisampling
+   * @return This
+   */
+  @NonNull public MapLibreMapOptions antialiasingSampleCount(int sampleCount) {
+    this.antialiasingSampleCount = Math.max(1, sampleCount);
+    return this;
+  }
+
+  /**
    * Enable local ideograph font family, defaults to true.
    *
    * @param enabled true to enable, false to disable
@@ -1023,6 +1047,15 @@ public class MapLibreMapOptions implements Parcelable {
    */
   public boolean getFastPFOREnabled() {
     return fastPFOREnabled;
+  }
+
+  /**
+   * Get the number of samples per pixel used to anti-alias the map's geometry.
+   *
+   * @return the sample count; 1 means multisampling is disabled
+   */
+  public int getAntialiasingSampleCount() {
+    return antialiasingSampleCount;
   }
 
   /**
@@ -1419,6 +1452,8 @@ public class MapLibreMapOptions implements Parcelable {
     dest.writeByte((byte) (asyncRendererCleanup ? 1 : 0));
 
     dest.writeByte((byte) (fastPFOREnabled ? 1 : 0));
+
+    dest.writeInt(antialiasingSampleCount);
   }
 
   @Override
@@ -1567,6 +1602,10 @@ public class MapLibreMapOptions implements Parcelable {
       return false;
     }
 
+    if (antialiasingSampleCount != options.antialiasingSampleCount) {
+      return false;
+    }
+
     return false;
   }
 
@@ -1621,6 +1660,7 @@ public class MapLibreMapOptions implements Parcelable {
     result = 31 * result + (int) actionJournalRenderingReportInterval;
     result = 31 * result + (asyncRendererCleanup ? 1 : 0);
     result = 31 * result + (fastPFOREnabled ? 1 : 0);
+    result = 31 * result + antialiasingSampleCount;
     return result;
   }
 }

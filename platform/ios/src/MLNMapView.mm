@@ -421,6 +421,7 @@ public:
 @property (nonatomic) NSMutableDictionary<NSString *, NSMutableArray<MLNAnnotationView *> *>
     *annotationViewReuseQueueByIdentifier;
 @property (nonatomic, readonly) BOOL enablePresentsWithTransaction;
+@property (nonatomic, readonly) NSUInteger antialiasingSampleCount;
 @property (nonatomic) NSMutableArray *pendingCompletionBlocks;
 
 /// Experimental rendering performance measurement.
@@ -686,6 +687,8 @@ public:
   }
 
   _opaque = NO;
+  // Read by the renderer when it creates its view, so it is set before `createView()`.
+  _antialiasingSampleCount = MAX(mlnMapoptions.antialiasingSampleCount, (NSUInteger)1);
 
   // setup accessibility
   //  self.isAccessibilityElement = YES;

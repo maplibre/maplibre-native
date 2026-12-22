@@ -316,6 +316,19 @@ class MapLibreMapOptionsTest : BaseTest() {
     }
 
     @Test
+    fun testAntialiasingSampleCount() {
+        // Default value
+        Assert.assertEquals(1, MapLibreMapOptions().antialiasingSampleCount)
+
+        // Check mutations
+        Assert.assertEquals(4, MapLibreMapOptions().antialiasingSampleCount(4).antialiasingSampleCount)
+
+        // A count below one disables multisampling
+        Assert.assertEquals(1, MapLibreMapOptions().antialiasingSampleCount(0).antialiasingSampleCount)
+        Assert.assertEquals(1, MapLibreMapOptions().antialiasingSampleCount(-2).antialiasingSampleCount)
+    }
+
+    @Test
     fun testLocalIdeographFontFamily_enabledByDefault() {
         val options = MapLibreMapOptions.createFromAttributes(RuntimeEnvironment.application, null)
         Assert.assertEquals(
