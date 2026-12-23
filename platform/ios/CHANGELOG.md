@@ -7,6 +7,7 @@ MapLibre welcomes participation and contributions from everyone. Please read [`M
 ### Features
 
 - Add `MLNPluginTypeStyleLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `MLNStyle` returns one for such a layer from the style JSON, and `-initWithIdentifier:type:source:error:` creates one to add at runtime. Set its properties by their style-spec names with `-setValue:forStyleProperty:error:`. Errors are reported with the new `MLNErrorCodeInvalidStyleLayer` ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
+- Add `MLNRasterDEMSource -initWithIdentifier:configurationURL:tileSize:options:` and `MLNRasterDEMSource.encoding`, so `MLNTileSourceOptionDEMEncoding` also applies to a source created from a configuration or `pmtiles://` URL. Before, such a source decoded as Mapbox Terrain-RGB whatever the tiles were.
 
 ## 7.1.0
 
