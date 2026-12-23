@@ -20,16 +20,20 @@ namespace {
 void throwRegistrationError(JNIEnv* env, const char* message) {
     env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), message);
 }
+
+// The native library of each renderer MapLibre can load: the multi-backend SDK names its OpenGL renderer
+// libmaplibre-opengl.so, and every other renderer is libmaplibre.so. A process loads exactly one of them.
+constexpr const char* hostLibraries[] = {"libmaplibre-opengl.so", "libmaplibre.so"};
 } // namespace
 
-extern "C" JNIEXPORT void JNICALL Java_${jniName(`${androidNamespace(id)}.${androidClass(id)}`)}_registerNative(JNIEnv* env, jclass, jstring libraryName) {
-    const char* name = env->GetStringUTFChars(libraryName, nullptr);
-    if (!name) return;
+extern "C" JNIEXPORT void JNICALL Java_${jniName(`${androidNamespace(id)}.${androidClass(id)}`)}_registerNative(JNIEnv* env, jclass) {
     // Resolve from the renderer MapLibre already loaded, without loading a second registry.
-    void* host = dlopen(name, RTLD_NOW | RTLD_NOLOAD);
-    env->ReleaseStringUTFChars(libraryName, name);
+    void* host = nullptr;
+    for (const char* name : hostLibraries) {
+        if ((host = dlopen(name, RTLD_NOW | RTLD_NOLOAD))) break;
+    }
     if (!host) {
-        throwRegistrationError(env, "Initialize MapLibre with the selected renderer before registering plugins");
+        throwRegistrationError(env, "Initialize MapLibre before registering plugins");
         return;
     }
 

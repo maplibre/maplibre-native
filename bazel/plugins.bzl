@@ -23,4 +23,5 @@ MLN_PLUGIN_SOURCE = [
     "src/mln/style/plugin_property.cpp",
     "src/mln/renderer/layers/render_plugin_style_layer.cpp",
     "src/mln/renderer/layers/plugin_layer_tweaker.cpp",
+    "src/mln/tile/layout_resource_manager.cpp",
 ]
