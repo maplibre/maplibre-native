@@ -17,7 +17,8 @@ public:
         : sourceLayer(std::move(sourceLayer_)),
           zoom(parameters.tileID.overscaledZ),
           mode(parameters.mode),
-          retainFeaturesById(parameters.retainFeaturesById) {
+          retainFeaturesById(parameters.retainFeaturesById),
+          renderedFeatureProperties(parameters.renderedFeatureProperties) {
         assert(!group.empty());
         auto leaderLayerProperties = staticImmutableCast<style::CircleLayerProperties>(group.front());
         const auto& unevaluatedLayout = leaderLayerProperties->layerImpl().layout;
@@ -67,6 +68,7 @@ public:
                       const CanonicalTileID& canonical) override {
         auto bucket = std::make_shared<CircleBucket>(layerPropertiesMap, mode, zoom);
         bucket->setRetainFeaturesById(retainFeaturesById);
+        bucket->setRenderedFeatureProperties(renderedFeatureProperties);
         bucket->reserveFeatures(features.size());
 
         for (auto& circleFeature : features) {
@@ -175,6 +177,7 @@ private:
     const MapMode mode;
     std::string sourceLayerID;
     bool retainFeaturesById = false;
+    RenderedFeatureProperties renderedFeatureProperties = RenderedFeatureProperties::all();
 };
 
 } // namespace mln

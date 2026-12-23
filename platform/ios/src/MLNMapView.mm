@@ -514,7 +514,6 @@ public:
 
   BOOL _createdFromIB;
   BOOL _fastPFOREnabled;
-  BOOL _featureInfoEnabled;
 }
 
 // MARK: - Setup & Teardown -
@@ -522,7 +521,6 @@ public:
 - (void)initDefaults {
   _createdFromIB = NO;
   _fastPFOREnabled = NO;
-  _featureInfoEnabled = NO;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -608,7 +606,6 @@ public:
   [super awakeFromNib];
   MLNMapOptions *options = [[MLNMapOptions alloc] init];
   options.fastPFOREnabled = _fastPFOREnabled;
-  options.featureInfoEnabled = _featureInfoEnabled;
   [self commonInitWithOptions:options];
   self.styleURL = nil;
 
@@ -741,8 +738,7 @@ public:
       .withConstrainMode(mln::ConstrainMode::None)
       .withViewportMode(mln::ViewportMode::Default)
       .withCrossSourceCollisions(enableCrossSourceCollisions)
-      .withFastPFOREnabled(mlnMapoptions.fastPFOREnabled)
-      .withRenderedFeatureInfo(mlnMapoptions.featureInfoEnabled);
+      .withFastPFOREnabled(mlnMapoptions.fastPFOREnabled);
 
   mln::TileServerOptions *tileServerOptions =
       [[MLNSettings sharedSettings] tileServerOptionsInternal];
@@ -3185,6 +3181,43 @@ static void *windowScreenContext = &windowScreenContext;
 
 - (BOOL)prefetchesTiles {
   return self.mbglMap.getPrefetchZoomDelta() > 0 ? YES : NO;
+}
+
+- (void)setCaptureRenderedFeatureInfo:(BOOL)capture {
+  self.mbglMap.setCaptureRenderedFeatureInfo(capture);
+}
+
+- (BOOL)isCapturingRenderedFeatureInfo {
+  return self.mbglMap.captureRenderedFeatureInfo() ? YES : NO;
+}
+
+- (void)setCaptureRenderedFeatureProperties:(nullable NSArray<NSString *> *)propertyNames {
+  if (!propertyNames) {
+    self.mbglMap.setCaptureRenderedFeatureProperties(mln::RenderedFeatureProperties::all());
+    return;
+  }
+  std::vector<std::string> names;
+  names.reserve(propertyNames.count);
+  for (NSString *name in propertyNames) {
+    if (name.length > 0) {
+      names.emplace_back(name.UTF8String);
+    }
+  }
+  self.mbglMap.setCaptureRenderedFeatureProperties(
+      names.empty() ? mln::RenderedFeatureProperties::none()
+                    : mln::RenderedFeatureProperties::named(std::move(names)));
+}
+
+- (nullable NSArray<NSString *> *)captureRenderedFeatureProperties {
+  const auto properties = self.mbglMap.getCaptureRenderedFeatureProperties();
+  if (properties.capturesAll()) {
+    return nil;
+  }
+  NSMutableArray<NSString *> *names = [NSMutableArray array];
+  for (const auto &name : properties.selectedNames()) {
+    [names addObject:@(name.c_str())];
+  }
+  return names;
 }
 
 - (void)setTileCacheEnabled:(BOOL)enabled {
@@ -6737,6 +6770,41 @@ static void *windowScreenContext = &windowScreenContext;
   return static_cast<unsigned>(self.mbglMap.getRenderedFeatureCount(featureID, layerID, sourceID));
 }
 
+- (NSDictionary<MLNSourceLayerID *, NSArray<MLNFeatureInfo *> *> *)
+    renderedFeaturesForFeatureID:(nullable NSString *)featureID_
+                         LayerID:(nullable NSString *)layerID_
+                        SourceID:(nullable NSString *)sourceID_ {
+  const auto featureID =
+      featureID_ ? std::optional<std::string>(featureID_.UTF8String) : std::nullopt;
+  const auto layerID = layerID_ ? std::optional<std::string>(layerID_.UTF8String) : std::nullopt;
+  const auto sourceID = sourceID_ ? std::optional<std::string>(sourceID_.UTF8String) : std::nullopt;
+
+  const auto &rendered = self.mbglMap.getRenderedFeatures();
+  if (!featureID && !layerID && !sourceID) {
+    return [MLNRenderingStats renderedFeaturesFromMap:rendered];
+  }
+
+  mln::gfx::RenderingStats::FrameRenderedFeaturesMap filtered;
+  for (const auto &[sourceLayer, features] : rendered) {
+    if (sourceID && sourceLayer.sourceID != *sourceID) {
+      continue;
+    }
+    if (layerID && sourceLayer.layerID != *layerID) {
+      continue;
+    }
+    if (!featureID) {
+      filtered.emplace(sourceLayer, features);
+      continue;
+    }
+    if (const auto it = features.find(*featureID); it != features.end()) {
+      mln::gfx::RenderingStats::LayerFeaturesMap matched;
+      matched.emplace(it->first, it->second);
+      filtered.emplace(sourceLayer, std::move(matched));
+    }
+  }
+  return [MLNRenderingStats renderedFeaturesFromMap:filtered];
+}
+
 // MARK: - Utility -
 
 - (void)animateWithDelay:(NSTimeInterval)delay animations:(void (^)(void))animations {
@@ -7907,13 +7975,6 @@ static void *windowScreenContext = &windowScreenContext;
 }
 - (void)setFastPFOREnabled:(BOOL)fastPFOREnabled {
   _fastPFOREnabled = fastPFOREnabled;
-}
-
-- (BOOL)featureInfoEnabled {
-  return _featureInfoEnabled;
-}
-- (void)setFeatureInfoEnabled:(BOOL)featureInfoEnabled {
-  _featureInfoEnabled = featureInfoEnabled;
 }
 
 @end

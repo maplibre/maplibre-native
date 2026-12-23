@@ -1,5 +1,6 @@
 #include "rendering_stats.hpp"
 
+#include "gson/json_object.hpp"
 #include "java/util.hpp"
 
 #include <mln/gfx/rendering_stats.hpp>
@@ -49,12 +50,15 @@ struct FeatureInfoTag {
     static constexpr auto Name() { return "org/maplibre/android/maps/RenderingStats$FeatureInfo"; }
     static auto New(JNIEnv& env, const std::string& featureID, const gfx::RenderingStats::FeatureInfo& info) {
         const auto& javaClass = Class<FeatureInfoTag>::Singleton(env);
-        static const auto constructor = javaClass.GetConstructor<String, Object<NDCBoundTag>, Object<Set>>(env);
+        static const auto constructor =
+            javaClass.GetConstructor<String, Object<NDCBoundTag>, Object<Set>, Object<gson::JsonObject>>(env);
+        const PropertyMap empty;
         return javaClass.New(env,
                              constructor,
                              Make<String>(env, featureID),
                              NDCBoundTag::New(env, info.ndcBound),
-                             makeTileSet(env, info.tileIDs));
+                             makeTileSet(env, info.tileIDs),
+                             gson::JsonObject::New(env, info.properties ? *info.properties : empty));
     }
 
 protected:
@@ -75,15 +79,16 @@ static auto makeFeatureList(JNIEnv& env, const gfx::RenderingStats::LayerFeature
     return featureListObj;
 }
 
-static auto makeFeatureInfoMap(JNIEnv& env, const gfx::RenderingStats::FrameRenderedFeaturesMap& featureInfoMap) {
-    const auto result = HashMap::New(env, static_cast<jint>(featureInfoMap.size()));
-    for (const auto& [sourceLayerID, layerFeatures] : featureInfoMap) {
+} // namespace
+
+Local<Object<Map>> RenderingStats::makeRenderedFeatures(JNIEnv& env,
+                                                        const gfx::RenderingStats::FrameRenderedFeaturesMap& features) {
+    const auto result = HashMap::New(env, static_cast<jint>(features.size()));
+    for (const auto& [sourceLayerID, layerFeatures] : features) {
         HashMap::put(env, result, SourceLayerIDTag::New(env, sourceLayerID), makeFeatureList(env, layerFeatures));
     }
     return Cast(env, Class<Map>::Singleton(env), result);
 }
-
-} // namespace
 
 void RenderingStats::registerNative(JNIEnv& env) {
     Class<RenderingStats>::Singleton(env);
@@ -141,7 +146,7 @@ void RenderingStats::Update(JNIEnv& env, Object<RenderingStats>& renderingStatsO
 
     renderingStatsObj.Set(env,
                           renderingStatsClass.GetField<Object<Map>>(env, "renderedFeatures"),
-                          makeFeatureInfoMap(env, stats.frameRenderedFeatures));
+                          makeRenderedFeatures(env, stats.frameRenderedFeatures));
 }
 
 } // namespace mln::android

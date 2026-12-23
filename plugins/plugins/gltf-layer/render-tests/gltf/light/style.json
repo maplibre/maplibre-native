@@ -1,0 +1,106 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 256,
+      "height": 256,
+      "description": "A model is lit by the style's light, as the fill extrusion beside it is: a warm light from the west-south-west, anchored to the map, lights the west walls of both brightly and their south walls less"
+    }
+  },
+  "center": [
+    0,
+    0
+  ],
+  "zoom": 17,
+  "pitch": 50,
+  "bearing": 30,
+  "light": {
+    "anchor": "map",
+    "position": [
+      1.15,
+      250,
+      45
+    ],
+    "color": "#ffcc99"
+  },
+  "sources": {
+    "building": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "Polygon",
+          "coordinates": [
+            [
+              [
+                -0.00041229,
+                -0.00011229
+              ],
+              [
+                -0.00018771,
+                -0.00011229
+              ],
+              [
+                -0.00018771,
+                0.00011229
+              ],
+              [
+                -0.00041229,
+                0.00011229
+              ],
+              [
+                -0.00041229,
+                -0.00011229
+              ]
+            ]
+          ]
+        }
+      }
+    },
+    "box": {
+      "type": "geojson",
+      "data": {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            0.0003,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#eef2f5"
+      }
+    },
+    {
+      "id": "building",
+      "type": "fill-extrusion",
+      "source": "building",
+      "paint": {
+        "fill-extrusion-color": "#5995f4",
+        "fill-extrusion-height": 25,
+        "fill-extrusion-vertical-gradient": false
+      }
+    },
+    {
+      "id": "box",
+      "type": "gltf",
+      "source": "box",
+      "layout": {
+        "model-url": "asset://plugins/plugins/gltf-layer/render-tests/assets/box-blue.glb"
+      },
+      "paint": {
+        "model-scale": 25
+      }
+    }
+  ]
+}
