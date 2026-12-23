@@ -1,0 +1,85 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 256,
+      "height": 256,
+      "description": "A translucent model shows only its nearest surface, blended once, and hides a translucent model behind it"
+    }
+  },
+  "center": [
+    0,
+    0.0001
+  ],
+  "zoom": 17,
+  "pitch": 50,
+  "bearing": 20,
+  "sources": {
+    "boxes": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "kind": "blue"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "kind": "red"
+            },
+            "geometry": {
+              "type": "Point",
+              "coordinates": [
+                0.0001,
+                0.0003
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "#eef2f5"
+      }
+    },
+    {
+      "id": "boxes",
+      "type": "gltf",
+      "source": "boxes",
+      "layout": {
+        "model-url": [
+          "match",
+          [
+            "get",
+            "kind"
+          ],
+          "red",
+          "asset://plugins/plugins/gltf-layer/render-tests/assets/box-red.glb",
+          "blue",
+          "asset://plugins/plugins/gltf-layer/render-tests/assets/box-blue.glb",
+          ""
+        ]
+      },
+      "paint": {
+        "model-scale": 25,
+        "model-opacity": 0.5
+      }
+    }
+  ]
+}
