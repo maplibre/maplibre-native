@@ -9,6 +9,7 @@
 #include <mln/util/noncopyable.hpp>
 #include <mln/util/containers.hpp>
 #include <mln/vulkan/dynamic_texture.hpp>
+#include <mln/vulkan/offscreen_texture.hpp>
 #include <mln/vulkan/uniform_buffer.hpp>
 #include <mln/vulkan/renderer_backend.hpp>
 #include <mln/vulkan/pipeline.hpp>
@@ -147,6 +148,7 @@ public:
     DescriptorPoolGrowable& getDescriptorPool(DescriptorSetType type);
     const vk::UniquePipelineLayout& getGeneralPipelineLayout();
     const vk::UniquePipelineLayout& getPushConstantPipelineLayout();
+    const vk::UniqueRenderPass& getOffscreenRenderPass(const OffscreenRenderPassKey&);
 
     uint8_t getCurrentFrameResourceIndex() const { return frameResourceIndex; }
     vk::UniqueCommandBuffer& getCommandBuffer() { return frameResources[frameResourceIndex].commandBuffer; }
@@ -199,6 +201,8 @@ private:
     vk::UniqueDescriptorSetLayout drawableImageDescriptorSetLayout;
     vk::UniquePipelineLayout generalPipelineLayout;
     vk::UniquePipelineLayout pushConstantPipelineLayout;
+    std::unordered_map<OffscreenRenderPassKey, vk::UniqueRenderPass, OffscreenRenderPassKey::Hasher>
+        offscreenRenderPasses;
 
     uint8_t frameResourceIndex = 0;
     std::vector<FrameResources> frameResources;
