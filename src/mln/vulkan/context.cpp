@@ -173,6 +173,8 @@ void Context::destroyResources() {
 
     clipping.indexBuffer.reset();
     clipping.vertexBuffer.reset();
+
+    offscreenRenderPasses.clear();
 }
 
 void Context::enqueueDeletion(DeletionTask&& function) {
@@ -839,6 +841,58 @@ const vk::UniquePipelineLayout& Context::getPushConstantPipelineLayout() {
     backend.setDebugName(pushConstantPipelineLayout.get(), "PipelineLayout_pushConstants");
 
     return pushConstantPipelineLayout;
+}
+
+const vk::UniqueRenderPass& Context::getOffscreenRenderPass(const OffscreenRenderPassKey& key) {
+    MBGL_VERIFY_THREAD(tid);
+
+    auto& renderPass = offscreenRenderPasses[key];
+    if (renderPass) return renderPass;
+
+    const auto colorAttachment = vk::AttachmentDescription(vk::AttachmentDescriptionFlags())
+                                     .setFormat(key.colorFormat)
+                                     .setSamples(vk::SampleCountFlagBits::e1)
+                                     .setLoadOp(vk::AttachmentLoadOp::eClear)
+                                     .setStoreOp(vk::AttachmentStoreOp::eStore)
+                                     .setStencilLoadOp(vk::AttachmentLoadOp::eDontCare)
+                                     .setStencilStoreOp(vk::AttachmentStoreOp::eDontCare)
+                                     .setInitialLayout(vk::ImageLayout::eUndefined)
+                                     .setFinalLayout(vk::ImageLayout::eShaderReadOnlyOptimal);
+
+    const vk::AttachmentReference colorAttachmentRef(0, vk::ImageLayout::eColorAttachmentOptimal);
+
+    const auto subpass = vk::SubpassDescription(vk::SubpassDescriptionFlags())
+                             .setPipelineBindPoint(vk::PipelineBindPoint::eGraphics)
+                             .setColorAttachments(colorAttachmentRef);
+
+    const auto subpassSrcStageMask = vk::PipelineStageFlags() | vk::PipelineStageFlagBits::eColorAttachmentOutput |
+                                     vk::PipelineStageFlagBits::eLateFragmentTests;
+
+    const auto subpassDstStageMask = vk::PipelineStageFlags() | vk::PipelineStageFlagBits::eColorAttachmentOutput |
+                                     vk::PipelineStageFlagBits::eEarlyFragmentTests;
+
+    const auto subpassSrcAccessMask = vk::AccessFlags() | vk::AccessFlagBits::eDepthStencilAttachmentWrite;
+
+    const auto subpassDstAccessMask = vk::AccessFlags() | vk::AccessFlagBits::eColorAttachmentWrite |
+                                      vk::AccessFlagBits::eDepthStencilAttachmentWrite;
+
+    const auto subpassDependency = vk::SubpassDependency()
+                                       .setSrcSubpass(VK_SUBPASS_EXTERNAL)
+                                       .setDstSubpass(0)
+                                       .setSrcStageMask(subpassSrcStageMask)
+                                       .setDstStageMask(subpassDstStageMask)
+                                       .setSrcAccessMask(subpassSrcAccessMask)
+                                       .setDstAccessMask(subpassDstAccessMask);
+
+    const auto renderPassCreateInfo = vk::RenderPassCreateInfo()
+                                          .setAttachments(colorAttachment)
+                                          .setSubpasses(subpass)
+                                          .setDependencies(subpassDependency);
+
+    renderPass = backend.getDevice()->createRenderPassUnique(renderPassCreateInfo, nullptr, backend.getDispatcher());
+    backend.setDebugName(renderPass.get(), "OffscreenRenderPass_" + vk::to_string(key.colorFormat));
+
+    return renderPass;
 }
 
 void Context::FrameResources::runDeletionQueue(Context& context) {
