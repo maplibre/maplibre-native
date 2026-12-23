@@ -6,6 +6,7 @@
 #include <mln/util/logging.hpp>
 #include <mln/util/run_loop.hpp>
 
+#include <algorithm>
 #include <string>
 #include <android/native_window_jni.h>
 
@@ -333,6 +334,7 @@ void MapRenderer::onSurfaceCreated(JNIEnv& env, const jni::Object<AndroidSurface
 
     backend->setSwapBehavior(swapBehaviorFlush ? gfx::Renderable::SwapBehaviour::Flush
                                                : gfx::Renderable::SwapBehaviour::NoFlush);
+    backend->setAntialiasingSampleCount(antialiasingSampleCount);
 
     // Set the observer on the new Renderer implementation
     if (rendererObserver) {
@@ -378,6 +380,13 @@ void MapRenderer::setSwapBehaviorFlush(JNIEnv&, jboolean flush) {
     }
 }
 
+void MapRenderer::setAntialiasingSampleCount(JNIEnv&, jint sampleCount) {
+    // Set once, before the surface is created, and applied to the backend when it is: the count does not
+    // change afterwards. The lock keeps this write apart from the read on the GL thread.
+    std::scoped_lock lock(initialisationMutex);
+    antialiasingSampleCount = static_cast<uint32_t>(std::max<jint>(1, sampleCount));
+}
+
 // Static methods //
 
 void MapRenderer::registerNative(jni::JNIEnv& env) {
@@ -399,7 +408,8 @@ void MapRenderer::registerNative(jni::JNIEnv& env) {
         METHOD(&MapRenderer::onSurfaceCreated, "nativeOnSurfaceCreated"),
         METHOD(&MapRenderer::onSurfaceChanged, "nativeOnSurfaceChanged"),
         METHOD(&MapRenderer::onSurfaceDestroyed, "nativeOnSurfaceDestroyed"),
-        METHOD(&MapRenderer::setSwapBehaviorFlush, "nativeSetSwapBehaviorFlush"));
+        METHOD(&MapRenderer::setSwapBehaviorFlush, "nativeSetSwapBehaviorFlush"),
+        METHOD(&MapRenderer::setAntialiasingSampleCount, "nativeSetAntialiasingSampleCount"));
 }
 
 MapRenderer& MapRenderer::getNativePeer(JNIEnv& env, const jni::Object<MapRenderer>& jObject) {

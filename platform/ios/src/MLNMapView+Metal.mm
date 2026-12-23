@@ -2,6 +2,7 @@
 #import "MLNFoundation_Private.h"
 #import "MLNLoggingConfiguration_Private.h"
 #import "MLNMapView+Metal.h"
+#import "MLNMapView_Private.h"
 
 #import <mln/mtl/renderable_resource.hpp>
 
@@ -151,6 +152,20 @@ void MLNMapViewMetalImpl::display() {
   [resource.mtlView setNeedsDisplay];
 }
 
+namespace {
+
+// The highest sample count the device supports that does not exceed the requested one, or 1.
+NSUInteger MLNSupportedSampleCount(id<MTLDevice> device, NSUInteger requested) {
+  for (NSUInteger count = requested; count > 1; --count) {
+    if ([device supportsTextureSampleCount:count]) {
+      return count;
+    }
+  }
+  return 1;
+}
+
+}  // namespace
+
 void MLNMapViewMetalImpl::createView() {
   auto& resource = getResource<MLNMapViewMetalRenderableResource>();
   if (resource.mtlView) {
@@ -171,6 +186,9 @@ void MLNMapViewMetalImpl::createView() {
   resource.mtlView.contentMode = UIViewContentModeCenter;
   resource.mtlView.colorPixelFormat = MTLPixelFormatBGRA8Unorm;
   resource.mtlView.depthStencilPixelFormat = MTLPixelFormatDepth32Float_Stencil8;
+  // MTKView owns the multisampled color and depth/stencil textures and resolves them into the
+  // drawable at the end of the pass.
+  resource.mtlView.sampleCount = MLNSupportedSampleCount(device, mapView.antialiasingSampleCount);
   resource.mtlView.opaque = mapView.opaque;
   resource.mtlView.layer.opaque = mapView.opaque;
   resource.mtlView.enableSetNeedsDisplay = YES;
