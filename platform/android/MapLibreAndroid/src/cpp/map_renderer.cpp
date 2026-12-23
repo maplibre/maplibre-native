@@ -381,11 +381,10 @@ void MapRenderer::setSwapBehaviorFlush(JNIEnv&, jboolean flush) {
 }
 
 void MapRenderer::setAntialiasingSampleCount(JNIEnv&, jint sampleCount) {
+    // Set once, before the surface is created, and applied to the backend when it is: the count does not
+    // change afterwards. The lock keeps this write apart from the read on the GL thread.
+    std::scoped_lock lock(initialisationMutex);
     antialiasingSampleCount = static_cast<uint32_t>(std::max<jint>(1, sampleCount));
-
-    if (backend) {
-        backend->setAntialiasingSampleCount(antialiasingSampleCount);
-    }
 }
 
 // Static methods //
