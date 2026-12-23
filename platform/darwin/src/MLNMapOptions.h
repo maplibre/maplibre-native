@@ -48,8 +48,8 @@ MLN_EXPORT
  multisampling.
 
  A count the device does not support falls back to the highest supported count below it. Only the
- Metal renderer honors it. Multisampling costs memory and GPU time in proportion to the count, so
- measure before enabling it.
+ Metal renderer on iOS honors it; macOS ignores it for now. Multisampling costs memory and GPU time
+ in proportion to the count, so measure before enabling it.
  */
 @property (nonatomic) NSUInteger antialiasingSampleCount;
 
