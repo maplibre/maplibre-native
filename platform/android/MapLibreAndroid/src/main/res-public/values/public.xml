@@ -67,6 +67,7 @@
 
     <!--Attribution-->
     <public name="maplibre_uiAttribution" type="attr" />
+    <public name="maplibre_uiAttributionText" type="attr" />
     <public name="maplibre_uiAttributionGravity" type="attr" />
     <public name="maplibre_uiAttributionMarginLeft" type="attr" />
     <public name="maplibre_uiAttributionMarginTop" type="attr" />

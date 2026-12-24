@@ -5,6 +5,7 @@
 ### ✨ Features and improvements
 
 - Add `PluginLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `Style.getLayer()` returns one for such a layer from the style JSON, and `new PluginLayer(id, type, sourceId)` creates one to add at runtime. Set its properties by their style-spec names with `PropertyValue` and `Expression`, as with any other layer ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
+- Show the attributions of the map's sources as text next to the attribution icon, as the [OpenStreetMap attribution guidelines](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines) ask for. The text is hidden when the user first moves the map, and shown again when another style is loaded or the attributions change. **This changes how existing apps look**: check that the text does not overlap your own controls. To show only the icon, use `UiSettings.setAttributionTextEnabled(false)`, `MapLibreMapOptions.attributionTextEnabled(false)` or `maplibre_uiAttributionText="false"`; disabling the attribution hides the text too ([#2600](https://github.com/maplibre/maplibre-native/issues/2600)).
 
 ## 13.8.1
 

@@ -236,6 +236,7 @@ public class MapLibreConstants {
   public static final String STATE_ATTRIBUTION_MARGIN_RIGHT = "maplibre_attrMarginRight";
   public static final String STATE_ATTRIBUTION_MARGIN_BOTTOM = "maplibre_atrrMarginBottom";
   public static final String STATE_ATTRIBUTION_ENABLED = "maplibre_atrrEnabled";
+  public static final String STATE_ATTRIBUTION_TEXT_ENABLED = "maplibre_attrTextEnabled";
   public static final String STATE_DESELECT_MARKER_ON_TAP = "maplibre_deselectMarkerOnTap";
   public static final String STATE_USER_FOCAL_POINT = "maplibre_userFocalPoint";
   public static final String STATE_SCALE_ANIMATION_ENABLED = "maplibre_scaleAnimationEnabled";

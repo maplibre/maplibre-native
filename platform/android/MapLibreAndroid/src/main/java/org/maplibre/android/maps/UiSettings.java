@@ -1,5 +1,7 @@
 package org.maplibre.android.maps;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Color;
@@ -7,9 +9,13 @@ import android.graphics.PointF;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewAnimationUtils;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.TextView;
 
 import androidx.annotation.ColorInt;
 import androidx.annotation.FloatRange;
@@ -20,6 +26,7 @@ import androidx.annotation.UiThread;
 import androidx.annotation.VisibleForTesting;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.res.ResourcesCompat;
+import androidx.core.text.HtmlCompat;
 
 import org.maplibre.android.R;
 import org.maplibre.android.camera.CameraPosition;
@@ -27,6 +34,10 @@ import org.maplibre.android.constants.MapLibreConstants;
 import org.maplibre.android.maps.widgets.CompassView;
 import org.maplibre.android.utils.BitmapUtils;
 import org.maplibre.android.utils.ColorUtils;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 
 /**
  * Settings for the user interface of a MapLibreMap. To obtain this interface, call getUiSettings().
@@ -49,6 +60,16 @@ public final class UiSettings {
   ImageView attributionsView;
   private final int[] attributionsMargins = new int[4];
   private AttributionDialogManager attributionDialogManager;
+
+  @VisibleForTesting
+  @Nullable
+  TextView attributionsTextView;
+  @NonNull
+  private Collection<String> attributions = Collections.emptySet();
+  private boolean attributionTextEnabled = true;
+  private boolean attributionTextExpanded = true;
+  @Nullable
+  private Animator attributionTextAnimator;
 
   @VisibleForTesting
   @Nullable
@@ -114,6 +135,7 @@ public final class UiSettings {
     if (options.getLogoEnabled()) {
       initialiseLogo(options, resources);
     }
+    attributionTextEnabled = options.getAttributionTextEnabled();
     if (options.getAttributionEnabled()) {
       initialiseAttribution(context, options);
     }
@@ -273,14 +295,20 @@ public final class UiSettings {
   }
 
   private void initialiseAttribution(@NonNull Context context, MapLibreMapOptions options) {
-    isAttributionInitialized = true;
-    attributionsView = mapView.initialiseAttributionView();
+    initialiseAttributionViews();
     setAttributionEnabled(options.getAttributionEnabled());
     setAttributionGravity(options.getAttributionGravity());
     setAttributionMargins(context, options.getAttributionMargins());
     int attributionTintColor = options.getAttributionTintColor();
     setAttributionTintColor(attributionTintColor != -1
       ? attributionTintColor : ColorUtils.getPrimaryColor(context));
+  }
+
+  private void initialiseAttributionViews() {
+    isAttributionInitialized = true;
+    attributionsView = mapView.initialiseAttributionView();
+    attributionsTextView = mapView.initialiseAttributionTextView(attributionsView);
+    updateAttributionText();
   }
 
   private void setAttributionMargins(@NonNull Context context, @Nullable int[] attributionMargins) {
@@ -303,14 +331,15 @@ public final class UiSettings {
     outState.putInt(MapLibreConstants.STATE_ATTRIBUTION_MARGIN_RIGHT, getAttributionMarginRight());
     outState.putInt(MapLibreConstants.STATE_ATTRIBUTION_MARGIN_BOTTOM, getAttributionMarginBottom());
     outState.putBoolean(MapLibreConstants.STATE_ATTRIBUTION_ENABLED, isAttributionEnabled());
+    outState.putBoolean(MapLibreConstants.STATE_ATTRIBUTION_TEXT_ENABLED, isAttributionTextEnabled());
   }
 
   private void restoreAttribution(Bundle savedInstanceState) {
     boolean attributionEnabled = savedInstanceState.getBoolean(MapLibreConstants.STATE_ATTRIBUTION_ENABLED);
     if (attributionEnabled && !isAttributionInitialized) {
-      attributionsView = mapView.initialiseAttributionView();
-      isAttributionInitialized = true;
+      initialiseAttributionViews();
     }
+    setAttributionTextEnabled(savedInstanceState.getBoolean(MapLibreConstants.STATE_ATTRIBUTION_TEXT_ENABLED, true));
     setAttributionEnabled(savedInstanceState.getBoolean(MapLibreConstants.STATE_ATTRIBUTION_ENABLED));
     setAttributionGravity(savedInstanceState.getInt(MapLibreConstants.STATE_ATTRIBUTION_GRAVITY));
     setAttributionMargins(savedInstanceState.getInt(MapLibreConstants.STATE_ATTRIBUTION_MARGIN_LEFT),
@@ -644,6 +673,7 @@ public final class UiSettings {
     if (attributionsView != null) {
       attributionsView.setVisibility(enabled ? View.VISIBLE : View.GONE);
     }
+    updateAttributionTextVisibility();
   }
 
   /**
@@ -659,6 +689,92 @@ public final class UiSettings {
     }
   }
 
+  /**
+   * <p>
+   * Enables or disables showing the attributions as text next to the attribution icon. The text is shown when a style
+   * is loaded, and hidden when the user first moves the map. It is only shown if the attribution is enabled too.
+   * </p>
+   * <p>
+   * By default, the attribution text is enabled. If you disable it, make sure that your app meets the attribution
+   * requirements of its map data in another way.
+   * </p>
+   *
+   * @param enabled True to show the attributions as text; false to show only the icon.
+   */
+  public void setAttributionTextEnabled(boolean enabled) {
+    attributionTextEnabled = enabled;
+    updateAttributionTextVisibility();
+  }
+
+  /**
+   * Returns whether the attributions are shown as text next to the attribution icon.
+   *
+   * @return True if the attribution text is enabled, even if it is currently hidden; false if it is disabled.
+   */
+  public boolean isAttributionTextEnabled() {
+    return attributionTextEnabled;
+  }
+
+  /**
+   * Sets the HTML attributions to show as text. Shows the text again if they changed.
+   */
+  void setAttributions(@NonNull Collection<String> attributions) {
+    Collection<String> distinctAttributions = new LinkedHashSet<>(attributions);
+    distinctAttributions.remove("");
+    if (!distinctAttributions.equals(this.attributions)) {
+      this.attributions = distinctAttributions;
+      updateAttributionText();
+      setAttributionTextExpanded(true);
+    }
+  }
+
+  private void updateAttributionText() {
+    if (attributionsTextView != null) {
+      // Plain text without links. The attribution dialog has the links
+      attributionsTextView.setText(
+        HtmlCompat.fromHtml(TextUtils.join(" | ", attributions), HtmlCompat.FROM_HTML_MODE_LEGACY).toString());
+    }
+  }
+
+  void setAttributionTextExpanded(boolean expanded) {
+    if (!expanded && !attributionTextExpanded) {
+      return;
+    }
+    attributionTextExpanded = expanded;
+    if (!expanded && attributionsTextView != null && attributionsTextView.isShown()) {
+      retractAttributionText();
+    } else {
+      updateAttributionTextVisibility();
+    }
+  }
+
+  private void retractAttributionText() {
+    int iconX = (attributionsView.getLeft() + attributionsView.getRight()) / 2 - attributionsTextView.getLeft();
+    int iconY = (attributionsView.getTop() + attributionsView.getBottom()) / 2 - attributionsTextView.getTop();
+    float textRadius = (float) Math.hypot(attributionsTextView.getWidth(), attributionsTextView.getHeight());
+    attributionTextAnimator = ViewAnimationUtils.createCircularReveal(attributionsTextView, iconX, iconY,
+      textRadius, attributionsView.getWidth() / 2f);
+    attributionTextAnimator.addListener(new AnimatorListenerAdapter() {
+      @Override
+      public void onAnimationEnd(Animator animation) {
+        updateAttributionTextVisibility();
+      }
+    });
+    attributionTextAnimator.start();
+  }
+
+  private void updateAttributionTextVisibility() {
+    if (attributionsTextView != null) {
+      boolean visible = isAttributionEnabled() && attributionTextEnabled && attributionTextExpanded
+        && attributionsTextView.length() > 0;
+      if (attributionTextAnimator != null) {
+        attributionTextAnimator.removeAllListeners();
+        attributionTextAnimator.cancel();
+        attributionTextAnimator = null;
+      }
+      attributionsTextView.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+  }
 
   /**
    * Set a custom attribution dialog manager.
@@ -694,6 +810,28 @@ public final class UiSettings {
     if (attributionsView != null) {
       setWidgetGravity(attributionsView, gravity);
     }
+    if (attributionsTextView != null) {
+      setWidgetGravity(attributionsTextView, gravity);
+      setAttributionTextPadding(gravity);
+    }
+  }
+
+  /**
+   * Keeps the space free that the attribution icon takes, which has the same gravity as the text.
+   */
+  private void setAttributionTextPadding(int gravity) {
+    Resources resources = attributionsTextView.getResources();
+    int padding = resources.getDimensionPixelSize(R.dimen.maplibre_four_dp);
+    int icon = resources.getDimensionPixelSize(R.dimen.maplibre_attribution_icon_size);
+    int horizontalGravity = gravity & Gravity.HORIZONTAL_GRAVITY_MASK;
+    int left = horizontalGravity == Gravity.LEFT ? icon + padding : padding;
+    int right = horizontalGravity == Gravity.RIGHT ? icon + padding : padding;
+    int vertical = horizontalGravity == Gravity.CENTER_HORIZONTAL ? icon : 0;
+    if ((gravity & Gravity.RELATIVE_LAYOUT_DIRECTION) != 0) {
+      attributionsTextView.setPaddingRelative(left, vertical, right, vertical);
+    } else {
+      attributionsTextView.setPadding(left, vertical, right, vertical);
+    }
   }
 
   /**
@@ -720,6 +858,9 @@ public final class UiSettings {
   public void setAttributionMargins(@Px int left, @Px int top, @Px int right, @Px int bottom) {
     if (attributionsView != null) {
       setWidgetMargins(attributionsView, attributionsMargins, left, top, right, bottom);
+    }
+    if (attributionsTextView != null) {
+      setWidgetMargins(attributionsTextView, attributionsMargins, left, top, right, bottom);
     }
   }
 
