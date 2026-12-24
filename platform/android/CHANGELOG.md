@@ -6,6 +6,10 @@
 
 - Add `PluginLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `Style.getLayer()` returns one for such a layer from the style JSON, and `new PluginLayer(id, type, sourceId)` creates one to add at runtime. Set its properties by their style-spec names with `PropertyValue` and `Expression`, as with any other layer ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
 
+### 🐞 Bug fixes
+
+- Keep the stretch zones and content box of images added with `Style.Builder.withImage()`. They were dropped when the style loaded, so `icon-text-fit` scaled the whole image ([#5310](https://github.com/maplibre/maplibre-native/pull/5310)).
+
 ## 13.8.1
 
 ### Features and improvements

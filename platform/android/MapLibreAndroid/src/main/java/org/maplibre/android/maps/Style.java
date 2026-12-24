@@ -798,7 +798,7 @@ public class Style {
       }
 
       for (Builder.ImageWrapper image : builder.images) {
-        addImage(image.id, image.bitmap, image.sdf);
+        nativeMap.addImages(new Image[] {toImage(image)});
       }
 
       if (builder.transitionOptions != null) {
