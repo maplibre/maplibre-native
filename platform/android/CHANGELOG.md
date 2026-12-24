@@ -1,5 +1,11 @@
 # Changelog MapLibre Native for Android
 
+## main
+
+### 🐞 Bug fixes
+
+- With the `android-sdk-vulkan-opengl` artifact, check that the Vulkan driver works before selecting Vulkan automatically, and use OpenGL ES if it doesn't. On devices that declare Vulkan support without a usable driver, such as some custom ROMs, creating a map crashed with `No Vulkan compatible GPU found` ([#4771](https://github.com/maplibre/maplibre-native/issues/4771), [#5312](https://github.com/maplibre/maplibre-native/pull/5312)).
+
 ## 13.9.0
 
 ### ✨ Features and improvements

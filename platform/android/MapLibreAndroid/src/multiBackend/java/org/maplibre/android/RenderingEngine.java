@@ -7,6 +7,8 @@ import android.os.Build;
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 
+import org.maplibre.android.log.Logger;
+
 /**
  * multiBackend flavor: the rendering engine is selectable at runtime.
  *
@@ -19,6 +21,8 @@ import androidx.annotation.NonNull;
  */
 @Keep
 public final class RenderingEngine {
+
+  private static final String TAG = "Mbgl-RenderingEngine";
 
   /**
    * Matches the android.hardware.vulkan.version `uses-feature` declared for this flavor.
@@ -64,7 +68,23 @@ public final class RenderingEngine {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
       return false;
     }
+    // Some devices declare the feature without having a usable driver, so probe the driver too.
     return context.getPackageManager().hasSystemFeature(
-      PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, REQUIRED_VULKAN_VERSION);
+      PackageManager.FEATURE_VULKAN_HARDWARE_VERSION, REQUIRED_VULKAN_VERSION)
+      && probeVulkanSupport();
   }
+
+  private static boolean probeVulkanSupport() {
+    try {
+      System.loadLibrary("maplibre-vulkan-probe");
+      boolean supported = nativeIsVulkanSupported();
+      Logger.i(TAG, "Vulkan probe result: " + (supported ? "supported" : "not supported"));
+      return supported;
+    } catch (UnsatisfiedLinkError error) {
+      Logger.w(TAG, "Failed to load the Vulkan probe, assuming Vulkan is not supported", error);
+      return false;
+    }
+  }
+
+  private static native boolean nativeIsVulkanSupported();
 }
