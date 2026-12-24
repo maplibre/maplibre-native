@@ -13,6 +13,7 @@ import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.utils.ConfigUtils
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.verify
 import org.junit.Assert
@@ -23,6 +24,7 @@ import org.maplibre.android.BaseTest
 import org.mockito.Mock
 import org.mockito.MockitoAnnotations
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.util.ReflectionHelpers
 
 @RunWith(RobolectricTestRunner::class)
 class StyleTest : BaseTest() {
@@ -334,6 +336,28 @@ class StyleTest : BaseTest() {
         verify(exactly = 0) { nativeMapView.addImages(any()) }
         maplibreMap.notifyStyleLoaded()
         verify(exactly = 1) { nativeMapView.addImages(any()) }
+    }
+
+    @Test
+    fun testAddStretchableImage() {
+        val builder = Style.Builder().withImage(
+            "id",
+            Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888),
+            true,
+            listOf(ImageStretches(1f, 3f)),
+            listOf(ImageStretches(2f, 3f)),
+            ImageContent(1f, 1f, 3f, 2f)
+        )
+        maplibreMap.setStyle(builder)
+        maplibreMap.notifyStyleLoaded()
+
+        val added = slot<Array<Image>>()
+        verify(exactly = 1) { nativeMapView.addImages(capture(added)) }
+        val image = added.captured.single()
+        Assert.assertTrue(ReflectionHelpers.getField(image, "sdf"))
+        Assert.assertArrayEquals(floatArrayOf(1f, 3f), ReflectionHelpers.getField(image, "stretchX"), 0f)
+        Assert.assertArrayEquals(floatArrayOf(2f, 3f), ReflectionHelpers.getField(image, "stretchY"), 0f)
+        Assert.assertArrayEquals(floatArrayOf(1f, 1f, 3f, 2f), ReflectionHelpers.getField(image, "content"), 0f)
     }
 
     @Test
