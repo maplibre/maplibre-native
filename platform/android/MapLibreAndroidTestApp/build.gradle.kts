@@ -120,7 +120,7 @@ android {
             externalNativeBuild {
                 cmake {
                     arguments("-DMLN_ANDROID_MULTI_BACKEND=ON")
-                    targets("maplibre-opengl", "maplibre-vulkan")
+                    targets("maplibre-opengl", "maplibre-vulkan", "maplibre-vulkan-probe")
                 }
             }
         }

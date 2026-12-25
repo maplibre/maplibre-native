@@ -26,6 +26,7 @@ set(_fwd
     -DMLN_WITH_PLUGINS:BOOL=${MLN_WITH_PLUGINS}
     -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
     -DCMAKE_CXX_COMPILER_LAUNCHER=${CMAKE_CXX_COMPILER_LAUNCHER}
+    -DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}
     -DMLN_ANDROID_MULTI_BACKEND=OFF)
 
 # Distinct BINARY_DIR per backend => distinct core build dir => no shared static-lib / LTO dir.
@@ -80,8 +81,11 @@ add_custom_command(TARGET maplibre-vulkan POST_BUILD
         $<TARGET_FILE:maplibre-vulkan>
     VERBATIM)
 
+add_library(maplibre-vulkan-probe SHARED vulkan_probe.cpp)
+target_link_libraries(maplibre-vulkan-probe PRIVATE log)
+
 # AGP's defaultConfig nativeTargets always lists "maplibre"; provide a custom target so
 # `cmake --build . --target maplibre` triggers both .so builds.
-add_custom_target(maplibre DEPENDS maplibre-opengl maplibre-vulkan)
+add_custom_target(maplibre DEPENDS maplibre-opengl maplibre-vulkan maplibre-vulkan-probe)
 
-install(TARGETS maplibre-opengl maplibre-vulkan LIBRARY DESTINATION lib)
+install(TARGETS maplibre-opengl maplibre-vulkan maplibre-vulkan-probe LIBRARY DESTINATION lib)
