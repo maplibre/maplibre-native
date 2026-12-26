@@ -128,7 +128,6 @@ final class MapGestureDetector {
       MoveGestureListener moveGestureListener = new MoveGestureListener();
       ScaleGestureListener scaleGestureListener = new ScaleGestureListener(
         context.getResources().getDimension(R.dimen.maplibre_density_constant),
-        context.getResources().getDimension(R.dimen.maplibre_minimum_scale_speed),
         context.getResources().getDimension(R.dimen.maplibre_minimum_angled_scale_speed),
         context.getResources().getDimension(R.dimen.maplibre_minimum_scale_velocity)
       );
@@ -523,7 +522,6 @@ final class MapGestureDetector {
 
   private final class ScaleGestureListener extends StandardScaleGestureDetector.SimpleStandardOnScaleGestureListener {
 
-    private final float minimumGestureSpeed;
     private final float minimumAngledGestureSpeed;
     private final float minimumVelocity;
     private final double scaleVelocityRatioThreshold;
@@ -532,9 +530,7 @@ final class MapGestureDetector {
     private double screenHeight;
     private double startZoom;
 
-    ScaleGestureListener(double densityMultiplier, float minimumGestureSpeed, float minimumAngledGestureSpeed,
-                         float minimumVelocity) {
-      this.minimumGestureSpeed = minimumGestureSpeed;
+    ScaleGestureListener(double densityMultiplier, float minimumAngledGestureSpeed, float minimumVelocity) {
       this.minimumAngledGestureSpeed = minimumAngledGestureSpeed;
       this.minimumVelocity = minimumVelocity;
       this.scaleVelocityRatioThreshold = SCALE_VELOCITY_RATIO_THRESHOLD * densityMultiplier;
@@ -564,10 +560,7 @@ final class MapGestureDetector {
             return false;
           }
           double speed = Math.abs(currSpan - prevSpan) / (currTime - prevTime);
-          if (speed < minimumGestureSpeed) {
-            // do not scale if the minimal gesture speed is not met
-            return false;
-          } else if (!gesturesManager.getRotateGestureDetector().isInProgress()) {
+          if (!gesturesManager.getRotateGestureDetector().isInProgress()) {
             float rotationDeltaSinceLast = gesturesManager.getRotateGestureDetector().getDeltaSinceLast();
             if (Math.abs(rotationDeltaSinceLast) > 0.4 && speed < minimumAngledGestureSpeed) {
               // do not scale in case we're preferring to start rotation
