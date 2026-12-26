@@ -6,12 +6,14 @@ import android.graphics.PointF;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.util.AttributeSet;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.TextView;
 
 import androidx.annotation.CallSuper;
 import androidx.annotation.NonNull;
@@ -33,6 +35,7 @@ import org.maplibre.android.maps.renderer.MapRenderer;
 import org.maplibre.android.maps.widgets.CompassView;
 import org.maplibre.android.net.ConnectivityReceiver;
 import org.maplibre.android.storage.FileSource;
+import org.maplibre.android.style.sources.Source;
 import org.maplibre.android.utils.BitmapUtils;
 import org.maplibre.android.tile.TileOperation;
 
@@ -170,6 +173,13 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
             developerAnimationListeners);
     maplibreMap.injectAnnotationManager(annotationManager);
 
+    // hide the attribution text when the user moves the map
+    cameraDispatcher.addOnCameraMoveStartedListener(reason -> {
+      if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+        uiSettings.setAttributionTextExpanded(false);
+      }
+    });
+
     // user input
     mapGestureDetector = new MapGestureDetector(context, transform, proj, uiSettings,
             annotationManager, cameraDispatcher);
@@ -224,6 +234,20 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
     // inject widgets with MapLibreMap
     attrView.setOnClickListener(attributionClickListener = new AttributionClickListener(getContext(), maplibreMap));
     return attrView;
+  }
+
+  TextView initialiseAttributionTextView(@NonNull View attributionView) {
+    TextView textView = new TextView(getContext());
+    textView.setTag("attrTextView");
+    textView.setTextAppearance(android.R.style.TextAppearance_Material_Body1);
+    textView.setTextSize(12);
+    textView.setGravity(Gravity.CENTER_VERTICAL);
+    textView.setMinHeight(getResources().getDimensionPixelSize(R.dimen.maplibre_attribution_icon_size));
+    textView.setBackgroundResource(R.drawable.maplibre_attribution_text_background);
+    // below the icon
+    addView(textView, indexOfChild(attributionView),
+      new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+    return textView;
   }
 
   protected ImageView initialiseLogoView() {
@@ -1771,7 +1795,8 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
 
   private class MapCallback implements OnDidFinishLoadingStyleListener,
           OnDidFinishRenderingFrameWithStatsListener, OnDidFinishLoadingMapListener,
-          OnCameraIsChangingListener, OnCameraDidChangeListener, OnDidFailLoadingMapListener {
+          OnCameraIsChangingListener, OnCameraDidChangeListener, OnDidFailLoadingMapListener,
+          OnSourceChangedListener, OnDidBecomeIdleListener {
 
     private final List<OnMapReadyCallback> onMapReadyCallbackList = new ArrayList<>();
 
@@ -1782,6 +1807,8 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
       addOnCameraIsChangingListener(this);
       addOnCameraDidChangeListener(this);
       addOnDidFailLoadingMapListener(this);
+      addOnSourceChangedListener(this);
+      addOnDidBecomeIdleListener(this);
     }
 
     void initialised() {
@@ -1819,12 +1846,39 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
       removeOnCameraIsChangingListener(this);
       removeOnCameraDidChangeListener(this);
       removeOnDidFailLoadingMapListener(this);
+      removeOnSourceChangedListener(this);
+      removeOnDidBecomeIdleListener(this);
     }
 
     @Override
     public void onDidFinishLoadingStyle() {
       if (maplibreMap != null) {
         maplibreMap.onFinishLoadingStyle();
+        maplibreMap.getUiSettings().setAttributionTextExpanded(true);
+        updateAttributions();
+      }
+    }
+
+    @Override
+    public void onSourceChangedListener(String id) {
+      updateAttributions();
+    }
+
+    @Override
+    public void onDidBecomeIdle() {
+      // onSourceChangedListener is not called when the app removes a source, or adds one that has its tile URLs and
+      // attribution set directly instead of loading them from a TileJSON URL
+      updateAttributions();
+    }
+
+    private void updateAttributions() {
+      Style style = maplibreMap != null ? maplibreMap.getStyle() : null;
+      if (style != null) {
+        List<String> attributions = new ArrayList<>();
+        for (Source source : style.getSources()) {
+          attributions.add(source.getAttribution());
+        }
+        maplibreMap.getUiSettings().setAttributions(attributions);
       }
     }
 

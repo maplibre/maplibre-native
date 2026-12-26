@@ -125,6 +125,13 @@ class MapLibreMapOptionsTest : BaseTest() {
     }
 
     @Test
+    fun testAttributionTextEnabled() {
+        Assert.assertTrue(MapLibreMapOptions().attributionTextEnabled)
+        Assert.assertFalse(MapLibreMapOptions().attributionTextEnabled(false).attributionTextEnabled)
+        Assert.assertNotEquals(MapLibreMapOptions(), MapLibreMapOptions().attributionTextEnabled(false))
+    }
+
+    @Test
     fun testAttributionGravity() {
         Assert.assertEquals(
             Gravity.BOTTOM or Gravity.START,

@@ -98,6 +98,7 @@
 
         <!--Attribution-->
         <attr name="maplibre_uiAttribution" format="boolean"/>
+        <attr name="maplibre_uiAttributionText" format="boolean"/>
         <attr name="maplibre_uiAttributionGravity">
             <flag name="top" value="0x30"/>
             <flag name="bottom" value="0x50"/>

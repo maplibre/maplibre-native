@@ -58,6 +58,7 @@ public class MapLibreMapOptions implements Parcelable {
   @ColorInt
   private int attributionTintColor = UNDEFINED_COLOR;
   private boolean attributionEnabled = true;
+  private boolean attributionTextEnabled = true;
   private int attributionGravity = Gravity.BOTTOM | Gravity.START;
   private int[] attributionMargins;
 
@@ -131,6 +132,7 @@ public class MapLibreMapOptions implements Parcelable {
     logoMargins = in.createIntArray();
 
     attributionEnabled = in.readByte() != 0;
+    attributionTextEnabled = in.readByte() != 0;
     attributionGravity = in.readInt();
     attributionMargins = in.createIntArray();
     attributionTintColor = in.readInt();
@@ -277,6 +279,8 @@ public class MapLibreMapOptions implements Parcelable {
         R.styleable.maplibre_MapView_maplibre_uiAttributionTintColor, UNDEFINED_COLOR));
       maplibreMapOptions.attributionEnabled(typedArray.getBoolean(
         R.styleable.maplibre_MapView_maplibre_uiAttribution, true));
+      maplibreMapOptions.attributionTextEnabled(typedArray.getBoolean(
+        R.styleable.maplibre_MapView_maplibre_uiAttributionText, true));
       maplibreMapOptions.attributionGravity(typedArray.getInt(
         R.styleable.maplibre_MapView_maplibre_uiAttributionGravity, Gravity.BOTTOM | Gravity.START));
       maplibreMapOptions.attributionMargins(new int[] {
@@ -563,6 +567,20 @@ public class MapLibreMapOptions implements Parcelable {
   @NonNull
   public MapLibreMapOptions attributionEnabled(boolean enabled) {
     attributionEnabled = enabled;
+    return this;
+  }
+
+  /**
+   * Specifies whether the attributions are shown as text next to the attribution icon, until the user first moves
+   * the map. The text is only shown if the attribution is enabled too.
+   *
+   * @param enabled True to show the attributions as text; false to show only the icon.
+   *                The default value is true.
+   * @return This
+   */
+  @NonNull
+  public MapLibreMapOptions attributionTextEnabled(boolean enabled) {
+    attributionTextEnabled = enabled;
     return this;
   }
 
@@ -1253,6 +1271,15 @@ public class MapLibreMapOptions implements Parcelable {
   }
 
   /**
+   * Get whether the attributions are shown as text next to the attribution icon.
+   *
+   * @return True if the attribution text is enabled
+   */
+  public boolean getAttributionTextEnabled() {
+    return attributionTextEnabled;
+  }
+
+  /**
    * Get the current configured gravity state for attribution for a map view.
    *
    * @return Gravity state of the logo
@@ -1380,6 +1407,7 @@ public class MapLibreMapOptions implements Parcelable {
     dest.writeIntArray(logoMargins);
 
     dest.writeByte((byte) (attributionEnabled ? 1 : 0));
+    dest.writeByte((byte) (attributionTextEnabled ? 1 : 0));
     dest.writeInt(attributionGravity);
     dest.writeIntArray(attributionMargins);
     dest.writeInt(attributionTintColor);
@@ -1459,6 +1487,9 @@ public class MapLibreMapOptions implements Parcelable {
       return false;
     }
     if (attributionEnabled != options.attributionEnabled) {
+      return false;
+    }
+    if (attributionTextEnabled != options.attributionTextEnabled) {
       return false;
     }
     if (attributionGravity != options.attributionGravity) {
@@ -1586,6 +1617,7 @@ public class MapLibreMapOptions implements Parcelable {
     result = 31 * result + Arrays.hashCode(logoMargins);
     result = 31 * result + attributionTintColor;
     result = 31 * result + (attributionEnabled ? 1 : 0);
+    result = 31 * result + (attributionTextEnabled ? 1 : 0);
     result = 31 * result + attributionGravity;
     result = 31 * result + Arrays.hashCode(attributionMargins);
     temp = Double.doubleToLongBits(minZoom);
