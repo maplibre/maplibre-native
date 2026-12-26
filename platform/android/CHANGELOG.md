@@ -2,6 +2,16 @@
 
 ## main
 
+### ✨ Features and improvements
+
+- Add `PluginLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `Style.getLayer()` returns one for such a layer from the style JSON, and `new PluginLayer(id, type, sourceId)` creates one to add at runtime. Set its properties by their style-spec names with `PropertyValue` and `Expression`, as with any other layer ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
+
+## 13.8.1
+
+### Features and improvements
+
+- Capture feature properties when render introspection is enabled.
+
 ### 🐞 Bug fixes
 
 - Redraw `TextureView` maps when their window becomes visible, fixing an idle map in a dialog staying blank after returning from the background.

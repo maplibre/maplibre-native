@@ -60,8 +60,10 @@ typedef NS_ENUM(NSInteger, MLNErrorCode) {
   MLNErrorCodeSourceCannotBeRemovedFromStyle = 10,
   /** An error occurred while rendering */
   MLNErrorCodeRenderingError = 11,
+  /** A style layer could not be created, or rejected a property or its value */
+  MLNErrorCodeInvalidStyleLayer = 12,
   /** A projection could not be added or removed. */
-  MLNErrorCodeInvalidProjection = 12,
+  MLNErrorCodeInvalidProjection = 13,
 };
 
 /** Options for enabling debugging features in an ``MLNMapView`` instance. */
