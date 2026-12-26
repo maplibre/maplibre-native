@@ -6,6 +6,10 @@
 
 - Add `PluginLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `Style.getLayer()` returns one for such a layer from the style JSON, and `new PluginLayer(id, type, sourceId)` creates one to add at runtime. Set its properties by their style-spec names with `PropertyValue` and `Expression`, as with any other layer ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
 
+### 🐞 Bug fixes
+
+- Zoom on a slow pinch. The gesture was ignored while the distance between the fingers changed more slowly than 0.6dp per millisecond ([#5313](https://github.com/maplibre/maplibre-native/pull/5313)).
+
 ## 13.8.1
 
 ### Features and improvements

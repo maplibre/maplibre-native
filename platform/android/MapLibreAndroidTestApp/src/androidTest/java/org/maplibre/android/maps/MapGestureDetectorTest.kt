@@ -7,6 +7,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.constants.MapLibreConstants
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.GesturesUiTestUtils.move
+import org.maplibre.android.maps.GesturesUiTestUtils.pinch
 import org.maplibre.android.maps.GesturesUiTestUtils.quickScale
 import org.maplibre.android.testapp.R
 import org.maplibre.android.testapp.activity.BaseTest
@@ -35,6 +36,19 @@ class MapGestureDetectorTest : BaseTest() {
             initialZoom = maplibreMap.cameraPosition.zoom
         }
         onView(withId(R.id.mapView)).perform(quickScale(maxHeight / 2f, withVelocity = false))
+        rule.runOnUiThread {
+            Assert.assertTrue(maplibreMap.cameraPosition.zoom > initialZoom!!)
+        }
+    }
+
+    @Test
+    fun pinch_slow_zoomsIn() {
+        validateTestSetup()
+        var initialZoom: Double? = null
+        rule.runOnUiThread {
+            initialZoom = maplibreMap.cameraPosition.zoom
+        }
+        onView(withId(R.id.mapView)).perform(pinch(maxWidth / 4f, maxWidth / 2f, duration = 1000L))
         rule.runOnUiThread {
             Assert.assertTrue(maplibreMap.cameraPosition.zoom > initialZoom!!)
         }
