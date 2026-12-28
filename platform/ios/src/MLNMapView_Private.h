@@ -102,6 +102,7 @@ FOUNDATION_EXTERN MLN_EXPORT MLNExceptionName const _Nonnull MLNUnderlyingMapUna
 @property (nonatomic, nonnull) MLNUserLocationAnnotationView *userLocationAnnotationView;
 @property (nonatomic, nonnull) MLNAnnotationContainerView *annotationContainerView;
 @property (nonatomic, readonly) BOOL enablePresentsWithTransaction;
+@property (nonatomic, readonly) NSUInteger antialiasingSampleCount;
 @property (nonatomic, assign) BOOL needsDisplayRefresh;
 
 - (MLNMapCamera *_Nullable)cameraByTiltingToPitch:(CGFloat)pitch;

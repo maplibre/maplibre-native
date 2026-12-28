@@ -37,8 +37,14 @@ public:
     gfx::Renderable::SwapBehaviour getSwapBehavior() const { return swapBehaviour; }
     virtual void setSwapBehavior(gfx::Renderable::SwapBehaviour swapBehaviour);
 
+    // The number of samples per pixel the map is drawn with, 1 for no multisampling. Backends that do not
+    // multisample ignore it.
+    uint32_t getAntialiasingSampleCount() const { return antialiasingSampleCount; }
+    void setAntialiasingSampleCount(uint32_t sampleCount) { antialiasingSampleCount = sampleCount; }
+
 protected:
     gfx::Renderable::SwapBehaviour swapBehaviour = gfx::Renderable::SwapBehaviour::NoFlush;
+    uint32_t antialiasingSampleCount = 1;
 };
 
 } // namespace android
