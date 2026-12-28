@@ -53,6 +53,15 @@ MLN_EXPORT
  */
 @property (nonatomic) NSUInteger antialiasingSampleCount;
 
+/**
+    Enable reporting of rendered feature IDs and bounds through frame statistics. Defaults to `NO`.
+
+    This option sets the initial value of `MLNMapView.captureRenderedFeatureInfo`.
+ */
+@property (nonatomic) bool featureInfoEnabled __attribute__((deprecated(
+    "Set MLNMapView.captureRenderedFeatureInfo instead, which can be switched on and off at any "
+    "time.")));
+
 @end
 
 NS_ASSUME_NONNULL_END
