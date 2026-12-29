@@ -7,6 +7,7 @@
     <dimen name="maplibre_minimum_angled_scale_speed">0.9dp</dimen>
     <dimen name="maplibre_eight_dp">8dp</dimen>
     <dimen name="maplibre_ninety_two_dp">92dp</dimen>
+    <dimen name="maplibre_attribution_icon_size">21dp</dimen>
     <dimen name="maplibre_my_locationview_outer_circle">18dp</dimen>
 
     <!--Minimum scale velocity required to start animation-->
