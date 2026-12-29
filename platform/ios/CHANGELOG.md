@@ -6,6 +6,7 @@ MapLibre welcomes participation and contributions from everyone. Please read [`M
 
 ### Features
 
+- Add `MLNMapOptions.keepUprightMargin` (or the `keepUprightMargin` inspectable of a map view in Interface Builder), off by default: with a margin in degrees, a line label with `text-keep-upright` keeps the reading direction it was drawn with until it reads more than the margin past the vertical, so labels on lines close to the vertical, such as the road ahead in a map turned with the direction of travel, no longer flip back and forth while the map rotates. Icons are not affected ([#4904](https://github.com/maplibre/maplibre-native/pull/4904)).
 - Add `MLNMapOptions.antialiasingSampleCount`, which anti-aliases the edges of the map's geometry, such as fill extrusions and model layers, with multisampling. The Metal renderer honors it, falling back to the highest sample count the device supports. Defaults to 1, which disables it.
 - Add `MLNPluginTypeStyleLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `MLNStyle` returns one for such a layer from the style JSON, and `-initWithIdentifier:type:source:error:` creates one to add at runtime. Set its properties by their style-spec names with `-setValue:forStyleProperty:error:`. Errors are reported with the new `MLNErrorCodeInvalidStyleLayer` ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
 

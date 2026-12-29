@@ -93,6 +93,7 @@ public:
     const MapMode mode;
     const float pixelRatio;
     const bool crossSourceCollisions;
+    const float keepUprightMargin;
     const bool fastPFOREnabled;
 
     // Used when a tile is created. Changing either value does not rebuild tiles already loaded.

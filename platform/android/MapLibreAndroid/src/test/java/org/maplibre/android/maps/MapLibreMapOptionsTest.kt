@@ -316,6 +316,15 @@ class MapLibreMapOptionsTest : BaseTest() {
     }
 
     @Test
+    fun testKeepUprightMargin() {
+        // Default value
+        Assert.assertEquals(0f, MapLibreMapOptions().keepUprightMargin, 0f)
+
+        // check mutations
+        Assert.assertEquals(20f, MapLibreMapOptions().keepUprightMargin(20f).keepUprightMargin, 0f)
+    }
+
+    @Test
     fun testAntialiasingSampleCount() {
         // Default value
         Assert.assertEquals(1, MapLibreMapOptions().antialiasingSampleCount)
