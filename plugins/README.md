@@ -48,6 +48,12 @@ plugins/plugins/<id>`, with
 bash plugins/tools/build-android-aar.sh gltf-layer 13.9.0 build/GltfLayerPlugin.aar
 ```
 
+An iOS release also publishes each iOS wrapper as a static XCFramework, such as
+`GltfLayerPlugin.static.xcframework.zip`. An app that links `MapLibre.static.plugins.xcframework.zip` or
+`MapLibre.dynamic.plugins.xcframework.zip` of the same release links it as well and registers the plugin, for example
+with `try GltfLayerPlugin.registerPlugin()` after `import GltfLayer`. Build one with
+`bazel build //plugins/ios/gltf-layer:GltfLayerPlugin.static --//:renderer=metal --//:plugins=true`.
+
 `plugins/demo/android` and `plugins/demo/ios` are demo apps. They list their demos themselves and register the plugins
 through their wrappers. Build the iOS app with
 `bazel build //plugins/demo/ios:PluginDemo --//:renderer=metal --//:plugins=true`.
