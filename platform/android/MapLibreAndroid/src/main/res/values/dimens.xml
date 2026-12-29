@@ -3,7 +3,6 @@
     <dimen name="maplibre_infowindow_tipview_width">8dp</dimen>
     <dimen name="maplibre_infowindow_margin">8dp</dimen>
     <dimen name="maplibre_four_dp">4dp</dimen>
-    <dimen name="maplibre_minimum_scale_speed">0.6dp</dimen>
     <dimen name="maplibre_minimum_angled_scale_speed">0.9dp</dimen>
     <dimen name="maplibre_eight_dp">8dp</dimen>
     <dimen name="maplibre_ninety_two_dp">92dp</dimen>
