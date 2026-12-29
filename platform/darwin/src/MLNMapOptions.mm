@@ -15,6 +15,7 @@
     _actionJournalOptions = [[MLNActionJournalOptions alloc] init];
     _fastPFOREnabled = NO;
     _keepUprightMargin = 0;
+    _antialiasingSampleCount = 1;
   }
 
   return self;

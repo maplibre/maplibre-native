@@ -18,6 +18,7 @@
     <public name="maplibre_keepUprightMargin" type="attr" />
     <public name="maplibre_pixelRatio"  type="attr" />
     <public name="maplibre_fastPFOREnabled" type="attr"/>
+    <public name="maplibre_antialiasingSampleCount" type="attr"/>
 
     <!--Action Journal-->
     <public name="maplibre_actionJournalEnabled" type="attr"/>
