@@ -541,6 +541,11 @@ void OnlineFileRequest::completed(Response response) {
         // data to give the requestor a chance to actually obtain the data.
         response.data = std::move(resource.priorData);
         response.notModified = false;
+    } else if (!response.error) {
+        // Any other successful response supersedes the prior data, and the
+        // requestor has now seen data newer than it: a later 304 must not
+        // deliver it as the response to the new validators.
+        resource.priorData.reset();
     }
 
     bool isExpired = false;
