@@ -144,6 +144,7 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
     initializeDrawingSurface(options);
   }
 
+  @SuppressWarnings("deprecation")
   private void initializeMap() {
     Context context = getContext();
 
@@ -187,6 +188,12 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
 
     // notify Map object about current connectivity state
     nativeMapView.setReachability(MapLibre.isConnected());
+
+    // The deprecated featureInfoEnabled option sets the initial value of the runtime toggle,
+    // also when the map is restored from a saved instance state.
+    if (maplibreMapOptions.getFeatureInfoEnabled()) {
+      maplibreMap.setCaptureRenderedFeatureInfo(true);
+    }
 
     // initialise MapLibreMap
     if (savedInstanceState == null) {

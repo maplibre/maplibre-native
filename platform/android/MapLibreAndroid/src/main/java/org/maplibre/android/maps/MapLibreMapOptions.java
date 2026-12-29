@@ -103,6 +103,7 @@ public class MapLibreMapOptions implements Parcelable {
   private boolean asyncRendererCleanup = false;
   private boolean fastPFOREnabled = false;
   private int antialiasingSampleCount = 1;
+  private boolean featureInfoEnabled = false;
 
   /**
    * Creates a new MapLibreMapOptions object.
@@ -173,6 +174,7 @@ public class MapLibreMapOptions implements Parcelable {
     fastPFOREnabled = in.readByte() != 0;
 
     antialiasingSampleCount = in.readInt();
+    featureInfoEnabled = in.readByte() != 0;
   }
 
   /**
@@ -353,6 +355,9 @@ public class MapLibreMapOptions implements Parcelable {
 
       maplibreMapOptions.antialiasingSampleCount(
               typedArray.getInteger(R.styleable.maplibre_MapView_maplibre_antialiasingSampleCount, 1)
+      );
+      maplibreMapOptions.featureInfoEnabled(
+              typedArray.getBoolean(R.styleable.maplibre_MapView_maplibre_featureInfoEnabled, false)
       );
     } finally {
       typedArray.recycle();
@@ -894,6 +899,20 @@ public class MapLibreMapOptions implements Parcelable {
   }
 
   /**
+   * Enable recording the rendered features in each frame, defaults to false.
+   *
+   * @param enable true to enable, false to disable
+   * @return This
+   * @deprecated Use {@link MapLibreMap#setCaptureRenderedFeatureInfo(boolean)} instead, which can be
+   * switched on and off at any time. This option sets its initial value.
+   */
+  @Deprecated
+  @NonNull public MapLibreMapOptions featureInfoEnabled(boolean enable) {
+    this.featureInfoEnabled = enable;
+    return this;
+  }
+
+  /**
    * Enable local ideograph font family, defaults to true.
    *
    * @param enabled true to enable, false to disable
@@ -1056,6 +1075,17 @@ public class MapLibreMapOptions implements Parcelable {
    */
   public int getAntialiasingSampleCount() {
     return antialiasingSampleCount;
+  }
+
+  /**
+   * Check whether feature info recording is enabled when the map is created.
+   *
+   * @return true if enabled
+   * @deprecated Use {@link MapLibreMap#getCaptureRenderedFeatureInfo()} instead.
+   */
+  @Deprecated
+  public boolean getFeatureInfoEnabled() {
+    return featureInfoEnabled;
   }
 
   /**
@@ -1454,6 +1484,7 @@ public class MapLibreMapOptions implements Parcelable {
     dest.writeByte((byte) (fastPFOREnabled ? 1 : 0));
 
     dest.writeInt(antialiasingSampleCount);
+    dest.writeByte((byte) (featureInfoEnabled ? 1 : 0));
   }
 
   @Override
@@ -1606,6 +1637,10 @@ public class MapLibreMapOptions implements Parcelable {
       return false;
     }
 
+    if (featureInfoEnabled != options.featureInfoEnabled) {
+      return false;
+    }
+
     return false;
   }
 
@@ -1661,6 +1696,7 @@ public class MapLibreMapOptions implements Parcelable {
     result = 31 * result + (asyncRendererCleanup ? 1 : 0);
     result = 31 * result + (fastPFOREnabled ? 1 : 0);
     result = 31 * result + antialiasingSampleCount;
+    result = 31 * result + (featureInfoEnabled ? 1 : 0);
     return result;
   }
 }

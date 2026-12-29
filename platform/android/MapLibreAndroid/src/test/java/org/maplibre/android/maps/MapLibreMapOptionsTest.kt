@@ -1,6 +1,7 @@
 package org.maplibre.android.maps
 
 import android.graphics.Color
+import android.os.Parcel
 import android.view.Gravity
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.constants.MapLibreConstants
@@ -326,6 +327,31 @@ class MapLibreMapOptionsTest : BaseTest() {
         // A count below one disables multisampling
         Assert.assertEquals(1, MapLibreMapOptions().antialiasingSampleCount(0).antialiasingSampleCount)
         Assert.assertEquals(1, MapLibreMapOptions().antialiasingSampleCount(-2).antialiasingSampleCount)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun testFeatureInfoEnabled() {
+        // Default value
+        Assert.assertFalse(MapLibreMapOptions().featureInfoEnabled)
+
+        // Check mutations
+        Assert.assertTrue(MapLibreMapOptions().featureInfoEnabled(true).featureInfoEnabled)
+        Assert.assertFalse(MapLibreMapOptions().featureInfoEnabled(false).featureInfoEnabled)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun testFeatureInfoEnabled_parcel() {
+        val parcel = Parcel.obtain()
+        try {
+            MapLibreMapOptions().featureInfoEnabled(true).writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            val restored = MapLibreMapOptions.CREATOR.createFromParcel(parcel)
+            Assert.assertTrue(restored.featureInfoEnabled)
+        } finally {
+            parcel.recycle()
+        }
     }
 
     @Test
