@@ -91,30 +91,10 @@ class AnnotationManagerTest : BaseTest() {
 
     @Test
     @Throws(Exception::class)
-    fun checksAddEmptyPolygon() {
-        val pId = 5L
-        val polygonOptions = PolygonOptions()
-        val polygon = polygonOptions.polygon
-        Mockito.`when`(aNativeMapView.addPolygon(polygon)).thenReturn(pId)
-        val resultPolygon = annotationManager.addPolygon(polygonOptions, aMapLibreMap)
-        Assert.assertEquals(polygon, resultPolygon)
-        Assert.assertEquals(pId, resultPolygon.id)
-        Assert.assertEquals(1, annotationManager.annotations.size)
-        Assert.assertEquals(polygon, annotationManager.annotations[0])
-
-    }
-
-    @Test
-    @Throws(Exception::class)
-    fun checksAddEmptyPolyline() {
-        val pId = 5L
-        val polylineOptions = PolylineOptions()
-        val polyline = polylineOptions.polyline
-        Mockito.`when`(aNativeMapView.addPolyline(polyline)).thenReturn(pId)
-        val resultPolyline = annotationManager.addPolyline(polylineOptions, aMapLibreMap)
-        Assert.assertEquals(polyline, resultPolyline)
-        Assert.assertEquals(pId, resultPolyline.id)
-        Assert.assertEquals(1, annotationManager.annotations.size)
-        Assert.assertEquals(polyline, annotationManager.annotations[0])
+    fun ignoresEmptyPolygonAndPolyline() {
+        val polygon = annotationManager.addPolygon(PolygonOptions(), aMapLibreMap)
+        val polyline = annotationManager.addPolyline(PolylineOptions(), aMapLibreMap)
+        Assert.assertFalse(annotationManager.getPolygons().contains(polygon))
+        Assert.assertFalse(annotationManager.getPolylines().contains(polyline))
     }
 }

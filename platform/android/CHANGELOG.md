@@ -1,5 +1,11 @@
 # Changelog MapLibre Native for Android
 
+## main
+
+### 🐞 Bug fixes
+
+- `MapLibreMap.addPolygon()` and `MapLibreMap.addPolyline()` no longer add a shape that has no points. Before, the map kept the shape with an invalid geometry ([#5318](https://github.com/maplibre/maplibre-native/pull/5318)).
+
 ## 13.9.0
 
 ### ✨ Features and improvements
