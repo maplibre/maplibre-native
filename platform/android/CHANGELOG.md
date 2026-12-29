@@ -7,6 +7,7 @@
 - Add `MapLibreMapOptions.antialiasingSampleCount()` and the `maplibre_antialiasingSampleCount` attribute, which anti-alias the edges of the map's geometry, such as fill extrusions and model layers, with multisampling. The OpenGL ES renderer draws into a multisampled framebuffer and resolves it into the surface, so it works whatever EGL configs the device offers. Defaults to 1, which disables it.
 - Restore `MapLibreMapOptions.featureInfoEnabled()`, `MapLibreMapOptions.getFeatureInfoEnabled()` and the `app:maplibre_featureInfoEnabled` attribute as deprecated. They set the initial value of `MapLibreMap.setCaptureRenderedFeatureInfo()`, which replaces them ([#5317](https://github.com/maplibre/maplibre-native/pull/5317)).
 - Add `PluginLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `Style.getLayer()` returns one for such a layer from the style JSON, and `new PluginLayer(id, type, sourceId)` creates one to add at runtime. Set its properties by their style-spec names with `PropertyValue` and `Expression`, as with any other layer ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
+- Add `RasterDemSource(id, uri, tileSize, encoding)` and `RasterDemSource.getEncoding()`, with the `ENCODING_MAPBOX` and `ENCODING_TERRARIUM` constants, so a `raster-dem` source created in code from a `url` or `pmtiles://` URI can decode Terrarium tiles. Before, only style JSON and `TileSet.encoding` could set it, and such a source decoded as Mapbox.
 
 ## 13.8.1
 
