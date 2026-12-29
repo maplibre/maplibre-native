@@ -6,7 +6,7 @@ MapLibre welcomes participation and contributions from everyone. Please read [`M
 
 ### Plugin API
 
-- Releases publish the plugins in `plugins/ios` as static XCFrameworks, such as `GltfLayerPlugin.static.xcframework.zip`, for apps that link a prebuilt `MapLibre.static.plugins.xcframework.zip` or `MapLibre.dynamic.plugins.xcframework.zip`. They call MapLibre only through the C plugin API.
+- Releases publish the plugins in `plugins/ios` as static XCFrameworks, such as `GltfLayerPlugin.static.xcframework.zip`, for apps that link a prebuilt `MapLibre.static.plugins.xcframework.zip` or `MapLibre.dynamic.plugins.xcframework.zip`. They call MapLibre only through the C plugin API ([#5319](https://github.com/maplibre/maplibre-native/pull/5319)).
 
 ## 7.2.0
 
