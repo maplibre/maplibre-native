@@ -1031,7 +1031,9 @@ void RenderLocationIndicatorLayer::render(PaintParameters& paintParameters) {
 
     // Reset GL state to a known state so the CustomLayer always has a clean slate.
     glContext.program = 0;
-    glContext.bindVertexArray = 0;
+    if (glContext.supportsVertexArrays()) {
+        glContext.bindVertexArray = 0;
+    }
     glContext.setDepthMode(paintParameters.depthModeForSublayer(0, gfx::DepthMaskType::ReadOnly));
     glContext.setStencilMode(gfx::StencilMode::disabled());
     glContext.setColorMode(paintParameters.colorModeForRenderPass()); // this is gfx::ColorMode::alphaBlended()

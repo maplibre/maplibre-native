@@ -15,6 +15,20 @@
 namespace mln {
 namespace gl {
 
+struct IndexBufferGL : public gfx::IndexBufferBase {
+    IndexBufferGL(std::unique_ptr<gfx::IndexBuffer>&& buffer_)
+        : buffer(std::move(buffer_)) {}
+    ~IndexBufferGL() override = default;
+
+    std::unique_ptr<mln::gfx::IndexBuffer> buffer;
+
+    // Tells this buffer apart from one it replaced, whose GL name it may reuse.
+    const std::uint64_t serial = nextSerial++;
+
+private:
+    static inline std::atomic<std::uint64_t> nextSerial{1};
+};
+
 DrawableGL::DrawableGL(std::string name_)
     : Drawable(std::move(name_)),
       impl(std::make_unique<Impl>()) {}
@@ -69,16 +83,34 @@ void DrawableGL::draw(PaintParameters& parameters) const {
     impl->uniformBuffers.bind();
     bindTextures();
 
-    for (const auto& seg : impl->segments) {
-        const auto& glSeg = static_cast<DrawSegmentGL&>(*seg);
-        const auto& mlSeg = glSeg.getSegment();
-        if (mlSeg.indexLength > 0 && glSeg.getVertexArray().isValid()) {
-            context.bindVertexArray = glSeg.getVertexArray().getID();
-            context.draw(glSeg.getMode(), mlSeg.indexOffset, mlSeg.indexLength);
+    if (context.supportsVertexArrays()) {
+        for (const auto& seg : impl->segments) {
+            const auto& glSeg = static_cast<DrawSegmentGL&>(*seg);
+            const auto& mlSeg = glSeg.getSegment();
+            if (mlSeg.indexLength > 0 && glSeg.getVertexArray().isValid()) {
+                context.bindVertexArray = glSeg.getVertexArray().getID();
+                context.draw(glSeg.getMode(), mlSeg.indexOffset, mlSeg.indexLength);
+            }
+        }
+        // Unbind the VAO so that future buffer commands outside Drawable do not change the current VAO state
+        context.bindVertexArray = value::BindVertexArray::Default;
+    } else if (impl->indexes && impl->indexes->getBuffer() && !impl->attributeBindings.empty()) {
+        const auto& indexBuffer = static_cast<const IndexBufferGL&>(*impl->indexes->getBuffer());
+        VertexArray globalVao({&context.globalVertexArrayState, VertexArrayStateDeleter{false}});
+        for (const auto& seg : impl->segments) {
+            const auto& glSeg = static_cast<const DrawSegmentGL&>(*seg);
+            const auto& mlSeg = glSeg.getSegment();
+            if (mlSeg.indexLength > 0) {
+                for (auto& binding : impl->attributeBindings) {
+                    if (binding) {
+                        binding->vertexOffset = static_cast<uint32_t>(mlSeg.vertexOffset);
+                    }
+                }
+                globalVao.bind(context, *indexBuffer.buffer, impl->attributeBindings);
+                context.draw(glSeg.getMode(), mlSeg.indexOffset, mlSeg.indexLength);
+            }
         }
     }
-    // Unbind the VAO so that future buffer commands outside Drawable do not change the current VAO state
-    context.bindVertexArray = value::BindVertexArray::Default;
 
     unbindTextures();
     impl->uniformBuffers.unbind();
@@ -138,20 +170,6 @@ gfx::UniformBufferArray& DrawableGL::mutableUniformBuffers() {
 void DrawableGL::setVertexAttrId(const size_t id) {
     impl->vertexAttrId = id;
 }
-
-struct IndexBufferGL : public gfx::IndexBufferBase {
-    IndexBufferGL(std::unique_ptr<gfx::IndexBuffer>&& buffer_)
-        : buffer(std::move(buffer_)) {}
-    ~IndexBufferGL() override = default;
-
-    std::unique_ptr<mln::gfx::IndexBuffer> buffer;
-
-    // Tells this buffer apart from one it replaced, whose GL name it may reuse.
-    const std::uint64_t serial = nextSerial++;
-
-private:
-    static inline std::atomic<std::uint64_t> nextSerial{1};
-};
 
 void DrawableGL::upload(gfx::UploadPass& uploadPass) {
     if (isCustom) {
@@ -214,35 +232,37 @@ void DrawableGL::upload(gfx::UploadPass& uploadPass) {
     }
 
     // Bind a VAO for each group of vertexes described by a segment
-    for (const auto& seg : impl->segments) {
-        MLN_TRACE_ZONE(segment);
-        auto& glSeg = static_cast<DrawSegmentGL&>(*seg);
-        const auto& mlSeg = glSeg.getSegment();
+    if (glContext.supportsVertexArrays()) {
+        for (const auto& seg : impl->segments) {
+            MLN_TRACE_ZONE(segment);
+            auto& glSeg = static_cast<DrawSegmentGL&>(*seg);
+            const auto& mlSeg = glSeg.getSegment();
 
-        if (mlSeg.indexLength == 0) {
-            continue;
-        }
-
-        for (auto& binding : impl->attributeBindings) {
-            if (binding) {
-                binding->vertexOffset = static_cast<uint32_t>(mlSeg.vertexOffset);
+            if (mlSeg.indexLength == 0) {
+                continue;
             }
-        }
 
-        if (!impl->indexes) {
-            continue;
-        }
+            for (auto& binding : impl->attributeBindings) {
+                if (binding) {
+                    binding->vertexOffset = static_cast<uint32_t>(mlSeg.vertexOffset);
+                }
+            }
 
-        // The vertex array keeps the index buffer it was bound with, so bind a new one when
-        // the index vector has replaced its buffer, as a symbol bucket does when it sorts.
-        const auto& indexBuffer = static_cast<IndexBufferGL&>(*impl->indexes->getBuffer());
-        if (!glSeg.getVertexArray().isValid() || glSeg.getIndexBufferSerial() != indexBuffer.serial) {
-            auto vertexArray = glContext.createVertexArray();
-            vertexArray.bind(glContext, *indexBuffer.buffer, impl->attributeBindings);
-            assert(vertexArray.isValid());
-            if (vertexArray.isValid()) {
-                glSeg.setVertexArray(std::move(vertexArray));
-                glSeg.setIndexBufferSerial(indexBuffer.serial);
+            if (!impl->indexes) {
+                continue;
+            }
+
+            // The vertex array keeps the index buffer it was bound with, so bind a new one when
+            // the index vector has replaced its buffer, as a symbol bucket does when it sorts.
+            const auto& indexBuffer = static_cast<IndexBufferGL&>(*impl->indexes->getBuffer());
+            if (!glSeg.getVertexArray().isValid() || glSeg.getIndexBufferSerial() != indexBuffer.serial) {
+                auto vertexArray = glContext.createVertexArray();
+                vertexArray.bind(glContext, *indexBuffer.buffer, impl->attributeBindings);
+                assert(vertexArray.isValid());
+                if (vertexArray.isValid()) {
+                    glSeg.setVertexArray(std::move(vertexArray));
+                    glSeg.setIndexBufferSerial(indexBuffer.serial);
+                }
             }
         }
     }
