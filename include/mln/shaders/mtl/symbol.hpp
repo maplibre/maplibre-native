@@ -113,9 +113,22 @@ struct OpacityInstance {
     float fade_opacity;
 };
 
+// Same order as in TextPaintProperties/IconPaintProperties
 struct DataInstance {
 #if !defined(HAS_UNIFORM_u_opacity)
     float opacity[2];
+#endif
+#if !defined(HAS_UNIFORM_u_fill_color)
+    float fill_color[4];
+#endif
+#if !defined(HAS_UNIFORM_u_halo_color)
+    float halo_color[4];
+#endif
+#if !defined(HAS_UNIFORM_u_halo_width)
+    float halo_width[2];
+#endif
+#if !defined(HAS_UNIFORM_u_halo_blur)
+    float halo_blur[2];
 #endif
 };
 
@@ -302,6 +315,7 @@ struct OpacityInstance {
     float fade_opacity;
 };
 
+// Same order as in TextPaintProperties/IconPaintProperties
 struct DataInstance {
 #if !defined(HAS_UNIFORM_u_opacity)
     float opacity[2];
@@ -572,6 +586,7 @@ struct OpacityInstance {
     float fade_opacity;
 };
 
+// Same order as in TextPaintProperties/IconPaintProperties
 struct DataInstance {
 #if !defined(HAS_UNIFORM_u_opacity)
     float opacity[2];
