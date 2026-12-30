@@ -3,6 +3,7 @@
 #include <mln/style/layer.hpp>
 #include <mln/style/light.hpp>
 #include <mln/style/terrain.hpp>
+#include <mln/style/sky.hpp>
 #include <mln/style/source.hpp>
 #include <mln/style/style.hpp>
 #include <mln/style/style_impl.hpp>
@@ -105,6 +106,20 @@ Terrain* Style::getTerrain() {
 
 const Terrain* Style::getTerrain() const {
     return impl->getTerrain();
+}
+
+void Style::setSky(std::unique_ptr<Sky> sky) {
+    impl->mutated = true;
+    impl->setSky(std::move(sky));
+}
+
+Sky* Style::getSky() {
+    impl->mutated = true;
+    return impl->getSky();
+}
+
+const Sky* Style::getSky() const {
+    return impl->getSky();
 }
 
 std::optional<Image> Style::getImage(const std::string& name) const {

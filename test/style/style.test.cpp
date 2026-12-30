@@ -12,6 +12,7 @@
 #include <mln/style/sources/vector_source.hpp>
 #include <mln/style/layer.hpp>
 #include <mln/style/layers/line_layer.hpp>
+#include <mln/style/sky.hpp>
 #include <mln/style/rapidjson_conversion.hpp>
 #include <mln/util/exception.hpp>
 #include <mln/util/io.hpp>
@@ -573,4 +574,44 @@ TEST(Style, TransitionOptionsPublishUpdates) {
     const auto updates = observer.updates;
     style.setTransitionOptions({Milliseconds(123), Milliseconds(45), false});
     EXPECT_EQ(updates, observer.updates);
+}
+
+TEST(Style, Sky) {
+    util::RunLoop loop;
+
+    auto fileSource = std::make_shared<StubFileSource>();
+    Style::Impl style{fileSource, 1.0, {Scheduler::GetBackground(), {}}};
+
+    // A style without a sky has none: nothing is drawn above the horizon.
+    style.loadJSON(R"STYLE({"version": 8, "sources": {}, "layers": []})STYLE");
+    EXPECT_EQ(nullptr, style.getSky());
+    EXPECT_FALSE(style.getSkyImpl());
+
+    style.loadJSON(R"STYLE({"version": 8, "sources": {}, "layers": [],
+        "sky": {"sky-color": "#00ff00", "fog-ground-blend": 0}})STYLE");
+    ASSERT_NE(nullptr, style.getSky());
+    ASSERT_TRUE(style.getSkyImpl());
+    EXPECT_EQ(Color::parse("#00ff00"), style.getSky()->getSkyColor().asConstant());
+    EXPECT_EQ(0.0f, style.getSky()->getFogGroundBlend().asConstant());
+    EXPECT_TRUE(style.getSky()->getHorizonColor().isUndefined());
+
+    // A change at runtime replaces the immutable impl the renderer takes.
+    const Immutable<Sky::Impl> before = *style.getSkyImpl();
+    style.getSky()->setHorizonColor(Color::red());
+    EXPECT_NE(before, *style.getSkyImpl());
+    EXPECT_EQ(Color::red(), style.getSky()->getHorizonColor().asConstant());
+
+    // Loading another style without a sky removes it, and so does setting none.
+    style.loadJSON(R"STYLE({"version": 8, "sources": {}, "layers": []})STYLE");
+    EXPECT_EQ(nullptr, style.getSky());
+    style.setSky(std::make_unique<Sky>());
+    EXPECT_NE(nullptr, style.getSky());
+    style.setSky(nullptr);
+    EXPECT_EQ(nullptr, style.getSky());
+
+    // An invalid sky is left out with a warning, as an invalid light is, and the rest of the style loads.
+    style.loadJSON(R"STYLE({"version": 8, "sources": {}, "layers": [{"id": "bg", "type": "background"}],
+        "sky": "blue"})STYLE");
+    EXPECT_EQ(nullptr, style.getSky());
+    EXPECT_NE(nullptr, style.getLayer("bg"));
 }
