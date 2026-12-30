@@ -88,6 +88,9 @@ jobs:
       - name: Build AppKit app, GLFW app, cache tool, render tool for macOS
         run: bazel build //platform/macos/app:macos_app //platform/glfw:glfw_app //bin:cache_tool //bin:render_tool --//:renderer=metal
 
+      - name: Test AppKit terrain APIs
+        run: bazel test //platform/macos/test:terrain_test --//:renderer=metal --//platform/macos:macos_loop=cfrunloop --test_output=errors
+
       - name: Check public symbol exports
         run: bazel test //platform:check-public-symbols-macos --test_output=errors --//:renderer=metal
 

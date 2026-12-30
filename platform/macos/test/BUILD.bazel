@@ -1,0 +1,21 @@
+# Run with --//:renderer=metal --//platform/macos:macos_loop=cfrunloop.
+load("@rules_apple//apple:macos.bzl", "macos_unit_test")
+load("@rules_cc//cc:defs.bzl", "objc_library")
+load("//bazel:flags.bzl", "CPP_FLAGS", "MAPLIBRE_FLAGS")
+
+objc_library(
+    name = "terrain_tests",
+    testonly = True,
+    srcs = ["MLNMapViewTerrainElevationTests.mm"],
+    copts = CPP_FLAGS + MAPLIBRE_FLAGS,
+    deps = ["//platform:macos-sdk"],
+)
+
+macos_unit_test(
+    name = "terrain_test",
+    timeout = "long",
+    minimum_os_version = "14.3",
+    # AppKit windows and the SDK cache need access outside the test sandbox.
+    tags = ["no-sandbox"],
+    deps = [":terrain_tests"],
+)
