@@ -63,5 +63,12 @@ public abstract class LibraryLoader {
     }
   }
 
+  /**
+   * Loads another native library of the SDK with the current library loader.
+   */
+  static void loadLibrary(String name) {
+    loader.load(name);
+  }
+
   public abstract void load(String name);
 }
