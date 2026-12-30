@@ -145,6 +145,10 @@ struct ToGeometryCollection {
     }
 };
 
+// The rings of a polygon or multipolygon wound as maplibre-gl-js's geojson-vt winds them: an outer ring or hole
+// that runs the wrong way is reversed in place, so it keeps its first vertex.
+GeometryCollection rewindPolygons(const mapbox::geometry::geometry<int16_t>&);
+
 using GeometryCoordinateFloat = Point<float>;
 using GeometryCoordinatesFloat = std::vector<GeometryCoordinateFloat>;
 using GeometryCollectionFloat = std::vector<GeometryCoordinatesFloat>;

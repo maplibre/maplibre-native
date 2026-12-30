@@ -71,6 +71,11 @@ bool isEntirelyOutside(const Ring& ring) {
            all([](const auto& p) { return p.y < 0; }) || all([](const auto& p) { return p.y > util::EXTENT; });
 }
 
+// True when the wall runs along the clip line of the tile's buffer, beyond one edge of the tile.
+bool isBoundaryEdge(const Point<double>& p1, const Point<double>& p2) {
+    return (p1.x == p2.x && (p1.x < 0 || p1.x > util::EXTENT)) || (p1.y == p2.y && (p1.y < 0 || p1.y > util::EXTENT));
+}
+
 } // namespace
 
 FillExtrusionBucket::FillExtrusionBucket(
@@ -168,14 +173,15 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
                                            const std::optional<Point<double>>& p2,
                                            std::size_t& edgeDistance,
                                            bool ringOutside) {
-            // No wall on a ring that lies wholly outside the tile.
-            const bool skipWall = p2 && ringOutside;
+            // No wall on a ring that lies wholly outside the tile, along the buffer's clip line, or of no length.
+            // As in maplibre-gl-js, a skipped wall adds nothing to the edge distance of the walls after it.
+            const bool skipWall = p2 && (ringOutside || p1 == *p2 || isBoundaryEdge(p1, *p2));
 #if MLN_USE_FILL_EXTRUSION_INSTANCING
             vertices.emplace_back(layoutVertex(p1, edgeDistance, !p2 || skipWall, centroid));
             flatIndices.emplace_back(triangleIndex);
             triangleIndex++;
 
-            if (p2) {
+            if (p2 && !skipWall) {
                 const size_t dist = util::dist<uint16_t>(p1, *p2);
                 if (edgeDistance + dist > static_cast<size_t>(std::numeric_limits<uint16_t>::max())) {
                     edgeDistance = 0;
@@ -188,17 +194,12 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
             flatIndices.emplace_back(triangleIndex);
             triangleIndex++;
 
-            if (p2) {
+            if (p2 && !skipWall) {
                 const Point<double> perp = util::unit(util::perp(*p2 - p1));
 
                 const size_t dist = util::dist<uint16_t>(p1, *p2);
                 if (edgeDistance + dist > static_cast<size_t>(std::numeric_limits<uint16_t>::max())) {
                     edgeDistance = 0;
-                }
-
-                if (skipWall) {
-                    edgeDistance += dist;
-                    return;
                 }
 
                 vertices.emplace_back(

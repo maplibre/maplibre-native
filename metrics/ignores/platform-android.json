@@ -15,5 +15,13 @@
     "render-tests/regressions/mapbox-gl-js#5978": "Needs to be investigated and fixed.",
     "render-tests/sprites/1x-screen-2x-pattern": "Needs to be investigated and fixed.",
     "render-tests/text-field/formatted-images": "Needs to be investigated and fixed.",
-    "render-tests/symbol-visibility/visible": "Needs to be investigated and fixed."
+    "render-tests/symbol-visibility/visible": "Needs to be investigated and fixed.",
+    "render-tests/fill-extrusion-pattern/@2x": "A Galaxy A15 (Mali-G57) draws it as maplibre-gl-js does; a Galaxy S25 Edge (Adreno 830) draws the pattern's edges a pixel off, with OpenGL and with Vulkan",
+    "render-tests/fill-extrusion-pattern/global-state": "A Galaxy A15 (Mali-G57) draws it as maplibre-gl-js does; a Galaxy S25 Edge (Adreno 830) draws the pattern's edges a pixel off, with OpenGL and with Vulkan",
+    "render-tests/fill-extrusion-pattern/feature-expression": "A Galaxy A15 (Mali-G57) draws it as maplibre-gl-js does with Vulkan, and with OpenGL draws the roof's front edge one pixel row lower, as Linux OpenGL does; a Galaxy S25 Edge (Adreno 830) draws the pattern's edges a pixel off, with OpenGL and with Vulkan",
+    "render-tests/fill-extrusion-pattern/function": "A Galaxy A15 (Mali-G57) draws it as maplibre-gl-js does with Vulkan, and with OpenGL draws the roof's front edge one pixel row lower, as Linux OpenGL does; a Galaxy S25 Edge (Adreno 830) draws the pattern's edges a pixel off, with OpenGL and with Vulkan",
+    "render-tests/fill-extrusion-pattern/function-2": "A Galaxy A15 (Mali-G57) differs from maplibre-gl-js in single pixels on the far roofs, seen at a grazing angle; a Galaxy S25 Edge (Adreno 830) draws the pattern's edges a pixel off, with OpenGL and with Vulkan",
+    "render-tests/fill-extrusion-pattern/literal": "A Galaxy A15 (Mali-G57) draws it as maplibre-gl-js does with Vulkan, and with OpenGL draws the roof's front edge one pixel row lower, as Linux OpenGL does; a Galaxy S25 Edge (Adreno 830) draws the pattern's edges a pixel off, with OpenGL and with Vulkan",
+    "render-tests/fill-extrusion-pattern/opacity": "A Galaxy A15 (Mali-G57) and a Galaxy S25 Edge (Adreno 830) draw it as maplibre-gl-js does with Vulkan; with OpenGL both draw the roof's front edge one pixel row lower, as Linux OpenGL does",
+    "render-tests/terrain/fill-extrusion-vertical-gradient-pattern": "A Galaxy A15 (Mali-G57) draws it as maplibre-gl-js does; a Galaxy S25 Edge (Adreno 830) draws the pattern's edges a pixel off, with OpenGL and with Vulkan"
 }

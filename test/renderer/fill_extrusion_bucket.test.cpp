@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <vector>
 
 using namespace mln;
 
@@ -62,6 +63,25 @@ std::size_t wallCount(const FillExtrusionBucket& bucket, [[maybe_unused]] std::s
 #endif
 }
 
+// The edge distance, which places the pattern on a wall, at the end of each drawn wall that comes later in its
+// ring.
+std::vector<uint16_t> wallEdgeDistances(const FillExtrusionBucket& bucket) {
+    std::vector<uint16_t> distances;
+    for (std::size_t i = 0; i < bucket.vertices.elements(); ++i) {
+        const auto& vertex = bucket.vertices.at(i);
+#if MLN_USE_FILL_EXTRUSION_INSTANCING
+        if ((vertex.a2[0] & 1) == 0) distances.push_back(vertex.a2[1]);
+#else
+        // A wall's four vertices have a normal, and the first of them is its later end.
+        if (vertex.a3[0] != 0 || vertex.a3[1] != 0) {
+            distances.push_back(vertex.a2[1]);
+            i += 3;
+        }
+#endif
+    }
+    return distances;
+}
+
 } // namespace
 
 // The terrain lifts a whole extrusion by the elevation at one polygon centroid. A closed ring repeats its
@@ -109,11 +129,33 @@ TEST(FillExtrusionBucket, CentroidTakesTheHolesIn) {
 TEST(FillExtrusionBucket, NoWallsOnAHoleWhollyOutsideTheTile) {
     auto polygon = closedSquare(1000, 1000, 9000, 9000);
     polygon.push_back(closedHole(8300, 3000, 8600, 3300));
-    // Only the four walls of the outer ring.
-    EXPECT_EQ(4u, wallCount(*buildBucket(std::move(polygon)), 10));
+    // Only the outer ring's walls at x = 1000 and y = 1000: the ones at 9000 run along the buffer.
+    EXPECT_EQ(2u, wallCount(*buildBucket(std::move(polygon)), 10));
 
     // The same hole inside the tile has its four walls.
     auto inside = closedSquare(1000, 1000, 9000, 9000);
     inside.push_back(closedHole(3000, 3000, 3300, 3300));
-    EXPECT_EQ(8u, wallCount(*buildBucket(std::move(inside)), 10));
+    EXPECT_EQ(6u, wallCount(*buildBucket(std::move(inside)), 10));
+}
+
+// A wall along the clip line of the tile buffer, beyond an edge of the tile, is not drawn, and as in
+// maplibre-gl-js the walls after it carry on from the edge distance before it.
+TEST(FillExtrusionBucket, NoWallAlongTheBufferClipLine) {
+    GeometryCollection polygon;
+    polygon.push_back({{1000, 1000}, {-500, 1000}, {-500, 2000}, {1000, 2000}, {1000, 1000}});
+    const auto bucket = buildBucket(std::move(polygon));
+
+    EXPECT_EQ(3u, wallCount(*bucket, 5));
+    // The walls are 1500, 1000 (along x = -500), 1500 and 1000 long.
+    EXPECT_EQ((std::vector<uint16_t>{0, 1500, 3000}), wallEdgeDistances(*bucket));
+}
+
+// A ring can repeat a point, as geojson-vt's clipping leaves it, and a wall there has no length and no normal.
+TEST(FillExtrusionBucket, NoWallOfZeroLength) {
+    GeometryCollection polygon;
+    polygon.push_back({{1000, 1000}, {2000, 1000}, {2000, 1000}, {2000, 2000}, {1000, 2000}, {1000, 1000}});
+    const auto bucket = buildBucket(std::move(polygon));
+
+    EXPECT_EQ(4u, wallCount(*bucket, 6));
+    EXPECT_EQ((std::vector<uint16_t>{0, 1000, 2000, 3000}), wallEdgeDistances(*bucket));
 }
