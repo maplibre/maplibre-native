@@ -3,6 +3,7 @@ package org.maplibre.android;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.SystemClock;
 
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
@@ -75,10 +76,12 @@ public final class RenderingEngine {
   }
 
   private static boolean probeVulkanSupport() {
+    long start = SystemClock.elapsedRealtime();
     try {
-      System.loadLibrary("maplibre-vulkan-probe");
+      LibraryLoader.loadLibrary("maplibre-vulkan-probe");
       boolean supported = nativeIsVulkanSupported();
-      Logger.i(TAG, "Vulkan probe result: " + (supported ? "supported" : "not supported"));
+      Logger.i(TAG, "Vulkan probe result: " + (supported ? "supported" : "not supported")
+        + " (took " + (SystemClock.elapsedRealtime() - start) + " ms)");
       return supported;
     } catch (UnsatisfiedLinkError error) {
       Logger.w(TAG, "Failed to load the Vulkan probe, assuming Vulkan is not supported", error);
