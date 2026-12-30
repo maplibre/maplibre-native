@@ -49,6 +49,7 @@ private:
     T& tile;
     TileNecessity necessity;
     Resource resource;
+    bool priorNoContent = false;
     std::shared_ptr<FileSource> fileSource;
     std::unique_ptr<AsyncRequest> request;
     TileUpdateParameters updateParameters{.minimumUpdateInterval = Duration::zero(), .isVolatile = false};
