@@ -1,0 +1,159 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "description": "The raster layer stays on top of the opaque fill after the fill-extrusion layer below it becomes visible.",
+      "height": 256,
+      "operations": [
+        [
+          "wait"
+        ],
+        [
+          "setLayoutProperty",
+          "extrusion",
+          "visibility",
+          "visible"
+        ],
+        [
+          "wait"
+        ]
+      ]
+    }
+  },
+  "center": [
+    13.418056,
+    52.499167
+  ],
+  "zoom": 16,
+  "sources": {
+    "satellite": {
+      "type": "raster",
+      "tiles": [
+        "local://tiles/{z}-{x}-{y}.satellite.png"
+      ],
+      "maxzoom": 17,
+      "tileSize": 256
+    },
+    "geojson": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": {
+              "kind": "fill"
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    13.408056,
+                    52.489167
+                  ],
+                  [
+                    13.428056,
+                    52.489167
+                  ],
+                  [
+                    13.428056,
+                    52.509167
+                  ],
+                  [
+                    13.408056,
+                    52.509167
+                  ],
+                  [
+                    13.408056,
+                    52.489167
+                  ]
+                ]
+              ]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": {
+              "kind": "extrusion"
+            },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [
+                [
+                  [
+                    13.417556,
+                    52.498667
+                  ],
+                  [
+                    13.418556,
+                    52.498667
+                  ],
+                  [
+                    13.418556,
+                    52.499667
+                  ],
+                  [
+                    13.417556,
+                    52.499667
+                  ],
+                  [
+                    13.417556,
+                    52.498667
+                  ]
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": {
+        "background-color": "white"
+      }
+    },
+    {
+      "id": "fill",
+      "type": "fill",
+      "source": "geojson",
+      "filter": [
+        "==",
+        "kind",
+        "fill"
+      ],
+      "paint": {
+        "fill-color": "red"
+      }
+    },
+    {
+      "id": "extrusion",
+      "type": "fill-extrusion",
+      "source": "geojson",
+      "filter": [
+        "==",
+        "kind",
+        "extrusion"
+      ],
+      "layout": {
+        "visibility": "none"
+      },
+      "paint": {
+        "fill-extrusion-color": "blue",
+        "fill-extrusion-height": 10
+      }
+    },
+    {
+      "id": "raster",
+      "type": "raster",
+      "source": "satellite",
+      "paint": {
+        "raster-fade-duration": 0
+      }
+    }
+  ]
+}
