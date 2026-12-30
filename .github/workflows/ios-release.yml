@@ -157,15 +157,13 @@ jobs:
           draft: true
 
       - name: Upload release assets
-        working-directory: .
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          .github/scripts/upload-release-assets.sh "ios-v$version" \
-            xcframework/MapLibre.dynamic.xcframework.zip \
-            xcframework-plugins/MapLibre.dynamic.plugins.xcframework.zip \
-            xcframework-static/MapLibre.static.xcframework.zip \
-            xcframework-static-plugins/MapLibre.static.plugins.xcframework.zip
+        with:
+          max_attempts: 3
+          timeout_minutes: 20
+          command: gh release upload ios-v${{ env.version }} xcframework*/*.zip --clobber
 
       # needed to trigger the release workflows of the Swift package repositories
       - name: Generate token
