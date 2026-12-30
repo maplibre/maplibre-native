@@ -9,12 +9,12 @@
 #include <mln/util/image.hpp>
 #include <mln/util/io.hpp>
 #include <mln/util/run_loop.hpp>
+#include <mln/vulkan/renderer_backend.hpp>
 #include <mln/vulkan/shader_cache.hpp>
 
 #include <chrono>
 #include <cstring>
 #include <filesystem>
-#include <thread>
 
 using namespace mln;
 using vulkan::ShaderCache;
@@ -53,6 +53,9 @@ protected:
     // Next to the files of other tests, as Android apps cannot write to the temporary directory of the system
     const std::string root = "test/fixtures/shader_cache";
     const std::string directory = root + "/nested";
+    // Whole seconds, which every file system can store
+    const std::filesystem::file_time_type yesterday = std::chrono::floor<std::chrono::seconds>(
+        std::filesystem::file_time_type::clock::now() - std::chrono::hours(24));
     const ShaderCache::Spirv spirv{0x07230203, 1, 2, 3};
     vk::PhysicalDeviceProperties properties;
 };
@@ -124,51 +127,119 @@ TEST_F(ShaderCacheTest, PipelineDataBelongsToOneDriver) {
     EXPECT_FALSE(cache.getPipelineData(otherDevice));
 }
 
+TEST_F(ShaderCacheTest, FlushWritesPipelineData) {
+    const auto data = pipelineData(properties, "payload");
+    ShaderCache cache(directory);
+    cache.putPipelineData(properties, data);
+    EXPECT_EQ(data, cache.getPipelineData(properties));
+    EXPECT_FALSE(ShaderCache(directory).getPipelineData(properties));
+
+    cache.flush();
+    EXPECT_EQ(data, cache.getPipelineData(properties));
+    EXPECT_EQ(data, ShaderCache(directory).getPipelineData(properties));
+}
+
+TEST_F(ShaderCacheTest, FlushRemovesAbandonedFiles) {
+    const std::string abandoned = directory + "/abandoned.tmp";
+    const std::string inUse = directory + "/in-use.tmp";
+    std::filesystem::create_directories(directory);
+    util::write_file(abandoned, "");
+    util::write_file(inUse, "");
+    std::filesystem::last_write_time(abandoned, yesterday);
+
+    ShaderCache cache(directory);
+    cache.putSpirv("a", spirv);
+    cache.flush();
+    EXPECT_FALSE(std::filesystem::exists(abandoned));
+    EXPECT_TRUE(std::filesystem::exists(inUse));
+    EXPECT_EQ(spirv, cache.getSpirv("a"));
+}
+
+namespace {
+
+constexpr auto circleLayer =
+    R"({"id": "circle", "type": "circle", "source": "line", "paint": {"circle-radius": 10, "circle-color": "red"}})";
+constexpr auto lineLayer =
+    R"({"id": "line", "type": "line", "source": "line", "paint": {"line-width": 5, "line-color": "blue"}})";
+
+class TestMap {
+public:
+    explicit TestMap(const std::string& layers)
+        : map(frontend,
+              MapObserver::nullObserver(),
+              std::make_shared<StubFileSource>(),
+              MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize())) {
+        map.getStyle().loadJSON(R"({"version": 8, "sources": {"line": {"type": "geojson", "data":
+            {"type": "LineString", "coordinates": [[-50, 0], [50, 0]]}}}, "layers": [)" +
+                                layers + "]}");
+    }
+
+    PremultipliedImage render() { return frontend.render(map).image; }
+
+    // Some drivers, such as lavapipe, only ever return the header
+    bool driverKeepsPipelines() {
+        const auto& backend = static_cast<const vulkan::RendererBackend&>(*frontend.getBackend());
+        return backend.getDevice()->getPipelineCacheData(backend.getPipelineCache(), backend.getDispatcher()).size() >
+               sizeof(VkPipelineCacheHeaderVersionOne);
+    }
+
+private:
+    HeadlessFrontend frontend{{64, 64}, 1};
+    MapAdapter map;
+};
+
+} // namespace
+
 TEST_F(ShaderCacheTest, MapsReuseShadersAndPipelines) {
     util::RunLoop loop;
     auto& cache = ShaderCache::shared();
     cache.setDirectory(directory);
+    const auto initialVersion = cache.getPipelineDataVersion();
 
-    const auto render = [&] {
-        HeadlessFrontend frontend{{64, 64}, 1};
-        MapAdapter map(frontend,
-                       MapObserver::nullObserver(),
-                       std::make_shared<StubFileSource>(),
-                       MapOptions().withMapMode(MapMode::Static).withSize(frontend.getSize()));
-        map.getStyle().loadJSON(R"STYLE({
-          "version": 8,
-          "sources": {"point": {"type": "geojson", "data": {"type": "Point", "coordinates": [0, 0]}}},
-          "layers": [
-            {"id": "background", "type": "background", "paint": {"background-color": "green"}},
-            {"id": "circle", "type": "circle", "source": "point", "paint": {"circle-radius": 10, "circle-color": "red"}}
-          ]
-        })STYLE");
-        return frontend.render(map).image;
-    };
-    const auto storedPipelines = [&] {
-        for (const auto& path : files()) {
-            const auto name = path.filename().string();
-            if (name.starts_with("pipelines-") && path.extension() != ".tmp") return true;
-        }
-        return false;
-    };
-
-    const auto compiled = render();
-    for (int i = 0; i < 200 && !storedPipelines(); ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    PremultipliedImage compiled;
+    bool keepsPipelines = false;
+    {
+        TestMap map(circleLayer);
+        compiled = map.render();
+        keepsPipelines = map.driverKeepsPipelines();
     }
-    EXPECT_TRUE(storedPipelines());
-    const auto fileCount = files().size();
-    EXPECT_GT(fileCount, 2u);
+    cache.flush();
     const auto version = cache.getPipelineDataVersion();
+    EXPECT_EQ(keepsPipelines, version > initialVersion);
 
-    const auto reused = render();
-    EXPECT_EQ(fileCount, files().size());
+    // A shader that is not found is compiled and written again, which changes the time
+    const auto stored = files();
+    EXPECT_GE(stored.size(), keepsPipelines ? 3u : 2u);
+    for (const auto& file : stored) std::filesystem::last_write_time(file, yesterday);
+
+    const auto reused = TestMap(circleLayer).render();
+    cache.flush();
     EXPECT_EQ(version, cache.getPipelineDataVersion());
+    EXPECT_EQ(stored.size(), files().size());
+    for (const auto& file : stored) EXPECT_EQ(yesterday, std::filesystem::last_write_time(file)) << file;
 
     ASSERT_TRUE(compiled.valid());
     ASSERT_EQ(compiled.size, reused.size);
     EXPECT_EQ(0, std::memcmp(compiled.data.get(), reused.data.get(), compiled.bytes()));
+
+    cache.setDirectory({});
+}
+
+TEST_F(ShaderCacheTest, MapsKeepEachOthersPipelines) {
+    util::RunLoop loop;
+    auto& cache = ShaderCache::shared();
+    cache.setDirectory(directory);
+
+    {
+        TestMap circles(circleLayer);
+        TestMap lines(lineLayer);
+        circles.render();
+        lines.render();
+    }
+    const auto version = cache.getPipelineDataVersion();
+
+    TestMap(std::string(circleLayer) + "," + lineLayer).render();
+    EXPECT_EQ(version, cache.getPipelineDataVersion());
 
     cache.setDirectory({});
 }

@@ -130,6 +130,8 @@ private:
 
     void onSurfaceDestroyed(JNIEnv&);
 
+    void saveShaderCache(JNIEnv&);
+
 private:
     // Called on either Main or render thread //
     void onRendererReset(JNIEnv&);

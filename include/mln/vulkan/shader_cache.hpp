@@ -45,17 +45,23 @@ public:
 
     /// Finds the pipeline cache data that the driver of a device with these properties produced
     std::optional<std::string> getPipelineData(const vk::PhysicalDeviceProperties& properties) const;
-    void putPipelineData(const vk::PhysicalDeviceProperties& properties, const std::string& data);
+    /// Makes the data available at once, but leaves the file to `flush`
+    void putPipelineData(const vk::PhysicalDeviceProperties& properties, std::string data);
+
+    /// Writes the pipeline data to the directory, if there is one. Meant for a background thread.
+    void flush();
 
     uint64_t getPipelineDataVersion() const { return pipelineDataVersion; }
 
 private:
     std::optional<std::string> read(const std::string& name) const;
-    void write(const std::string& name, std::string data);
+    void write(const std::string& path, const std::string& name, const std::string& data) const;
 
     mutable std::mutex mutex;
     std::string directory;
     std::unordered_map<std::string, std::string> memory;
+    std::unordered_map<std::string, std::shared_ptr<const std::string>> pipelineData;
+    std::mutex flushMutex;
     std::atomic<uint64_t> pipelineDataVersion{0};
 };
 

@@ -30,6 +30,9 @@ public:
     virtual bool createSurface(ANativeWindow*) { return false; }
     virtual void destroySurface() {}
 
+    // Called on the render thread when the map stops but may keep its surface
+    virtual void saveShaderCache() {}
+
     virtual void resizeFramebuffer(int width, int height);
     virtual void enableFramebufferRead(bool value) {}
     virtual PremultipliedImage readFramebuffer();

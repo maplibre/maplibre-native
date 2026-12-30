@@ -18,6 +18,7 @@ public:
     ANativeWindow* getWindow() { return window; }
     bool createSurface(ANativeWindow* window) override;
     void destroySurface() override;
+    void saveShaderCache() override { savePipelineCache(); }
 
     mln::gfx::RendererBackend& getImpl() override { return *this; }
 

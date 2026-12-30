@@ -129,6 +129,11 @@ public abstract class MapRenderer implements MapRendererScheduler {
   }
 
   @CallSuper
+  protected void saveShaderCache() {
+    nativeSaveShaderCache();
+  }
+
+  @CallSuper
   protected void onDrawFrame() {
     long startTime = System.nanoTime();
     try {
@@ -181,6 +186,8 @@ public abstract class MapRenderer implements MapRendererScheduler {
   private native void nativeOnSurfaceChanged(int width, int height);
 
   private native void nativeOnSurfaceDestroyed();
+
+  private native void nativeSaveShaderCache();
 
   protected native void nativeReset();
 

@@ -382,6 +382,12 @@ void MapRenderer::onSurfaceDestroyed(JNIEnv&) {
     window.reset();
 }
 
+void MapRenderer::saveShaderCache(JNIEnv&) {
+    if (backend) {
+        backend->saveShaderCache();
+    }
+}
+
 void MapRenderer::setSwapBehaviorFlush(JNIEnv&, jboolean flush) {
     swapBehaviorFlush = flush;
 
@@ -420,6 +426,7 @@ void MapRenderer::registerNative(jni::JNIEnv& env) {
         METHOD(&MapRenderer::onSurfaceCreated, "nativeOnSurfaceCreated"),
         METHOD(&MapRenderer::onSurfaceChanged, "nativeOnSurfaceChanged"),
         METHOD(&MapRenderer::onSurfaceDestroyed, "nativeOnSurfaceDestroyed"),
+        METHOD(&MapRenderer::saveShaderCache, "nativeSaveShaderCache"),
         METHOD(&MapRenderer::setSwapBehaviorFlush, "nativeSetSwapBehaviorFlush"),
         METHOD(&MapRenderer::setAntialiasingSampleCount, "nativeSetAntialiasingSampleCount"));
 }

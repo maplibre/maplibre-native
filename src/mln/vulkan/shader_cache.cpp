@@ -5,6 +5,7 @@
 #include <mln/util/io.hpp>
 #include <mln/util/logging.hpp>
 
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <random>
@@ -16,6 +17,8 @@ namespace vulkan {
 namespace {
 
 constexpr uint32_t entryMagic = 0x314e4c4d; // "MLN1"
+
+constexpr auto temporaryExtension = ".tmp";
 
 struct EntryHeader {
     uint32_t magic;
@@ -67,6 +70,19 @@ bool isPipelineDataCompatible(const std::string& data, const vk::PhysicalDeviceP
            std::memcmp(header.pipelineCacheUUID, properties.pipelineCacheUUID.data(), VK_UUID_SIZE) == 0;
 }
 
+// Left behind when the process is killed during a write. Recent ones may still be in use by another process.
+void removeAbandonedFiles(const std::string& directory) {
+    std::error_code error;
+    const auto oldest = std::filesystem::file_time_type::clock::now() - std::chrono::hours(1);
+    for (std::filesystem::directory_iterator it(util::pathFromUTF8(directory), error), end; !error && it != end;
+         it.increment(error)) {
+        if (it->path().extension() != temporaryExtension) continue;
+        std::error_code ignored;
+        const auto time = it->last_write_time(ignored);
+        if (!ignored && time < oldest) std::filesystem::remove(it->path(), ignored);
+    }
+}
+
 std::string pack(const std::string& data) {
     const EntryHeader header{.magic = entryMagic, .reserved = 0, .size = data.size(), .checksum = stableHash(data)};
     std::string entry(sizeof(header), '\0');
@@ -102,6 +118,7 @@ void ShaderCache::setDirectory(std::string directory_) {
     if (directory == directory_) return;
     directory = std::move(directory_);
     memory.clear();
+    pipelineData.clear();
 }
 
 std::optional<std::string> ShaderCache::read(const std::string& name) const {
@@ -119,24 +136,15 @@ std::optional<std::string> ShaderCache::read(const std::string& name) const {
     return entry ? unpack(*entry) : std::nullopt;
 }
 
-void ShaderCache::write(const std::string& name, std::string data) {
-    std::string path;
-    {
-        std::scoped_lock lock(mutex);
-        if (directory.empty()) {
-            memory.insert_or_assign(name, std::move(data));
-            return;
-        }
-        path = directory;
-    }
-
+void ShaderCache::write(const std::string& path, const std::string& name, const std::string& data) const {
     std::string temporaryPath;
     try {
         std::filesystem::create_directories(util::pathFromUTF8(path));
-        path += "/" + name;
-        temporaryPath = path + "." + toHex((uint64_t{std::random_device{}()} << 32) | std::random_device{}()) + ".tmp";
+        const auto file = util::pathFromUTF8(path + "/" + name);
+        const auto suffix = toHex((uint64_t{std::random_device{}()} << 32) | std::random_device{}());
+        temporaryPath = path + "/" + name + "." + suffix + temporaryExtension;
         util::write_file(temporaryPath, pack(data));
-        std::filesystem::rename(util::pathFromUTF8(temporaryPath), util::pathFromUTF8(path));
+        std::filesystem::rename(util::pathFromUTF8(temporaryPath), file);
     } catch (const std::exception& e) {
         Log::Warning(Event::Shader, std::string("Failed to write to the shader cache: ") + e.what());
         if (!temporaryPath.empty()) {
@@ -144,6 +152,32 @@ void ShaderCache::write(const std::string& name, std::string data) {
             std::filesystem::remove(util::pathFromUTF8(temporaryPath), ignored);
         }
     }
+}
+
+void ShaderCache::flush() {
+    MLN_TRACE_FUNC();
+
+    // One at a time, so that older data never replaces newer data
+    std::scoped_lock flushLock(flushMutex);
+
+    std::string path;
+    decltype(pipelineData) pending;
+    {
+        std::scoped_lock lock(mutex);
+        if (directory.empty()) return;
+        path = directory;
+        pending = pipelineData;
+    }
+
+    for (const auto& [name, data] : pending) {
+        write(path, name, *data);
+
+        std::scoped_lock lock(mutex);
+        const auto it = pipelineData.find(name);
+        if (it != pipelineData.end() && it->second == data) pipelineData.erase(it);
+    }
+
+    removeAbandonedFiles(path);
 }
 
 std::optional<ShaderCache::Spirv> ShaderCache::getSpirv(std::string_view source) const {
@@ -161,21 +195,43 @@ void ShaderCache::putSpirv(std::string_view source, const Spirv& spirv) {
     MLN_TRACE_FUNC();
 
     if (spirv.empty()) return;
-    write(spirvName(source), std::string(reinterpret_cast<const char*>(spirv.data()), spirv.size() * sizeof(uint32_t)));
+    const auto name = spirvName(source);
+    std::string data(reinterpret_cast<const char*>(spirv.data()), spirv.size() * sizeof(uint32_t));
+
+    std::string path;
+    {
+        std::scoped_lock lock(mutex);
+        if (directory.empty()) {
+            memory.insert_or_assign(name, std::move(data));
+            return;
+        }
+        path = directory;
+    }
+    write(path, name, data);
 }
 
 std::optional<std::string> ShaderCache::getPipelineData(const vk::PhysicalDeviceProperties& properties) const {
     MLN_TRACE_FUNC();
 
-    auto data = read(pipelineName(properties));
+    const auto name = pipelineName(properties);
+    {
+        std::scoped_lock lock(mutex);
+        if (const auto it = pipelineData.find(name); it != pipelineData.end()) return *it->second;
+    }
+
+    auto data = read(name);
     return data && isPipelineDataCompatible(*data, properties) ? std::move(data) : std::nullopt;
 }
 
-void ShaderCache::putPipelineData(const vk::PhysicalDeviceProperties& properties, const std::string& data) {
+void ShaderCache::putPipelineData(const vk::PhysicalDeviceProperties& properties, std::string data) {
     MLN_TRACE_FUNC();
 
     if (data.size() > maxPipelineDataSize || !isPipelineDataCompatible(data, properties)) return;
-    write(pipelineName(properties), data);
+    auto name = pipelineName(properties);
+    auto shared = std::make_shared<const std::string>(std::move(data));
+
+    std::scoped_lock lock(mutex);
+    pipelineData.insert_or_assign(std::move(name), std::move(shared));
     ++pipelineDataVersion;
 }
 

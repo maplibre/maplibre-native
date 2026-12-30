@@ -30,6 +30,7 @@
 #include <mln/shaders/vulkan/widevector.hpp>
 
 #include <cassert>
+#include <mutex>
 #include <string>
 
 #ifdef ENABLE_VULKAN_VALIDATION
@@ -685,6 +686,10 @@ void RendererBackend::savePipelineCache() {
         const auto size = getPipelineCacheSize(device.get(), pipelineCache.get(), dispatcher);
         if (size == 0 || size == savedPipelineCacheSize) return;
 
+        // Maps save one at a time, so that each one merges what the others have saved before it
+        static std::mutex mutex;
+        std::scoped_lock lock(mutex);
+
         auto& cache = ShaderCache::shared();
         if (cache.getPipelineDataVersion() != savedPipelineDataVersion) {
             if (const auto stored = cache.getPipelineData(physicalDeviceProperties)) {
@@ -697,13 +702,11 @@ void RendererBackend::savePipelineCache() {
 
         const auto bytes = device->getPipelineCacheData(pipelineCache.get(), dispatcher);
         savedPipelineCacheSize = bytes.size();
+        cache.putPipelineData(physicalDeviceProperties, std::string(bytes.begin(), bytes.end()));
         savedPipelineDataVersion = cache.getPipelineDataVersion();
 
         // The surface is being destroyed while the main thread waits, so leave the file to another thread
-        Scheduler::GetBackground()->schedule(
-            [&cache, properties = physicalDeviceProperties, data = std::string(bytes.begin(), bytes.end())] {
-                cache.putPipelineData(properties, data);
-            });
+        Scheduler::GetBackground()->schedule([&cache] { cache.flush(); });
     } catch (const vk::SystemError& error) {
         Log::Warning(mln::Event::Render, std::string("Failed to save the Vulkan pipeline cache: ") + error.what());
     }
