@@ -36,23 +36,25 @@ node plugins/tools/generate.ts
 ```
 
 A plugin is released on its own, as `plugin-<id>-v<version>`, by the `plugin-release` workflow. Its inputs are the
-plugin, its version and the Android SDK release that the Android wrapper is built against. The release holds the
-wrapper as an AAR, such as `GltfLayerPlugin-android-v<version>.aar`. The AAR declares no dependency on the SDK: an app
-adds it next to an SDK flavor with the plugin API of that release, such as
-`org.maplibre.gl:android-sdk-opengl-with-plugin-api`, and registers the plugin with `GltfLayerPlugin.register()` after
-`MapLibre.getInstance()`. The plugin API keeps no ABI between SDK releases yet, so a plugin is known to work only with
-the release it was built against. Build the AAR locally, after `git submodule update --init vendor/rapidjson
-plugins/plugins/<id>`, with
+plugin, its version and, for each platform to release, the SDK release that the wrapper is built for. The plugin API
+keeps no ABI between SDK releases yet, so a plugin is known to work only with those releases.
+
+On Android the release holds the wrapper as an AAR, such as `GltfLayerPlugin-android-v<version>.aar`, built against the
+SDK release from Maven Central. The AAR declares no dependency on the SDK: an app adds it next to an SDK flavor with the
+plugin API of that release, such as `org.maplibre.gl:android-sdk-opengl-with-plugin-api`, and registers the plugin with
+`GltfLayerPlugin.register()` after `MapLibre.getInstance()`.
+
+On iOS the release holds the wrapper as a static XCFramework, such as `GltfLayerPlugin-ios-v<version>.xcframework.zip`,
+built only when `include/mln/plugin/plugin_api.h` is the one of the SDK release. An app that links
+`MapLibre.static.plugins.xcframework.zip` or `MapLibre.dynamic.plugins.xcframework.zip` of that release links it as well
+and registers the plugin with `try GltfLayerPlugin.registerPlugin()` after `import GltfLayer`.
+
+Build them locally, after `git submodule update --init vendor/rapidjson plugins/plugins/<id>`, with
 
 ```sh
 bash plugins/tools/build-android-aar.sh gltf-layer 13.9.0 build/GltfLayerPlugin.aar
+bash plugins/tools/build-ios-xcframework.sh gltf-layer 7.2.0 build/GltfLayerPlugin.xcframework.zip
 ```
-
-An iOS release also publishes each iOS wrapper as a static XCFramework, such as
-`GltfLayerPlugin.static.xcframework.zip`. An app that links `MapLibre.static.plugins.xcframework.zip` or
-`MapLibre.dynamic.plugins.xcframework.zip` of the same release links it as well and registers the plugin, for example
-with `try GltfLayerPlugin.registerPlugin()` after `import GltfLayer`. Build one with
-`bazel build //plugins/ios/gltf-layer:GltfLayerPlugin.static --//:renderer=metal --//:plugins=true`.
 
 `plugins/demo/android` and `plugins/demo/ios` are demo apps. They list their demos themselves and register the plugins
 through their wrappers. Build the iOS app with

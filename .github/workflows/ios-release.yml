@@ -83,41 +83,6 @@ jobs:
           path: |
             ${{ matrix.asset }}*
 
-  # The wrappers in plugins/ios as static XCFrameworks, such as GltfLayerPlugin.static.xcframework.zip, to link with a
-  # plugins XCFramework of the release.
-  ios-build-plugins:
-    runs-on: macos-26
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: recursive
-
-      - name: Build XCFrameworks
-        run: |
-          targets=()
-          while read -r target; do targets+=("$target"); done < <(bazel query 'kind(apple_static_xcframework, //plugins/ios/...)')
-          # The same flags as MapLibre.static, so that the application's dSYM covers the plugins.
-          bazel build --compilation_mode=opt --//:renderer=metal --//:plugins=true --copt=-g --copt=-Oz --strip=never \
-            "${targets[@]}"
-          bin="$(bazel info --compilation_mode=opt bazel-bin)"
-          mkdir plugin-xcframeworks
-          for target in "${targets[@]}"; do
-            package="${target%%:*}"
-            asset="plugin-xcframeworks/${target#*:}.xcframework.zip"
-            cp "$bin/${package#//}/${target#*:}.xcframework.zip" "$asset"
-            chmod +w "$asset"
-            zip "$asset" LICENSE.md
-          done
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: plugin-xcframeworks
-          path: plugin-xcframeworks/*.xcframework.zip
-
   ios-release:
     permissions:
       id-token: write         # needed for AWS
@@ -125,7 +90,7 @@ jobs:
       actions: write          # for triggering ios-release-cocoapods.yml
       issues: write           # for notify-release-on-prs.ts
     runs-on: ubuntu-26.04
-    needs: [ios-build, ios-build-plugins]
+    needs: ios-build
     defaults:
       run:
         working-directory: platform/ios
@@ -191,7 +156,6 @@ jobs:
             xcframework-plugins/MapLibre.dynamic.plugins.xcframework.zip
             xcframework-static/MapLibre.static.xcframework.zip
             xcframework-static-plugins/MapLibre.static.plugins.xcframework.zip
-            plugin-xcframeworks/*.xcframework.zip
           tag_name: ios-v${{ env.version }}
           prerelease: ${{ github.event.inputs.release == 'pre' || contains(env.version, '-pre') }}
           body_path: platform/ios/changelog_for_version.md
