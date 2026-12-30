@@ -35,6 +35,7 @@
 ### 🐞 Bug fixes
 
 - *...Add new stuff here...*
+- [core] Stop the OpenGL uniform buffer defragmentation from relocating the same allocations repeatedly until no free buffer is left, which grew the buffer count and the cost of every fifth frame without bound when allocations are small and the GPU aligns them to 256 bytes.
 - [core] Apply feature state to a tile once, then only its changes, instead of re-applying the whole stored state to every rendered tile on every frame.
 - [core] Stop custom geometry tile callbacks before cancelled tiles are released on a worker thread.
 - [core] Fix rendered-feature queries near the final endpoint of an offset line.
