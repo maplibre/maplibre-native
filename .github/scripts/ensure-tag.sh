@@ -25,8 +25,12 @@ if [ -z "$(git config user.email)" ]; then
   git config user.email "team@maplibre.org"
 fi
 
-if git rev-parse "$tag" >/dev/null 2>&1; then
-  tag_sha=$(git rev-parse "$tag^{commit}")
+# Ask the remote, because a CI checkout usually does not have the tags.
+# For an annotated tag the last line is the commit it points to (refs/tags/<tag>^{}).
+remote_refs=$(git ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")
+
+if [ -n "$remote_refs" ]; then
+  tag_sha=$(tail -n 1 <<< "$remote_refs" | cut -f 1)
   if [ "$tag_sha" = "$commit_sha" ]; then
     echo "✅ Tag $tag exists and matches specified commit SHA."
     exit 0

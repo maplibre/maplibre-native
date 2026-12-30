@@ -118,12 +118,10 @@ jobs:
              "build/release-assets/debug-symbols-maplibre-android-$FLAVOR-$buildtype-$VERSION_TAG.tar.gz"
 
       - name: Upload release assets (${{ matrix.FLAVOR }}, ${{ matrix.BUILDTYPE }})
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
-        with:
-          tag_name: ${{ env.VERSION_TAG }}
-          fail_on_unmatched_files: true
-          draft: true
-          files: platform/android/build/release-assets/*
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/upload-release-assets.sh "$VERSION_TAG" platform/android/build/release-assets/*
 
       - name: Sign the Maven publications
         run: ./gradlew ":MapLibreAndroid:publish${FLAVOR^}${BUILDTYPE}Publications" -PpublicationRepositoryUrl="file://$PWD/build/maven-repository"
