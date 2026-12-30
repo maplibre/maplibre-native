@@ -1,5 +1,11 @@
 # Changelog MapLibre Native for Android
 
+## main
+
+### ✨ Features and improvements
+
+- Releases publish the plugins in `plugins/android` as AARs, such as `GltfLayerPlugin-android-v<version>.aar`, for apps that use an SDK flavor with the plugin API of the same release, such as `android-sdk-opengl-with-plugin-api`. One AAR works with each of these flavors: it calls MapLibre only through the C plugin API.
+
 ## 13.9.0
 
 ### ✨ Features and improvements

@@ -149,8 +149,64 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  # The wrappers in plugins/android as AARs, such as GltfLayerPlugin-android-v13.10.0.aar, for apps that use an SDK
+  # flavor with the plugin API of the release, such as android-sdk-opengl-with-plugin-api. One AAR works with each of
+  # them: a plugin calls MapLibre only through the C plugin API.
+  android-build-plugins:
+    needs: android-create-release
+    runs-on: ubuntu-26.04
+    defaults:
+      run:
+        working-directory: plugins/demo/android
+        shell: bash
+    env:
+      VERSION_TAG: ${{ needs.android-create-release.outputs.version_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Build AARs
+        run: |
+          # The modules that settings.gradle.kts includes
+          shopt -s nullglob
+          modules=()
+          for build_file in ../../android/*/build.gradle.kts; do
+            modules+=("$(basename "$(dirname "$build_file")")")
+          done
+          if (( ${#modules[@]} == 0 )); then
+            echo "No plugin modules in plugins/android" >&2
+            exit 1
+          fi
+          tasks=()
+          for module in "${modules[@]}"; do tasks+=(":$module:assembleRelease"); done
+          ./gradlew --parallel -Pmaplibre.abis=all "${tasks[@]}"
+          mkdir -p build/release-assets
+          for module in "${modules[@]}"; do
+            # The Kotlin object of the wrapper, such as GltfLayerPlugin for gltf-layer
+            product=""
+            IFS=- read -ra words <<< "$module"
+            for word in "${words[@]}"; do product+="${word^}"; done
+            cp "../../android/$module/build/outputs/aar/$module-release.aar" \
+               "build/release-assets/${product}Plugin-$VERSION_TAG.aar"
+          done
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ env.VERSION_TAG }}
+          fail_on_unmatched_files: true
+          draft: true
+          files: plugins/demo/android/build/release-assets/*
+
   android-publish-maven-central:
-    needs: android-build-and-upload-release
+    # Maven Central cannot take a release back, so publish only once every asset of the release is built
+    needs: [android-build-and-upload-release, android-build-plugins]
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
