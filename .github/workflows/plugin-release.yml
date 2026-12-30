@@ -3,6 +3,7 @@ name: plugin-release
 # Releases one plugin of plugins/plugins on its own, with the tag plugin-<plugin>-v<version>. The Android wrapper is
 # built against a release of the SDK with the plugin API from Maven Central, which the release notes name. The plugin
 # API keeps no ABI between SDK releases yet, so a plugin is known to work only with the SDK release it was built against.
+# The release is published once every asset is uploaded.
 on:
   workflow_dispatch:
     inputs:
@@ -100,3 +101,13 @@ jobs:
           draft: true
           files: ${{ env.ASSET }}
 
+  plugin-publish-release:
+    needs: [plugin-create-release, plugin-build-android]
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Publish release (remove draft)
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ needs.plugin-create-release.outputs.tag }}
+          name: ${{ needs.plugin-create-release.outputs.tag }}
+          draft: false
