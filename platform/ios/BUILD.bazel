@@ -293,7 +293,6 @@ filegroup(
     srcs = [
         "BAZEL.md",
         "CHANGELOG.md",
-        "MapLibre.podspec",
         "PrivacyInfo.xcprivacy",
         "README.md",
         "RELEASE.md",
