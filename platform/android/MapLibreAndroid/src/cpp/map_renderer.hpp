@@ -51,7 +51,8 @@ public:
     MapRenderer(jni::JNIEnv& _env,
                 const jni::Object<MapRenderer>&,
                 jni::jfloat pixelRatio,
-                const jni::String& localIdeographFontFamily);
+                const jni::String& localIdeographFontFamily,
+                const jni::String& shaderCacheDirectory);
 
     ~MapRenderer() override;
 

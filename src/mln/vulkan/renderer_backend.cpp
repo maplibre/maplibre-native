@@ -1,11 +1,14 @@
 #include <mln/vulkan/renderer_backend.hpp>
 #include <mln/vulkan/context.hpp>
 #include <mln/vulkan/renderable_resource.hpp>
+#include <mln/vulkan/shader_cache.hpp>
 
 #include <mln/gfx/backend_scope.hpp>
 #include <mln/gfx/shader_registry.hpp>
 #include <mln/shaders/shader_source.hpp>
 #include <mln/util/logging.hpp>
+#include <mln/util/instrumentation.hpp>
+#include <mln/actor/scheduler.hpp>
 
 #include <mln/shaders/vulkan/shader_group.hpp>
 #include <mln/shaders/vulkan/background.hpp>
@@ -398,6 +401,7 @@ void RendererBackend::init() {
     initAllocator();
     initSwapchain();
     initCommandPool();
+    initPipelineCache();
 }
 
 void RendererBackend::initInstance() {
@@ -637,6 +641,76 @@ void RendererBackend::initCommandPool() {
     commandPool = device->createCommandPoolUnique(createInfo, nullptr, dispatcher);
 }
 
+namespace {
+std::size_t getPipelineCacheSize(const vk::Device& device,
+                                 const vk::PipelineCache& cache,
+                                 const DispatchLoaderDynamic& dispatcher) {
+    std::size_t size = 0;
+    return device.getPipelineCacheData(cache, &size, nullptr, dispatcher) == vk::Result::eSuccess ? size : 0;
+}
+} // namespace
+
+void RendererBackend::initPipelineCache() {
+    MLN_TRACE_FUNC();
+
+    auto& cache = ShaderCache::shared();
+    savedPipelineDataVersion = cache.getPipelineDataVersion();
+
+    // Without a pipeline cache, and also if none can be created, pipelines are compiled from scratch
+    try {
+        if (const auto data = cache.getPipelineData(physicalDeviceProperties)) {
+            const auto createInfo =
+                vk::PipelineCacheCreateInfo().setInitialDataSize(data->size()).setPInitialData(data->data());
+            pipelineCache = device->createPipelineCacheUnique(createInfo, nullptr, dispatcher);
+        }
+    } catch (const vk::SystemError& error) {
+        Log::Warning(mln::Event::Render, std::string("Vulkan pipeline data rejected: ") + error.what());
+    }
+
+    try {
+        if (!pipelineCache) {
+            pipelineCache = device->createPipelineCacheUnique({}, nullptr, dispatcher);
+        }
+        savedPipelineCacheSize = getPipelineCacheSize(device.get(), pipelineCache.get(), dispatcher);
+    } catch (const vk::SystemError& error) {
+        Log::Warning(mln::Event::Render, std::string("Vulkan pipeline cache creation failed: ") + error.what());
+    }
+}
+
+void RendererBackend::savePipelineCache() {
+    MLN_TRACE_FUNC();
+
+    if (!device || !pipelineCache) return;
+
+    try {
+        const auto size = getPipelineCacheSize(device.get(), pipelineCache.get(), dispatcher);
+        if (size == 0 || size == savedPipelineCacheSize) return;
+
+        // Keep the pipelines that other maps have stored since this one read the data
+        auto& cache = ShaderCache::shared();
+        if (cache.getPipelineDataVersion() != savedPipelineDataVersion) {
+            if (const auto stored = cache.getPipelineData(physicalDeviceProperties)) {
+                const auto createInfo =
+                    vk::PipelineCacheCreateInfo().setInitialDataSize(stored->size()).setPInitialData(stored->data());
+                const auto storedCache = device->createPipelineCacheUnique(createInfo, nullptr, dispatcher);
+                device->mergePipelineCaches(pipelineCache.get(), storedCache.get(), dispatcher);
+            }
+        }
+
+        const auto bytes = device->getPipelineCacheData(pipelineCache.get(), dispatcher);
+        savedPipelineCacheSize = bytes.size();
+        savedPipelineDataVersion = cache.getPipelineDataVersion();
+
+        // The surface is being destroyed while the main thread waits, so leave the file to another thread
+        Scheduler::GetBackground()->schedule(
+            [&cache, properties = physicalDeviceProperties, data = std::string(bytes.begin(), bytes.end())] {
+                cache.putPipelineData(properties, data);
+            });
+    } catch (const vk::SystemError& error) {
+        Log::Warning(mln::Event::Render, std::string("Failed to save the Vulkan pipeline cache: ") + error.what());
+    }
+}
+
 void RendererBackend::destroyResources() {
     if (device) {
         try {
@@ -650,6 +724,8 @@ void RendererBackend::destroyResources() {
     getThreadPool().runRenderJobs(true /* closeQueue */);
 
     context.reset();
+    savePipelineCache();
+    pipelineCache.reset();
     commandPool.reset();
 
     vmaDestroyAllocator(allocator);

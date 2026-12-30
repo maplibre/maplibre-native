@@ -4,6 +4,7 @@
 #include <mln/vulkan/context.hpp>
 #include <mln/vulkan/renderer_backend.hpp>
 #include <mln/vulkan/renderable_resource.hpp>
+#include <mln/vulkan/shader_cache.hpp>
 #include <mln/vulkan/uniform_buffer.hpp>
 #include <mln/vulkan/vertex_attribute.hpp>
 #include <mln/shaders/program_parameters.hpp>
@@ -12,6 +13,7 @@
 #include <mln/util/logging.hpp>
 
 #include <cstring>
+#include <map>
 #include <utility>
 #include <algorithm>
 
@@ -40,7 +42,9 @@ ShaderProgram::ShaderProgram(shaders::BuiltIn shaderID,
     pipelines = std::make_shared<std::unordered_map<std::size_t, vk::UniquePipeline>>();
 
     std::string defineStr = programParameters.getDefinesString() + "\n\n";
-    for (const auto& define : additionalDefines) {
+    // Sorted, as the order of the map can differ between maps, and the source has to be the same to be found in the
+    // cache
+    for (const auto& define : std::map<std::string, std::string>(additionalDefines.begin(), additionalDefines.end())) {
         defineStr += "#define " + define.first + " " + define.second + "\n";
     }
 
@@ -57,14 +61,33 @@ ShaderProgram::ShaderProgram(shaders::BuiltIn shaderID,
     constexpr auto messages = EShMsgSpvRules | EShMsgVulkanRules;
     const auto defaultResources = GetDefaultResources();
 
-    const auto compileGlsl = [&](const EShLanguage& language, const std::string_view& data, const char* prelude) {
-        glslang::TShader glslShader(language);
+#ifndef NDEBUG
+    constexpr bool generateDebugInfo = true;
+#else
+    constexpr bool generateDebugInfo = false;
+#endif
 
+    auto& cache = ShaderCache::shared();
+    const auto compilerVersion = glslang::GetVersion();
+    const auto compilerId = "glslang " + std::to_string(compilerVersion.major) + "." +
+                            std::to_string(compilerVersion.minor) + "." + std::to_string(compilerVersion.patch) + " " +
+                            std::to_string(glslang::GetSpirvGeneratorVersion()) + (generateDebugInfo ? " debug" : "");
+
+    const auto compileGlsl = [&](const EShLanguage& language, const std::string_view& data, const char* prelude) {
         const auto preamble = defineStr + "\n" + prelude;
         const std::string shaderStr = std::string("#version ") + std::to_string(defaultVersion) + "\n" + data.data();
         const char* shaderData = shaderStr.data();
         const int shaderDataSize = static_cast<int>(shaderStr.size());
 
+        // Everything that the output depends on. Increase the revision when the options below change.
+        constexpr auto optionsRevision = 1;
+        const auto cacheKey = compilerId + "\n" + std::to_string(optionsRevision) + "\n" +
+                              std::to_string(static_cast<int>(language)) + "\n" + preamble + "\n" + shaderStr;
+        if (auto cached = cache.getSpirv(cacheKey)) {
+            return *std::move(cached);
+        }
+
+        glslang::TShader glslShader(language);
         glslShader.setPreamble(preamble.c_str());
         glslShader.setStringsWithLengths(&shaderData, &shaderDataSize, 1);
         glslShader.setEnvClient(glslang::EShClientVulkan, targetClientVersion);
@@ -93,15 +116,13 @@ ShaderProgram::ShaderProgram(shaders::BuiltIn shaderID,
         options.disableOptimizer = false;
         options.optimizeSize = true;
 
-#ifndef _NDEBUG
-        options.generateDebugInfo = true;
-        options.validate = true;
-#else
-        options.stripDebugInfo = true;
-#endif
+        options.generateDebugInfo = generateDebugInfo;
+        options.validate = generateDebugInfo;
+        options.stripDebugInfo = !generateDebugInfo;
 
         std::vector<uint32_t> spirv;
         glslang::GlslangToSpv(*intermediate, spirv, &options);
+        cache.putSpirv(cacheKey, spirv);
 
         return spirv;
     };
@@ -236,7 +257,9 @@ const vk::UniquePipeline& ShaderProgram::getPipeline(const PipelineInfo& pipelin
                                         .setLayout(pipelineLayout.get())
                                         .setRenderPass(pipelineInfo.renderPass);
 
-    pipeline = std::move(device->createGraphicsPipelineUnique(nullptr, pipelineCreateInfo, nullptr, dispatcher).value);
+    pipeline = std::move(
+        device->createGraphicsPipelineUnique(backend.getPipelineCache(), pipelineCreateInfo, nullptr, dispatcher)
+            .value);
     backend.setDebugName(pipeline.get(), shaderName + "_pipeline");
 
     return pipeline;
