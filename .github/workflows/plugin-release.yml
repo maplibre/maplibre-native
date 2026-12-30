@@ -43,6 +43,17 @@ jobs:
       - name: Write the release notes
         run: bash .github/scripts/plugin-release.sh notes "$PLUGIN" "$VERSION" "$ANDROID_SDK_VERSION" > release_notes.md
 
+      # The licenses of the libraries that the plugin carries, in its submodules and in vendor/rapidjson.
+      - name: Check out the plugin libraries
+        run: git submodule update --init --depth 1 vendor/rapidjson "plugins/plugins/$PLUGIN"
+
+      - name: Write the license
+        env:
+          LICENSE: build/release-assets/${{ steps.prepare.outputs.product }}Plugin-v${{ inputs.version }}-LICENSE.md
+        run: |
+          mkdir -p "$(dirname "$LICENSE")"
+          bash plugins/tools/plugin-license.sh "$PLUGIN" > "$LICENSE"
+
       - name: Create tag if it does not exist
         env:
           TAG: ${{ steps.prepare.outputs.tag }}
@@ -56,6 +67,8 @@ jobs:
           body_path: release_notes.md
           draft: true
           prerelease: ${{ steps.prepare.outputs.prerelease }}
+          fail_on_unmatched_files: true
+          files: build/release-assets/${{ steps.prepare.outputs.product }}Plugin-v${{ inputs.version }}-LICENSE.md
 
   plugin-build-android:
     needs: plugin-create-release
@@ -86,3 +99,4 @@ jobs:
           fail_on_unmatched_files: true
           draft: true
           files: ${{ env.ASSET }}
+

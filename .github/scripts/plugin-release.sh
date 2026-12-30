@@ -51,7 +51,8 @@ notes() {
   local plugin=$1 version=$2 android_sdk_version=$3 product
   product=$(product "$plugin")
   cat << EOF
-The \`$plugin\` plugin, version $version, built from $(git rev-parse HEAD).
+The \`$plugin\` plugin, version $version, built from $(git rev-parse HEAD). \`${product}Plugin-v$version-LICENSE.md\`
+holds the licenses of the plugin and of the libraries that it carries.
 
 ### Android
 
