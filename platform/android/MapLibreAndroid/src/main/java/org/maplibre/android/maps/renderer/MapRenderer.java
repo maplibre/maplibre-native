@@ -79,7 +79,6 @@ public abstract class MapRenderer implements MapRendererScheduler {
     float pixelRatio = context.getResources().getDisplayMetrics().density;
 
     // Initialize native peer
-    // The system clears this directory when the app or the platform is updated
     String shaderCacheDirectory = new File(context.getCodeCacheDir(), "maplibre-shaders").getAbsolutePath();
     nativeInitialize(this, pixelRatio, localIdeographFontFamily, shaderCacheDirectory);
   }

@@ -120,12 +120,10 @@ TEST_F(ShaderCacheTest, PipelineDataBelongsToOneDriver) {
     otherDevice.deviceID = 5;
     EXPECT_FALSE(cache.getPipelineData(otherDevice));
 
-    // Data whose own header names another device is not stored
     cache.putPipelineData(otherDevice, data);
     EXPECT_FALSE(cache.getPipelineData(otherDevice));
 }
 
-// A map drawn with stored shaders and pipelines looks the same as one that compiled them, and stores nothing new
 TEST_F(ShaderCacheTest, MapsReuseShadersAndPipelines) {
     util::RunLoop loop;
     auto& cache = ShaderCache::shared();
@@ -156,7 +154,6 @@ TEST_F(ShaderCacheTest, MapsReuseShadersAndPipelines) {
     };
 
     const auto compiled = render();
-    // Pipeline data is written on another thread
     for (int i = 0; i < 200 && !storedPipelines(); ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }

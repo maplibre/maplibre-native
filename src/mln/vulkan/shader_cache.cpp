@@ -15,7 +15,6 @@ namespace vulkan {
 
 namespace {
 
-// Change when the layout of the entries changes
 constexpr uint32_t entryMagic = 0x314e4c4d; // "MLN1"
 
 struct EntryHeader {
@@ -131,7 +130,6 @@ void ShaderCache::write(const std::string& name, std::string data) {
         path = directory;
     }
 
-    // Written to a file of its own and then renamed, so that no reader sees a part of an entry
     std::string temporaryPath;
     try {
         std::filesystem::create_directories(util::pathFromUTF8(path));

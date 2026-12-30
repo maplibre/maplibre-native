@@ -27,7 +27,6 @@ class ShaderCache {
 public:
     using Spirv = std::vector<uint32_t>;
 
-    /// Pipeline data larger than this is not kept.
     static constexpr std::size_t maxPipelineDataSize = 16 * 1024 * 1024;
 
     ShaderCache() = default;
@@ -35,7 +34,6 @@ public:
     ShaderCache(const ShaderCache&) = delete;
     ShaderCache& operator=(const ShaderCache&) = delete;
 
-    /// The cache that all renderer backends of the process use
     static ShaderCache& shared();
 
     /// Sets the directory for the cache files, which is created if needed. An empty path keeps the data in memory.
@@ -49,7 +47,6 @@ public:
     std::optional<std::string> getPipelineData(const vk::PhysicalDeviceProperties& properties) const;
     void putPipelineData(const vk::PhysicalDeviceProperties& properties, const std::string& data);
 
-    /// Increases each time pipeline data is stored
     uint64_t getPipelineDataVersion() const { return pipelineDataVersion; }
 
 private:

@@ -656,7 +656,6 @@ void RendererBackend::initPipelineCache() {
     auto& cache = ShaderCache::shared();
     savedPipelineDataVersion = cache.getPipelineDataVersion();
 
-    // Without a pipeline cache, and also if none can be created, pipelines are compiled from scratch
     try {
         if (const auto data = cache.getPipelineData(physicalDeviceProperties)) {
             const auto createInfo =
@@ -686,7 +685,6 @@ void RendererBackend::savePipelineCache() {
         const auto size = getPipelineCacheSize(device.get(), pipelineCache.get(), dispatcher);
         if (size == 0 || size == savedPipelineCacheSize) return;
 
-        // Keep the pipelines that other maps have stored since this one read the data
         auto& cache = ShaderCache::shared();
         if (cache.getPipelineDataVersion() != savedPipelineDataVersion) {
             if (const auto stored = cache.getPipelineData(physicalDeviceProperties)) {
