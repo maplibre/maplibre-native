@@ -14,15 +14,15 @@ namespace shaders {
 struct alignas(16) LineDrawableUBO {
     /*  0 */ std::array<float, 4 * 4> matrix;
     /* 64 */ float ratio;
+    /* 68 */ float intersection_rounded_corner_distance;
 
     // Interpolations
-    /* 68 */ float color_t;
-    /* 72 */ float blur_t;
-    /* 76 */ float opacity_t;
-    /* 80 */ float gapwidth_t;
-    /* 84 */ float offset_t;
-    /* 88 */ float width_t;
-    /* 92 */ float pad1;
+    /* 72 */ float color_t;
+    /* 76 */ float blur_t;
+    /* 80 */ float opacity_t;
+    /* 84 */ float gapwidth_t;
+    /* 88 */ float offset_t;
+    /* 92 */ float width_t;
     /* 96 */
 };
 static_assert(sizeof(LineDrawableUBO) == 6 * 16);
