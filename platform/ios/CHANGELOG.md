@@ -2,10 +2,6 @@
 
 MapLibre welcomes participation and contributions from everyone. Please read [`MapLibre iOS Developer Guide`](https://maplibre.org/maplibre-native/docs/book/ios/index.html) to get started.
 
-## main
-
-- MapLibre Native for iOS is no longer released to CocoaPods, because [CocoaPods Trunk is read-only](https://blog.cocoapods.org/CocoaPods-Specs-Repo/) since December 2, 2026. The last version on CocoaPods is 7.0.0. Use the [Swift Package Manager](https://github.com/maplibre/maplibre-gl-native-distribution) instead.
-
 ## 7.2.0
 
 ### Plugin API
