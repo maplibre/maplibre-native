@@ -31,8 +31,7 @@ public:
     }
 
     ~OffscreenTextureResource() noexcept override {
-        framebuffer.reset();
-        renderPass.reset();
+        destroyFramebuffer();
         colorTexture.reset();
 
         backend.getContext().renderingStats().numFrameBuffers--;
@@ -43,11 +42,15 @@ public:
         const bool dirty = texture.isDirty();
 
         colorTexture->create();
-        createRenderPass();
 
         if (dirty) {
             createFramebuffer();
         }
+    }
+
+    const vk::UniqueRenderPass& getRenderPass() const override {
+        const auto& texture = static_cast<const Texture2D&>(*colorTexture);
+        return backend.getContext<Context>().getOffscreenRenderPass({.colorFormat = texture.getVulkanFormat()});
     }
 
     const vk::UniqueFramebuffer& getFramebuffer() const override { return framebuffer; };
@@ -66,63 +69,8 @@ public:
         return colorTexture;
     }
 
-    void createRenderPass() {
-        if (renderPass) return;
-
-        assert(colorTexture);
-        auto& texture = static_cast<Texture2D&>(*colorTexture);
-
-        const auto colorAttachment = vk::AttachmentDescription(vk::AttachmentDescriptionFlags())
-                                         .setFormat(texture.getVulkanFormat())
-                                         .setSamples(vk::SampleCountFlagBits::e1)
-                                         .setLoadOp(vk::AttachmentLoadOp::eClear)
-                                         .setStoreOp(vk::AttachmentStoreOp::eStore)
-                                         .setStencilLoadOp(vk::AttachmentLoadOp::eDontCare)
-                                         .setStencilStoreOp(vk::AttachmentStoreOp::eDontCare)
-                                         .setInitialLayout(vk::ImageLayout::eUndefined)
-                                         .setFinalLayout(vk::ImageLayout::eShaderReadOnlyOptimal);
-
-        const vk::AttachmentReference colorAttachmentRef(0, vk::ImageLayout::eColorAttachmentOptimal);
-
-        const auto subpass = vk::SubpassDescription(vk::SubpassDescriptionFlags())
-                                 .setPipelineBindPoint(vk::PipelineBindPoint::eGraphics)
-                                 .setColorAttachments(colorAttachmentRef);
-
-        const auto subpassSrcStageMask = vk::PipelineStageFlags() | vk::PipelineStageFlagBits::eColorAttachmentOutput |
-                                         vk::PipelineStageFlagBits::eLateFragmentTests;
-
-        const auto subpassDstStageMask = vk::PipelineStageFlags() | vk::PipelineStageFlagBits::eColorAttachmentOutput |
-                                         vk::PipelineStageFlagBits::eEarlyFragmentTests;
-
-        const auto subpassSrcAccessMask = vk::AccessFlags() | vk::AccessFlagBits::eDepthStencilAttachmentWrite;
-
-        const auto subpassDstAccessMask = vk::AccessFlags() | vk::AccessFlagBits::eColorAttachmentWrite |
-                                          vk::AccessFlagBits::eDepthStencilAttachmentWrite;
-
-        const auto subpassDependency = vk::SubpassDependency()
-                                           .setSrcSubpass(VK_SUBPASS_EXTERNAL)
-                                           .setDstSubpass(0)
-                                           .setSrcStageMask(subpassSrcStageMask)
-                                           .setDstStageMask(subpassDstStageMask)
-                                           .setSrcAccessMask(subpassSrcAccessMask)
-                                           .setDstAccessMask(subpassDstAccessMask);
-
-        const auto renderPassCreateInfo = vk::RenderPassCreateInfo()
-                                              .setAttachments(colorAttachment)
-                                              .setSubpasses(subpass)
-                                              .setDependencies(subpassDependency);
-
-        renderPass = backend.getDevice()->createRenderPassUnique(
-            renderPassCreateInfo, nullptr, backend.getDispatcher());
-    }
-
     void createFramebuffer() {
-        if (framebuffer) {
-            backend.getContext<Context>().enqueueDeletion([oldFramebuffer = framebuffer.release()](auto& context_) {
-                context_.getBackend().getDevice()->destroyFramebuffer(
-                    oldFramebuffer, nullptr, context_.getBackend().getDispatcher());
-            });
-        }
+        destroyFramebuffer();
 
         auto& texture = static_cast<Texture2D&>(*colorTexture);
         const auto& textureSize = texture.getSize();
@@ -130,7 +78,7 @@ public:
         extent.height = textureSize.height;
 
         const auto framebufferCreateInfo = vk::FramebufferCreateInfo()
-                                               .setRenderPass(renderPass.get())
+                                               .setRenderPass(getRenderPass().get())
                                                .setAttachments(texture.getVulkanImageView().get())
                                                .setAttachmentCount(1)
                                                .setWidth(extent.width)
@@ -139,6 +87,17 @@ public:
 
         framebuffer = backend.getDevice()->createFramebufferUnique(
             framebufferCreateInfo, nullptr, backend.getDispatcher());
+    }
+
+    void destroyFramebuffer() {
+        if (!framebuffer) {
+            return;
+        }
+
+        backend.getContext<Context>().enqueueDeletion([oldFramebuffer = framebuffer.release()](auto& context_) {
+            context_.getBackend().getDevice()->destroyFramebuffer(
+                oldFramebuffer, nullptr, context_.getBackend().getDispatcher());
+        });
     }
 
 private:

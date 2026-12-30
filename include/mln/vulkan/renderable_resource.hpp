@@ -25,7 +25,7 @@ public:
     }
 
     const vk::Extent2D& getExtent() const { return extent; }
-    const vk::UniqueRenderPass& getRenderPass() const { return renderPass; }
+    virtual const vk::UniqueRenderPass& getRenderPass() const = 0;
     virtual const vk::UniqueFramebuffer& getFramebuffer() const = 0;
     virtual float getRotation() const { return 0.0f; }
 
@@ -33,7 +33,6 @@ protected:
     RendererBackend& backend;
 
     vk::Extent2D extent;
-    vk::UniqueRenderPass renderPass;
 };
 
 // A bounded acquire expired before the frame recorded or submitted GPU work.
@@ -69,6 +68,7 @@ public:
 
     const vk::UniqueSurfaceKHR& getPlatformSurface() const { return surface; }
     const vk::UniqueSwapchainKHR& getSwapchain() const { return swapchain; }
+    const vk::UniqueRenderPass& getRenderPass() const override { return renderPass; }
     const vk::UniqueFramebuffer& getFramebuffer() const override { return swapchainFramebuffers[acquiredImageIndex]; }
     vk::Format getColorFormat() const { return colorFormat; }
 
@@ -97,6 +97,7 @@ public:
     std::shared_ptr<PremultipliedImage> readImage();
 
 protected:
+    vk::UniqueRenderPass renderPass;
     vk::UniqueSurfaceKHR surface;
     vk::UniqueSwapchainKHR swapchain;
     vk::PresentModeKHR presentMode;
