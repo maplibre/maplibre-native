@@ -35,8 +35,8 @@
     [super tearDown];
 }
 
-- (void)testCenterClampedToGroundDefaultsToOff {
-    XCTAssertFalse(self.mapView.centerClampedToGround);
+- (void)testCenterClampedToGroundDefaultsToOn {
+    XCTAssertTrue(self.mapView.centerClampedToGround);
 }
 
 - (void)testCenterClampedToGroundGetterSetter {

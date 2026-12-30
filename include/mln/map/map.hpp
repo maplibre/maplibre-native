@@ -273,10 +273,10 @@ public:
     Color getTerrainHazeColor() const;
     float getTerrainHazeRange() const;
 
-    /// Whether the map centre rides the terrain surface rather than sea level. Off by
-    /// default; with it on the center altitude follows the rendered terrain height under the
+    /// Whether the map centre rides the terrain surface rather than sea level. On by default,
+    /// as in maplibre-gl-js; with it on the center altitude follows the rendered terrain height under the
     /// centre, so pitching over tall ground keeps the camera above it instead of sinking
-    /// in, as in maplibre-gl-js. The camera's eye is kept 10 m above the ground under it as well:
+    /// in. The camera's eye is kept 10 m above the ground under it as well:
     /// at a steep pitch the eye sits only a little above the center, so dragging the center away
     /// from the camera over rising ground would otherwise leave the eye inside the hill.
     ///
@@ -287,9 +287,7 @@ public:
     /// moving the camera. Inert when terrain is not enabled.
     ///
     /// Gestures anchor the centre on the terrain (anchorCenterOnTerrain), and removing the
-    /// terrain brings it back to sea level, whatever this is set to. maplibre-gl-js does both
-    /// only with its clamp on, which is its default; gated on a clamp that is off by default
-    /// here, gestures would go back to turning round a sea-level point under the terrain.
+    /// terrain brings it back to sea level, whatever this is set to.
     void setCenterClampedToGround(bool clamped);
     bool getCenterClampedToGround() const;
 
