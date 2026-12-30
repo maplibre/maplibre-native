@@ -700,9 +700,19 @@ void RendererBackend::savePipelineCache() {
             }
         }
 
-        const auto bytes = device->getPipelineCacheData(pipelineCache.get(), dispatcher);
-        savedPipelineCacheSize = bytes.size();
-        cache.putPipelineData(physicalDeviceProperties, std::string(bytes.begin(), bytes.end()));
+        const auto mergedSize = getPipelineCacheSize(device.get(), pipelineCache.get(), dispatcher);
+        std::string data(mergedSize, '\0');
+        auto dataSize = data.size();
+        // Some drivers wrongly return eIncomplete, on which the overload that returns a vector would retry forever
+        const auto result = device->getPipelineCacheData(pipelineCache.get(), &dataSize, data.data(), dispatcher);
+        if (result != vk::Result::eSuccess && result != vk::Result::eIncomplete) {
+            Log::Warning(mln::Event::Render, "Failed to read the Vulkan pipeline cache: " + vk::to_string(result));
+            return;
+        }
+        data.resize(dataSize);
+
+        savedPipelineCacheSize = mergedSize;
+        cache.putPipelineData(physicalDeviceProperties, std::move(data));
         savedPipelineDataVersion = cache.getPipelineDataVersion();
 
         // The surface is being destroyed while the main thread waits, so leave the file to another thread

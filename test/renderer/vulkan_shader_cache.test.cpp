@@ -179,8 +179,10 @@ public:
     // Some drivers, such as lavapipe, only ever return the header
     bool driverKeepsPipelines() {
         const auto& backend = static_cast<const vulkan::RendererBackend&>(*frontend.getBackend());
-        return backend.getDevice()->getPipelineCacheData(backend.getPipelineCache(), backend.getDispatcher()).size() >
-               sizeof(VkPipelineCacheHeaderVersionOne);
+        std::size_t size = 0;
+        const auto result = backend.getDevice()->getPipelineCacheData(
+            backend.getPipelineCache(), &size, nullptr, backend.getDispatcher());
+        return result == vk::Result::eSuccess && size > sizeof(VkPipelineCacheHeaderVersionOne);
     }
 
 private:
