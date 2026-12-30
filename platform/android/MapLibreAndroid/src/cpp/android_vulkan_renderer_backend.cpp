@@ -71,6 +71,8 @@ bool AndroidVulkanRendererBackend::createSurface(ANativeWindow* window_) {
 
 void AndroidVulkanRendererBackend::destroySurface() {
     window = nullptr;
+    // The app is leaving the map, and its process may not live long enough to clean up
+    savePipelineCache();
     getResource<AndroidVulkanRenderableResource>().destroyResources();
 }
 

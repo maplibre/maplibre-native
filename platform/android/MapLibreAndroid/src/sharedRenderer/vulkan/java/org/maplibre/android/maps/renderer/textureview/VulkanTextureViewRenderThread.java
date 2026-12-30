@@ -9,6 +9,7 @@ import androidx.annotation.UiThread;
 public class VulkanTextureViewRenderThread extends TextureViewRenderThread {
 
   private Surface surface;
+  private boolean saveShaderCache;
 
   @UiThread
   public VulkanTextureViewRenderThread(@NonNull TextureView textureView, @NonNull TextureViewMapRenderer mapRenderer) {
@@ -25,6 +26,16 @@ public class VulkanTextureViewRenderThread extends TextureViewRenderThread {
     hasNativeSurface = false;
   }
 
+  // A TextureView keeps its surface while the app is in the background, where the process can be killed
+  @Override
+  @UiThread
+  void onPause() {
+    synchronized (lock) {
+      saveShaderCache = true;
+      super.onPause();
+    }
+  }
+
   // Thread implementation
 
   @Override
@@ -35,6 +46,7 @@ public class VulkanTextureViewRenderThread extends TextureViewRenderThread {
         Runnable event = null;
         boolean createSurface = false;
         boolean sizeChanged = false;
+        boolean saveShaderCache = false;
         int w = -1;
         int h = -1;
 
@@ -62,6 +74,12 @@ public class VulkanTextureViewRenderThread extends TextureViewRenderThread {
               this.hasNativeSurface = false;
               this.destroySurface = false;
               lock.notifyAll();
+              break;
+            }
+
+            if (this.saveShaderCache) {
+              saveShaderCache = true;
+              this.saveShaderCache = false;
               break;
             }
 
@@ -99,6 +117,11 @@ public class VulkanTextureViewRenderThread extends TextureViewRenderThread {
         // Run event, if any
         if (event != null) {
           event.run();
+          continue;
+        }
+
+        if (saveShaderCache) {
+          mapRenderer.saveShaderCache();
           continue;
         }
 

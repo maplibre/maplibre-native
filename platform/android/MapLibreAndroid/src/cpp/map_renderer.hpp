@@ -51,7 +51,8 @@ public:
     MapRenderer(jni::JNIEnv& _env,
                 const jni::Object<MapRenderer>&,
                 jni::jfloat pixelRatio,
-                const jni::String& localIdeographFontFamily);
+                const jni::String& localIdeographFontFamily,
+                const jni::String& shaderCacheDirectory);
 
     ~MapRenderer() override;
 
@@ -128,6 +129,8 @@ private:
     void onSurfaceChanged(JNIEnv&, jint width, jint height);
 
     void onSurfaceDestroyed(JNIEnv&);
+
+    void saveShaderCache(JNIEnv&);
 
 private:
     // Called on either Main or render thread //

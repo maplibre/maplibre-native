@@ -50,6 +50,7 @@ public:
     const vk::PhysicalDevice& getPhysicalDevice() const { return physicalDevice; }
     const vk::UniqueDevice& getDevice() const { return device; }
     const vk::UniqueCommandPool& getCommandPool() const { return commandPool; }
+    const vk::PipelineCache& getPipelineCache() const { return pipelineCache.get(); }
     const vk::Queue& getGraphicsQueue() const { return graphicsQueue; }
     const vk::Queue& getPresentQueue() const { return presentQueue; }
     uint32_t getMaxFrames() const { return maxFrames; }
@@ -77,6 +78,10 @@ public:
     void endDebugLabel(const vk::CommandBuffer& buffer) const;
     void insertDebugLabel(const vk::CommandBuffer& buffer, const char* name) const;
 
+    /// Stores the driver's pipeline data in the shader cache if pipelines were compiled since it was last stored.
+    /// To be called on the render thread.
+    void savePipelineCache();
+
     void startFrameCapture();
     void endFrameCapture();
     void setFrameCaptureLoop(bool value);
@@ -97,6 +102,7 @@ protected:
     virtual void initAllocator();
     virtual void initSwapchain();
     virtual void initCommandPool();
+    void initPipelineCache();
     virtual void initFrameCapture();
 
     void destroyResources();
@@ -121,6 +127,11 @@ protected:
     vk::Queue presentQueue;
 
     vk::UniqueCommandPool commandPool;
+
+    vk::UniquePipelineCache pipelineCache;
+    std::size_t savedPipelineCacheSize = 0;
+    uint64_t savedPipelineDataVersion = 0;
+
     uint32_t maxFrames = 1;
 
     VmaAllocator allocator;

@@ -1,11 +1,14 @@
 #include <mln/vulkan/renderer_backend.hpp>
 #include <mln/vulkan/context.hpp>
 #include <mln/vulkan/renderable_resource.hpp>
+#include <mln/vulkan/shader_cache.hpp>
 
 #include <mln/gfx/backend_scope.hpp>
 #include <mln/gfx/shader_registry.hpp>
 #include <mln/shaders/shader_source.hpp>
 #include <mln/util/logging.hpp>
+#include <mln/util/instrumentation.hpp>
+#include <mln/actor/scheduler.hpp>
 
 #include <mln/shaders/vulkan/shader_group.hpp>
 #include <mln/shaders/vulkan/background.hpp>
@@ -27,6 +30,7 @@
 #include <mln/shaders/vulkan/widevector.hpp>
 
 #include <cassert>
+#include <mutex>
 #include <string>
 
 #ifdef ENABLE_VULKAN_VALIDATION
@@ -398,6 +402,7 @@ void RendererBackend::init() {
     initAllocator();
     initSwapchain();
     initCommandPool();
+    initPipelineCache();
 }
 
 void RendererBackend::initInstance() {
@@ -637,6 +642,86 @@ void RendererBackend::initCommandPool() {
     commandPool = device->createCommandPoolUnique(createInfo, nullptr, dispatcher);
 }
 
+namespace {
+std::size_t getPipelineCacheSize(const vk::Device& device,
+                                 const vk::PipelineCache& cache,
+                                 const DispatchLoaderDynamic& dispatcher) {
+    std::size_t size = 0;
+    return device.getPipelineCacheData(cache, &size, nullptr, dispatcher) == vk::Result::eSuccess ? size : 0;
+}
+} // namespace
+
+void RendererBackend::initPipelineCache() {
+    MLN_TRACE_FUNC();
+
+    auto& cache = ShaderCache::shared();
+    savedPipelineDataVersion = cache.getPipelineDataVersion();
+
+    try {
+        if (const auto data = cache.getPipelineData(physicalDeviceProperties)) {
+            const auto createInfo =
+                vk::PipelineCacheCreateInfo().setInitialDataSize(data->size()).setPInitialData(data->data());
+            pipelineCache = device->createPipelineCacheUnique(createInfo, nullptr, dispatcher);
+        }
+    } catch (const vk::SystemError& error) {
+        Log::Warning(mln::Event::Render, std::string("Vulkan pipeline data rejected: ") + error.what());
+    }
+
+    try {
+        if (!pipelineCache) {
+            pipelineCache = device->createPipelineCacheUnique({}, nullptr, dispatcher);
+        }
+        savedPipelineCacheSize = getPipelineCacheSize(device.get(), pipelineCache.get(), dispatcher);
+    } catch (const vk::SystemError& error) {
+        Log::Warning(mln::Event::Render, std::string("Vulkan pipeline cache creation failed: ") + error.what());
+    }
+}
+
+void RendererBackend::savePipelineCache() {
+    MLN_TRACE_FUNC();
+
+    if (!device || !pipelineCache) return;
+
+    try {
+        const auto size = getPipelineCacheSize(device.get(), pipelineCache.get(), dispatcher);
+        if (size == 0 || size == savedPipelineCacheSize) return;
+
+        // Maps save one at a time, so that each one merges what the others have saved before it
+        static std::mutex mutex;
+        std::scoped_lock lock(mutex);
+
+        auto& cache = ShaderCache::shared();
+        if (cache.getPipelineDataVersion() != savedPipelineDataVersion) {
+            if (const auto stored = cache.getPipelineData(physicalDeviceProperties)) {
+                const auto createInfo =
+                    vk::PipelineCacheCreateInfo().setInitialDataSize(stored->size()).setPInitialData(stored->data());
+                const auto storedCache = device->createPipelineCacheUnique(createInfo, nullptr, dispatcher);
+                device->mergePipelineCaches(pipelineCache.get(), storedCache.get(), dispatcher);
+            }
+        }
+
+        const auto mergedSize = getPipelineCacheSize(device.get(), pipelineCache.get(), dispatcher);
+        std::string data(mergedSize, '\0');
+        auto dataSize = data.size();
+        // Some drivers wrongly return eIncomplete, on which the overload that returns a vector would retry forever
+        const auto result = device->getPipelineCacheData(pipelineCache.get(), &dataSize, data.data(), dispatcher);
+        if (result != vk::Result::eSuccess && result != vk::Result::eIncomplete) {
+            Log::Warning(mln::Event::Render, "Failed to read the Vulkan pipeline cache: " + vk::to_string(result));
+            return;
+        }
+        data.resize(dataSize);
+
+        savedPipelineCacheSize = mergedSize;
+        cache.putPipelineData(physicalDeviceProperties, std::move(data));
+        savedPipelineDataVersion = cache.getPipelineDataVersion();
+
+        // The surface is being destroyed while the main thread waits, so leave the file to another thread
+        Scheduler::GetBackground()->schedule([&cache] { cache.flush(); });
+    } catch (const vk::SystemError& error) {
+        Log::Warning(mln::Event::Render, std::string("Failed to save the Vulkan pipeline cache: ") + error.what());
+    }
+}
+
 void RendererBackend::destroyResources() {
     if (device) {
         try {
@@ -650,6 +735,8 @@ void RendererBackend::destroyResources() {
     getThreadPool().runRenderJobs(true /* closeQueue */);
 
     context.reset();
+    savePipelineCache();
+    pipelineCache.reset();
     commandPool.reset();
 
     vmaDestroyAllocator(allocator);

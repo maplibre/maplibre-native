@@ -14,6 +14,8 @@ import org.maplibre.android.log.Logger;
 import org.maplibre.android.maps.MapLibreMap;
 import org.maplibre.android.maps.MapLibreMapOptions;
 
+import java.io.File;
+
 /**
  * The {@link MapRenderer} encapsulates the render thread.
  * <p>
@@ -77,7 +79,8 @@ public abstract class MapRenderer implements MapRendererScheduler {
     float pixelRatio = context.getResources().getDisplayMetrics().density;
 
     // Initialize native peer
-    nativeInitialize(this, pixelRatio, localIdeographFontFamily);
+    String shaderCacheDirectory = new File(context.getCodeCacheDir(), "maplibre-shaders").getAbsolutePath();
+    nativeInitialize(this, pixelRatio, localIdeographFontFamily, shaderCacheDirectory);
   }
 
   public abstract View getView();
@@ -126,6 +129,11 @@ public abstract class MapRenderer implements MapRendererScheduler {
   }
 
   @CallSuper
+  protected void saveShaderCache() {
+    nativeSaveShaderCache();
+  }
+
+  @CallSuper
   protected void onDrawFrame() {
     long startTime = System.nanoTime();
     try {
@@ -166,7 +174,8 @@ public abstract class MapRenderer implements MapRendererScheduler {
 
   private native void nativeInitialize(MapRenderer self,
                                        float pixelRatio,
-                                       String localIdeographFontFamily);
+                                       String localIdeographFontFamily,
+                                       String shaderCacheDirectory);
 
   @CallSuper
   @Override
@@ -177,6 +186,8 @@ public abstract class MapRenderer implements MapRendererScheduler {
   private native void nativeOnSurfaceChanged(int width, int height);
 
   private native void nativeOnSurfaceDestroyed();
+
+  private native void nativeSaveShaderCache();
 
   protected native void nativeReset();
 

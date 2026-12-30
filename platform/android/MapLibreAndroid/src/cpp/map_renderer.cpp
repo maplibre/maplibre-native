@@ -14,6 +14,10 @@
 #include "android_renderer_backend.hpp"
 #include "map_renderer_runnable.hpp"
 
+#if MLN_RENDER_BACKEND_VULKAN
+#include <mln/vulkan/shader_cache.hpp>
+#endif
+
 #if MLN_RENDER_BACKEND_OPENGL
 #include <sys/system_properties.h>
 
@@ -41,13 +45,20 @@ namespace android {
 MapRenderer::MapRenderer(jni::JNIEnv& _env,
                          const jni::Object<MapRenderer>& obj,
                          jni::jfloat pixelRatio_,
-                         const jni::String& localIdeographFontFamily_)
+                         const jni::String& localIdeographFontFamily_,
+                         [[maybe_unused]] const jni::String& shaderCacheDirectory)
     : javaPeer(_env, obj),
       pixelRatio(pixelRatio_),
       localIdeographFontFamily(localIdeographFontFamily_ ? jni::Make<std::string>(_env, localIdeographFontFamily_)
                                                          : std::optional<std::string>{}),
       threadPool(Scheduler::GetBackground(), {}),
-      mailboxData(this) {}
+      mailboxData(this) {
+#if MLN_RENDER_BACKEND_VULKAN
+    if (shaderCacheDirectory) {
+        vulkan::ShaderCache::shared().setDirectory(jni::Make<std::string>(_env, shaderCacheDirectory));
+    }
+#endif
+}
 
 MapRenderer::MailboxData::MailboxData(Scheduler* scheduler_)
     : scheduler(scheduler_) {
@@ -371,6 +382,12 @@ void MapRenderer::onSurfaceDestroyed(JNIEnv&) {
     window.reset();
 }
 
+void MapRenderer::saveShaderCache(JNIEnv&) {
+    if (backend) {
+        backend->saveShaderCache();
+    }
+}
+
 void MapRenderer::setSwapBehaviorFlush(JNIEnv&, jboolean flush) {
     swapBehaviorFlush = flush;
 
@@ -400,7 +417,8 @@ void MapRenderer::registerNative(jni::JNIEnv& env) {
         env,
         javaClass,
         "nativePtr",
-        jni::MakePeer<MapRenderer, const jni::Object<MapRenderer>&, jni::jfloat, const jni::String&>,
+        jni::
+            MakePeer<MapRenderer, const jni::Object<MapRenderer>&, jni::jfloat, const jni::String&, const jni::String&>,
         "nativeInitialize",
         "finalize",
         METHOD(&MapRenderer::render, "nativeRender"),
@@ -408,6 +426,7 @@ void MapRenderer::registerNative(jni::JNIEnv& env) {
         METHOD(&MapRenderer::onSurfaceCreated, "nativeOnSurfaceCreated"),
         METHOD(&MapRenderer::onSurfaceChanged, "nativeOnSurfaceChanged"),
         METHOD(&MapRenderer::onSurfaceDestroyed, "nativeOnSurfaceDestroyed"),
+        METHOD(&MapRenderer::saveShaderCache, "nativeSaveShaderCache"),
         METHOD(&MapRenderer::setSwapBehaviorFlush, "nativeSetSwapBehaviorFlush"),
         METHOD(&MapRenderer::setAntialiasingSampleCount, "nativeSetAntialiasingSampleCount"));
 }

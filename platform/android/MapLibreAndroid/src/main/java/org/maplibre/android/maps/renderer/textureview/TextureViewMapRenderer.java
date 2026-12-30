@@ -77,6 +77,14 @@ public class TextureViewMapRenderer extends MapRenderer {
    * Overridden to provide package access
    */
   @Override
+  protected void saveShaderCache() {
+    super.saveShaderCache();
+  }
+
+  /**
+   * Overridden to provide package access
+   */
+  @Override
   protected void onDrawFrame() {
     super.onDrawFrame();
   }
