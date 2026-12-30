@@ -67,7 +67,8 @@ public:
 
     void querySourceFeatures(std::vector<Feature>& result,
                              const SourceQueryOptions&,
-                             const GlobalStateMap* globalState) override;
+                             const GlobalStateMap* globalState,
+                             const WorldCoordinateHelper&) override;
 
     float getQueryPadding(const std::unordered_map<std::string, const RenderLayer*>&) override;
 
