@@ -27,6 +27,9 @@ class PolygonContainer implements Polygons {
   @Override
   public Polygon addBy(@NonNull PolygonOptions polygonOptions, @NonNull MapLibreMap maplibreMap) {
     Polygon polygon = polygonOptions.getPolygon();
+    if (polygon.getPoints().isEmpty()) {
+      return polygon;
+    }
     long id = nativeMap != null ? nativeMap.addPolygon(polygon) : 0;
     polygon.setId(id);
     polygon.setMapLibreMap(maplibreMap);

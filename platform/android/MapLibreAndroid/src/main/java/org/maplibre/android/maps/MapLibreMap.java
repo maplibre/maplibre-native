@@ -1259,7 +1259,7 @@ public final class MapLibreMap {
   }
 
   /**
-   * Adds a polyline to this map.
+   * Adds a polyline to this map. A polyline with no points is ignored.
    *
    * @param polylineOptions A polyline options object that defines how to render the polyline
    * @return The {@code Polyine} that was added to the map
@@ -1302,7 +1302,7 @@ public final class MapLibreMap {
   }
 
   /**
-   * Adds a polygon to this map.
+   * Adds a polygon to this map. A polygon with no points is ignored.
    *
    * @param polygonOptions A polygon options object that defines how to render the polygon.
    * @return The {@code Polygon} that was added to the map.
