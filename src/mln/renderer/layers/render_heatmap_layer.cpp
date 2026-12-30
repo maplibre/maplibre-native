@@ -58,6 +58,11 @@ void RenderHeatmapLayer::layerChanged(const TransitionParameters& parameters,
     textureTweaker.reset();
 }
 
+void RenderHeatmapLayer::transitionGlobalState(const TransitionParameters& parameters,
+                                               const GlobalStateChange& change) {
+    unevaluated = impl_cast(baseImpl).paint.transitionedGlobalState(parameters, change, std::move(unevaluated));
+}
+
 void RenderHeatmapLayer::evaluate(const PropertyEvaluationParameters& parameters) {
     if (colorRampGlobalState != parameters.globalState) {
         const auto& rampValue = unevaluated.get<HeatmapColor>().getValue();

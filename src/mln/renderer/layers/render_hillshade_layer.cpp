@@ -78,6 +78,11 @@ void RenderHillshadeLayer::layerChanged(const TransitionParameters& parameters,
     prepareLayerTweaker.reset();
 }
 
+void RenderHillshadeLayer::transitionGlobalState(const TransitionParameters& parameters,
+                                                 const GlobalStateChange& change) {
+    unevaluated = impl_cast(baseImpl).paint.transitionedGlobalState(parameters, change, std::move(unevaluated));
+}
+
 void RenderHillshadeLayer::evaluate(const PropertyEvaluationParameters& parameters) {
     const auto previousProperties = staticImmutableCast<HillshadeLayerProperties>(evaluatedProperties);
     auto properties = makeMutable<HillshadeLayerProperties>(

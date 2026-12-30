@@ -157,6 +157,10 @@ void RenderSymbolLayer::transition(const TransitionParameters& parameters) {
     styleDependencies = unevaluated.getDependencies();
 }
 
+void RenderSymbolLayer::transitionGlobalState(const TransitionParameters& parameters, const GlobalStateChange& change) {
+    unevaluated = impl_cast(baseImpl).paint.transitionedGlobalState(parameters, change, std::move(unevaluated));
+}
+
 void RenderSymbolLayer::evaluate(const PropertyEvaluationParameters& parameters) {
     const auto previousProperties = staticImmutableCast<SymbolLayerProperties>(evaluatedProperties);
     auto properties = makeMutable<SymbolLayerProperties>(

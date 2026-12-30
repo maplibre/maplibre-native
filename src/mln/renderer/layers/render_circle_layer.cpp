@@ -44,6 +44,10 @@ void RenderCircleLayer::transition(const TransitionParameters& parameters) {
     styleDependencies = unevaluated.getDependencies();
 }
 
+void RenderCircleLayer::transitionGlobalState(const TransitionParameters& parameters, const GlobalStateChange& change) {
+    unevaluated = impl_cast(baseImpl).paint.transitionedGlobalState(parameters, change, std::move(unevaluated));
+}
+
 void RenderCircleLayer::evaluate(const PropertyEvaluationParameters& parameters) {
     const auto previousProperties = staticImmutableCast<CircleLayerProperties>(evaluatedProperties);
     auto properties = makeMutable<CircleLayerProperties>(

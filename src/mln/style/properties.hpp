@@ -8,6 +8,7 @@
 #include <mln/style/transition_options.hpp>
 #include <mln/util/convert.hpp>
 #include <mln/util/indexed_tuple.hpp>
+#include <mln/util/interpolate.hpp>
 #include <mln/util/ignore.hpp>
 #include <mln/util/logging.hpp>
 
@@ -38,8 +39,50 @@ public:
     }
 
     template <class Evaluator>
-    auto evaluate(const Evaluator& evaluator, TimePoint now) const {
-        auto finalValue = value.evaluate(evaluator);
+    typename Evaluator::ResultType evaluate(const Evaluator& evaluator, TimePoint now) const {
+        if (globalState) {
+            // This step showed under an earlier global state and keeps reading it.
+            auto parameters = evaluator.getParameters();
+            parameters.globalState = globalState;
+            return evaluateStep(evaluator.rebind(parameters), evaluator, now);
+        }
+        return evaluateStep(evaluator, evaluator, now);
+    }
+
+    bool hasTransition() const noexcept { return bool(prior); }
+
+    bool isTransitioning(TimePoint now) const {
+        return hasTransition() && (begin <= now) && (now < end) && !value.isDataDriven();
+    }
+
+    bool isUndefined() const noexcept { return value.isUndefined(); }
+
+    /// Whether this step's value reads one of `keys` where it could transition; a null
+    /// set means the keys are unknown, and every reference counts.
+    bool readsGlobalState(const std::set<std::string>* keys) const {
+        return !value.isDataDriven() && (value.getDependencies() & expression::Dependency::GlobalState) &&
+               expression::globalStateRefsIntersect(value.getGlobalStateRefs(), keys);
+    }
+
+    /// Keeps every step that reads a key `change` changed on the state from before it,
+    /// so that it goes on showing what it showed. A step kept on an earlier state stays there.
+    void retainPriorGlobalState(const GlobalStateChange& change) {
+        if (!globalState && readsGlobalState(change.changedKeys.get())) {
+            globalState = change.priorState;
+        }
+        if (prior) {
+            prior->get().retainPriorGlobalState(change);
+        }
+    }
+
+    Value& getValue() noexcept { return value; }
+    const Value& getValue() const noexcept { return value; }
+
+private:
+    /// Evaluates this step's value with `own`, and the steps before it with `current`.
+    template <class Evaluator>
+    typename Evaluator::ResultType evaluateStep(const Evaluator& own, const Evaluator& current, TimePoint now) const {
+        auto finalValue = value.evaluate(own);
         if (!prior) {
             // No prior value.
             return finalValue;
@@ -56,32 +99,22 @@ public:
             return finalValue;
         } else if (now < begin) {
             // Transition hasn't started yet.
-            return prior->get().evaluate(evaluator, now);
+            return prior->get().evaluate(current, now);
         } else {
             // Interpolate between recursively-calculated prior value and final.
             float t = std::chrono::duration<float>(now - begin) / (end - begin);
-            return util::interpolate(prior->get().evaluate(evaluator, now),
+            return util::interpolate(prior->get().evaluate(current, now),
                                      finalValue,
                                      static_cast<float>(util::DEFAULT_TRANSITION_EASE.solve(t, 0.001)));
         }
     }
 
-    bool hasTransition() const noexcept { return bool(prior); }
-
-    bool isTransitioning(TimePoint now) const {
-        return hasTransition() && (begin <= now) && (now < end) && !value.isDataDriven();
-    }
-
-    bool isUndefined() const noexcept { return value.isUndefined(); }
-
-    Value& getValue() noexcept { return value; }
-    const Value& getValue() const noexcept { return value; }
-
-private:
     mutable std::optional<mapbox::util::recursive_wrapper<Transitioning<Value>>> prior;
     TimePoint begin;
     TimePoint end;
     Value value;
+    /// The global state this step reads instead of the current one; null for the current one.
+    std::shared_ptr<const GlobalStateMap> globalState;
 };
 
 template <class Value>
@@ -93,6 +126,24 @@ public:
     Transitioning<Value> transition(const TransitionParameters& params, Transitioning<Value> prior) const {
         return Transitioning<Value>(value, std::move(prior), options.reverseMerge(params.transition), params.now);
     }
+};
+
+template <class T>
+struct ConstantType {
+    using Type = T;
+};
+
+template <class T>
+struct ConstantType<PossiblyEvaluatedPropertyValue<T>> {
+    using Type = T;
+};
+
+/// Whether a change of the global state transitions the property from what it showed: the style
+/// spec lets it transition, and its values interpolate rather than switching at the end.
+template <class P>
+struct TransitionsOnGlobalStateChange
+    : std::bool_constant<P::SupportsTransition &&
+                         util::Interpolatable<typename ConstantType<typename P::PossiblyEvaluatedType>::Type>::value> {
 };
 
 template <class P>
@@ -463,7 +514,15 @@ public:
             : Tuple<TransitionableTypes>(std::forward<Us>(us)...) {}
 
         Unevaluated transitioned(const TransitionParameters& parameters, Unevaluated&& prior) const {
-            return Unevaluated{this->template get<Ps>().transition(parameters, std::move(prior.template get<Ps>()))...};
+            return Unevaluated{transitionProperty<Ps>(parameters, std::move(prior.template get<Ps>()))...};
+        }
+
+        /// Transitions the values that read a key `change` changed from what they showed under the prior state.
+        Unevaluated transitionedGlobalState(const TransitionParameters& parameters,
+                                            const GlobalStateChange& change,
+                                            Unevaluated&& prior) const {
+            return Unevaluated{
+                transitionPropertyGlobalState<Ps>(parameters, change, std::move(prior.template get<Ps>()))...};
         }
 
         Unevaluated untransitioned() const {
@@ -484,6 +543,31 @@ public:
         }
 
     protected:
+        /// A property the style spec does not let transition takes its new value at once.
+        template <class P>
+        typename P::UnevaluatedType transitionProperty(const TransitionParameters& parameters,
+                                                       typename P::UnevaluatedType&& prior) const {
+            if constexpr (P::SupportsTransition) {
+                return this->template get<P>().transition(parameters, std::move(prior));
+            } else {
+                return typename P::UnevaluatedType(this->template get<P>().value);
+            }
+        }
+
+        template <class P>
+        typename P::UnevaluatedType transitionPropertyGlobalState(const TransitionParameters& parameters,
+                                                                  const GlobalStateChange& change,
+                                                                  typename P::UnevaluatedType&& prior) const {
+            if constexpr (TransitionsOnGlobalStateChange<P>::value) {
+                const bool reads = prior.readsGlobalState(change.changedKeys.get());
+                prior.retainPriorGlobalState(change);
+                if (reads) {
+                    return this->template get<P>().transition(parameters, std::move(prior));
+                }
+            }
+            return std::move(prior);
+        }
+
         template <typename P>
         Dependency getDependencies(const style::Transitionable<PropertyValue<P>>& v) const noexcept {
             return v.value.getDependencies();

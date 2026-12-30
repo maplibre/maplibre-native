@@ -50,6 +50,11 @@ void RenderBackgroundLayer::transition(const TransitionParameters& parameters) {
     styleDependencies = unevaluated.getDependencies();
 }
 
+void RenderBackgroundLayer::transitionGlobalState(const TransitionParameters& parameters,
+                                                  const GlobalStateChange& change) {
+    unevaluated = impl_cast(baseImpl).paint.transitionedGlobalState(parameters, change, std::move(unevaluated));
+}
+
 void RenderBackgroundLayer::evaluate(const PropertyEvaluationParameters& parameters) {
     const auto previousProperties = staticImmutableCast<BackgroundLayerProperties>(evaluatedProperties);
     auto evaluated = unevaluated.evaluate(parameters, previousProperties->evaluated);

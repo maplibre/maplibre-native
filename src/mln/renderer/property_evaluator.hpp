@@ -15,6 +15,13 @@ public:
         : parameters(parameters_),
           defaultValue(std::move(defaultValue_)) {}
 
+    const PropertyEvaluationParameters& getParameters() const noexcept { return parameters; }
+
+    /// The same evaluator over other parameters, such as those of an earlier global state.
+    PropertyEvaluator rebind(const PropertyEvaluationParameters& other) const {
+        return PropertyEvaluator(other, defaultValue);
+    }
+
     T operator()(const style::Undefined&) const { return defaultValue; }
     T operator()(const T& constant) const { return constant; }
     T operator()(const style::PropertyExpression<T>& fn) const {
