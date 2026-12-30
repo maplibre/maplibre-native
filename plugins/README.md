@@ -37,7 +37,10 @@ node plugins/tools/generate.ts
 
 A plugin is released on its own, as `plugin-<id>-v<version>`, by the `plugin-release` workflow. Its inputs are the
 plugin, its version and, for each platform to release, the SDK release that the wrapper is built for. The plugin API
-keeps no ABI between SDK releases yet, so a plugin is known to work only with those releases.
+keeps no ABI between SDK releases yet, so a plugin is known to work only with those releases. The release also holds
+`<Product>Plugin-v<version>-LICENSE.md`, such as `GltfLayerPlugin-v<version>-LICENSE.md`, the licenses of the plugin and
+of the libraries that it carries, which `plugins/tools/plugin-license.sh` writes. The workflow publishes the release
+once every asset is uploaded.
 
 On Android the release holds the wrapper as an AAR, such as `GltfLayerPlugin-android-v<version>.aar`, built against the
 SDK release from Maven Central. The AAR declares no dependency on the SDK: an app adds it next to an SDK flavor with the

@@ -4,6 +4,7 @@ name: plugin-release
 # release is given. The Android wrapper is built against that release of the SDK with the plugin API from Maven Central,
 # and the iOS wrapper only with the plugin API header of that release. The plugin API keeps no ABI between SDK releases
 # yet, so the release notes name the SDK releases that the plugin is known to work with.
+# The release is published once every asset is uploaded.
 on:
   workflow_dispatch:
     inputs:
@@ -55,6 +56,17 @@ jobs:
           bash .github/scripts/plugin-release.sh notes "$PLUGIN" "$VERSION" "$ANDROID_SDK_VERSION" "$IOS_SDK_VERSION" \
             > release_notes.md
 
+      # The licenses of the libraries that the plugin carries, in its submodules and in vendor/rapidjson.
+      - name: Check out the plugin libraries
+        run: git submodule update --init --depth 1 vendor/rapidjson "plugins/plugins/$PLUGIN"
+
+      - name: Write the license
+        env:
+          LICENSE: build/release-assets/${{ steps.prepare.outputs.product }}Plugin-v${{ inputs.version }}-LICENSE.md
+        run: |
+          mkdir -p "$(dirname "$LICENSE")"
+          bash plugins/tools/plugin-license.sh "$PLUGIN" > "$LICENSE"
+
       - name: Create tag if it does not exist
         env:
           TAG: ${{ steps.prepare.outputs.tag }}
@@ -68,6 +80,8 @@ jobs:
           body_path: release_notes.md
           draft: true
           prerelease: ${{ steps.prepare.outputs.prerelease }}
+          fail_on_unmatched_files: true
+          files: build/release-assets/${{ steps.prepare.outputs.product }}Plugin-v${{ inputs.version }}-LICENSE.md
 
   plugin-build-android:
     needs: plugin-create-release
@@ -126,3 +140,16 @@ jobs:
           fail_on_unmatched_files: true
           draft: true
           files: ${{ env.ASSET }}
+
+  plugin-publish-release:
+    needs: [plugin-create-release, plugin-build-android, plugin-build-ios]
+    # A platform without an SDK version skips its build job, which must not keep the release a draft.
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Publish release (remove draft)
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ needs.plugin-create-release.outputs.tag }}
+          name: ${{ needs.plugin-create-release.outputs.tag }}
+          draft: false

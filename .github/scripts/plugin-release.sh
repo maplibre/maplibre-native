@@ -66,7 +66,8 @@ notes() {
   product=$(product "$plugin")
   cat << EOF
 The \`$plugin\` plugin, version $version, built from $(git rev-parse HEAD). The plugin API keeps no ABI between SDK
-releases yet, so use the SDK release that each platform names.
+releases yet, so use the SDK release that each platform names. \`${product}Plugin-v$version-LICENSE.md\` holds the
+licenses of the plugin and of the libraries that it carries.
 EOF
   if [[ -n $android_sdk_version ]]; then
     cat << EOF
