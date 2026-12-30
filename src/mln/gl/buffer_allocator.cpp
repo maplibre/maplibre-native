@@ -185,7 +185,7 @@ public:
             }
 
             refs.emplace_back(bufObj, bufferIndex, bufPtr, size_);
-            occupancyBytes += size_;
+            occupancyBytes += occupancyCost(size_);
             return &refs.back();
         }
 
@@ -208,8 +208,19 @@ public:
 #endif
             bufObj->setOwner(nullptr);
 
-            assert(occupancyBytes >= bufObj->getSize());
-            occupancyBytes -= bufObj->getSize();
+            const auto cost = occupancyCost(bufObj->getSize());
+            assert(occupancyBytes >= cost);
+            occupancyBytes -= cost;
+        }
+
+        /// @brief The amount of page space one allocation actually consumes.
+        /// @note write() advances `pointer` by the GL-aligned size, so occupancy has to be
+        /// accounted in the same currency for it to be comparable against FragmentedOccupancyLevel.
+        /// @param size_ Size of the allocated region
+        /// @return Aligned size of the allocated region
+        size_t occupancyCost(size_t size_) const noexcept {
+            const auto alignment = allocator.sharedBufferAlignment;
+            return alignment ? align(size_, alignment) : size_;
         }
 
         // Align a pointer on a set block size
