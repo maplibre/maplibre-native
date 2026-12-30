@@ -1,0 +1,155 @@
+name: plugin-release
+
+# Releases one plugin of plugins/plugins on its own, with the tag plugin-<plugin>-v<version>, for the platforms whose SDK
+# release is given. The Android wrapper is built against that release of the SDK with the plugin API from Maven Central,
+# and the iOS wrapper only with the plugin API header of that release. The plugin API keeps no ABI between SDK releases
+# yet, so the release notes name the SDK releases that the plugin is known to work with.
+# The release is published once every asset is uploaded.
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "The plugin, a directory in plugins/plugins, such as gltf-layer"
+        required: true
+        type: string
+      version:
+        description: "The version of the plugin, such as 1.0.0"
+        required: true
+        type: string
+      android_sdk_version:
+        description: "The MapLibre Android release to build the Android wrapper against, such as 13.9.0. Empty: no Android wrapper"
+        required: false
+        type: string
+      ios_sdk_version:
+        description: "The MapLibre iOS release to build the iOS wrapper for, such as 7.2.0. Empty: no iOS wrapper"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  PLUGIN: ${{ inputs.plugin }}
+  VERSION: ${{ inputs.version }}
+  ANDROID_SDK_VERSION: ${{ inputs.android_sdk_version }}
+  IOS_SDK_VERSION: ${{ inputs.ios_sdk_version }}
+
+jobs:
+  plugin-create-release:
+    runs-on: ubuntu-26.04
+    outputs:
+      tag: ${{ steps.prepare.outputs.tag }}
+      product: ${{ steps.prepare.outputs.product }}
+      android: ${{ steps.prepare.outputs.android }}
+      ios: ${{ steps.prepare.outputs.ios }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate the inputs
+        id: prepare
+        run: |
+          bash .github/scripts/plugin-release.sh prepare "$PLUGIN" "$VERSION" "$ANDROID_SDK_VERSION" "$IOS_SDK_VERSION" \
+            >> "$GITHUB_OUTPUT"
+
+      - name: Write the release notes
+        run: |
+          bash .github/scripts/plugin-release.sh notes "$PLUGIN" "$VERSION" "$ANDROID_SDK_VERSION" "$IOS_SDK_VERSION" \
+            > release_notes.md
+
+      # The licenses of the libraries that the plugin carries, in its submodules and in vendor/rapidjson.
+      - name: Check out the plugin libraries
+        run: git submodule update --init --depth 1 vendor/rapidjson "plugins/plugins/$PLUGIN"
+
+      - name: Write the license
+        env:
+          LICENSE: build/release-assets/${{ steps.prepare.outputs.product }}Plugin-v${{ inputs.version }}-LICENSE.md
+        run: |
+          mkdir -p "$(dirname "$LICENSE")"
+          bash plugins/tools/plugin-license.sh "$PLUGIN" > "$LICENSE"
+
+      - name: Create tag if it does not exist
+        env:
+          TAG: ${{ steps.prepare.outputs.tag }}
+        run: .github/scripts/ensure-tag.sh "$TAG" "$GITHUB_SHA"
+
+      - name: Create release (draft)
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ steps.prepare.outputs.tag }}
+          name: ${{ steps.prepare.outputs.tag }}
+          body_path: release_notes.md
+          draft: true
+          prerelease: ${{ steps.prepare.outputs.prerelease }}
+          fail_on_unmatched_files: true
+          files: build/release-assets/${{ steps.prepare.outputs.product }}Plugin-v${{ inputs.version }}-LICENSE.md
+
+  plugin-build-android:
+    needs: plugin-create-release
+    if: needs.plugin-create-release.outputs.android == 'true'
+    runs-on: ubuntu-26.04
+    env:
+      TAG: ${{ needs.plugin-create-release.outputs.tag }}
+      ASSET: build/release-assets/${{ needs.plugin-create-release.outputs.product }}Plugin-android-v${{ inputs.version }}.aar
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The submodules of the plugin, such as tinygltf, and the libraries of the repository that a plugin may use, see
+      # plugins/tools/generate.ts
+      - name: Check out the plugin libraries
+        run: git submodule update --init --depth 1 vendor/rapidjson "plugins/plugins/$PLUGIN"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Build the AAR
+        run: bash plugins/tools/build-android-aar.sh "$PLUGIN" "$ANDROID_SDK_VERSION" "$ASSET"
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ env.TAG }}
+          fail_on_unmatched_files: true
+          draft: true
+          files: ${{ env.ASSET }}
+
+  plugin-build-ios:
+    needs: plugin-create-release
+    if: needs.plugin-create-release.outputs.ios == 'true'
+    runs-on: macos-26
+    env:
+      TAG: ${{ needs.plugin-create-release.outputs.tag }}
+      ASSET: build/release-assets/${{ needs.plugin-create-release.outputs.product }}Plugin-ios-v${{ inputs.version }}.xcframework.zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+
+      # The script compares the plugin API header with the one of the SDK release.
+      - name: Fetch the iOS release tag
+        run: git fetch --depth 1 origin tag "ios-v$IOS_SDK_VERSION"
+
+      - name: Build the XCFramework
+        run: bash plugins/tools/build-ios-xcframework.sh "$PLUGIN" "$IOS_SDK_VERSION" "$ASSET"
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ env.TAG }}
+          fail_on_unmatched_files: true
+          draft: true
+          files: ${{ env.ASSET }}
+
+  plugin-publish-release:
+    needs: [plugin-create-release, plugin-build-android, plugin-build-ios]
+    # A platform without an SDK version skips its build job, which must not keep the release a draft.
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Publish release (remove draft)
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ needs.plugin-create-release.outputs.tag }}
+          name: ${{ needs.plugin-create-release.outputs.tag }}
+          draft: false
