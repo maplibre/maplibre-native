@@ -33,6 +33,18 @@ TEST(DEMData, ConstructorTerrarium) {
     EXPECT_EQ(demdata.getImage()->bytes(), size_t(18 * 18 * 4));
 };
 
+TEST(DEMData, UnpackVectorForEncoding) {
+    const std::array<float, 4> mapbox = {{6553.6f, 25.6f, 0.1f, 10000.0f}};
+    const std::array<float, 4> terrarium = {{256.0f, 1.0f, 1.0f / 256.0f, 32768.0f}};
+
+    EXPECT_EQ(DEMData::getUnpackVector(Tileset::RasterEncoding::Mapbox), mapbox);
+    EXPECT_EQ(DEMData::getUnpackVector(Tileset::RasterEncoding::Terrarium), terrarium);
+
+    PremultipliedImage image = fakeImage({16, 16});
+    DEMData demdata(image, Tileset::RasterEncoding::Terrarium);
+    EXPECT_EQ(demdata.getUnpackVector(), terrarium);
+};
+
 TEST(DEMData, InitialBackfill) {
     PremultipliedImage image1 = fakeImage({4, 4});
     DEMData dem1(image1, Tileset::RasterEncoding::Mapbox);
