@@ -1,0 +1,68 @@
+{
+  "version": 8,
+  "metadata": {
+    "test": {
+      "width": 256,
+      "height": 256
+    }
+  },
+  "center": [0.005, 0],
+  "zoom": 15,
+  "pitch": 50,
+  "sources": {
+    "buildings": {
+      "type": "geojson",
+      "buffer": 0,
+      "data": {
+        "type": "FeatureCollection",
+        "features": [
+          {
+            "type": "Feature",
+            "properties": { "color": "#e45723" },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [[
+                [0.0032, 0.0003],
+                [0.0068, 0.0003],
+                [0.0068, 0.0018],
+                [0.0032, 0.0018],
+                [0.0032, 0.0003]
+              ]]
+            }
+          },
+          {
+            "type": "Feature",
+            "properties": { "color": "#2454c6" },
+            "geometry": {
+              "type": "Polygon",
+              "coordinates": [[
+                [0.0038, -0.0018],
+                [0.0062, -0.0018],
+                [0.0062, -0.0003],
+                [0.0038, -0.0003],
+                [0.0038, -0.0018]
+              ]]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "background",
+      "type": "background",
+      "paint": { "background-color": "white" }
+    },
+    {
+      "id": "buildings",
+      "type": "fill-extrusion",
+      "source": "buildings",
+      "paint": {
+        "fill-extrusion-color": ["get", "color"],
+        "fill-extrusion-height": 180,
+        "fill-extrusion-opacity": 0.65
+      }
+    }
+  ]
+}
