@@ -22,14 +22,32 @@ GeoJSONTile::GeoJSONTile(const OverscaledTileID& overscaledTileID,
 void GeoJSONTile::updateData(std::shared_ptr<style::GeoJSONData> data_, bool needsRelayout, bool runSynchronously) {
     MLN_TRACE_FUNC();
 
-    assert(data_);
+    const auto request = ++tileDataRequest;
     data = std::move(data_);
-    if (needsRelayout) reset();
+    if (!data) {
+        awaitingTileData = false;
+        if (workerNeedsData) {
+            // Complete the layout with the last rendered features, or an empty tile
+            // if the first request was cancelled before it rendered.
+            const auto* renderedData = getData();
+            workerNeedsData = false;
+            setData(renderedData ? renderedData->clone() : nullptr);
+        }
+        return;
+    }
+
+    if (needsRelayout) {
+        reset();
+        workerNeedsData = true;
+    }
+    // An older layout can finish while the new tile data is still being fetched.
+    awaitingTileData = true;
     data->getTile(
         id.canonical,
-        [this, self = weakFactory.makeWeakPtr(), capturedData = data.get()](TileFeatures features) {
-            // If the data has changed, a new request is being processed, ignore this one
-            if (auto guard = self.lock(); self && data.get() == capturedData) {
+        [this, self = weakFactory.makeWeakPtr(), request](TileFeatures features) {
+            if (auto guard = self.lock(); self && tileDataRequest == request) {
+                awaitingTileData = false;
+                workerNeedsData = false;
                 setData(std::make_unique<GeoJSONTileData>(std::move(features)));
             }
         },
