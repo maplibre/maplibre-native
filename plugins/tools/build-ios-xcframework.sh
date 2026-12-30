@@ -36,6 +36,12 @@ if ! git diff --quiet "$tag" -- include/mln/plugin/plugin_api.h; then
   exit 1
 fi
 
+# The licenses of MapLibre and of the libraries that the plugin carries, as LICENSE.md, as in MapLibre's own zips.
+# Written first, as it fails when a library is not checked out.
+licenses=$(mktemp -d)
+trap 'rm -rf "$licenses"' EXIT
+bash plugins/tools/plugin-license.sh "$plugin" > "$licenses/LICENSE.md"
+
 flags=(--compilation_mode=opt --//:renderer=metal --//:plugins=true)
 target=$(bazel query "${flags[@]}" "kind(apple_static_xcframework, //plugins/ios/$plugin:all)")
 # The same flags as MapLibre.static, so that the application's dSYM covers the plugin.
@@ -43,5 +49,5 @@ bazel build "${flags[@]}" --copt=-g --copt=-Oz --strip=never "$target"
 mkdir -p "$(dirname "$output")"
 cp "$(bazel info --compilation_mode=opt bazel-bin)/plugins/ios/$plugin/${target#*:}.xcframework.zip" "$output"
 chmod +w "$output"
-zip -q "$output" LICENSE.md
+(cd "$licenses" && zip -q "$output" LICENSE.md)
 echo "$output"
