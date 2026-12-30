@@ -10,6 +10,15 @@ using namespace mln;
 using namespace mln::style;
 using namespace mln::style::conversion;
 
+TEST(StyleConversion, ColorArrayAcceptsColorExpression) {
+    Error error;
+    const auto value = convertJSON<PropertyValue<std::vector<Color>>>(
+        R"(["interpolate", ["linear"], ["zoom"], 0, "black", 10, "white"])", error, false, false);
+    ASSERT_TRUE(value) << error.message;
+    ASSERT_TRUE(value->isExpression());
+    EXPECT_EQ(std::vector<Color>{Color::white()}, value->asExpression().evaluate(10));
+}
+
 TEST(StyleConversion, PropertyValue) {
     // PropertyValue<T> accepts a constant expression:
     // https://github.com/mapbox/mapbox-gl-native/issues/11940
