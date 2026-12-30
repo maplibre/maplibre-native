@@ -87,7 +87,6 @@ jobs:
     permissions:
       id-token: write         # needed for AWS
       contents: write         # allow making a release
-      actions: write          # for triggering ios-release-cocoapods.yml
       issues: write           # for notify-release-on-prs.ts
     runs-on: ubuntu-26.04
     needs: ios-build
@@ -173,12 +172,6 @@ jobs:
 
       - run: npm install
         working-directory: .
-
-      - name: Release (CocoaPods)
-        shell: bash -leo pipefail {0}  # so pod is found
-        run: gh workflow run ios-release-cocoapods.yml --field version=${{ env.version }}
-        env:
-         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish release (remove draft)
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
