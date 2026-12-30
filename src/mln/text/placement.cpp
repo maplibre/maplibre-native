@@ -254,8 +254,11 @@ void Placement::placeSymbolBucket(const BucketPlacementData& params, std::set<ui
         }
     }
 
-    // Prevent a flickering issue when a symbol is moved.
-    symbolBucket.justReloaded = false;
+    // Prevent a flickering issue when a symbol is moved. Sort key ranges of a
+    // bucket are placed in order, so consume the reload state only after the last range.
+    if (!params.sortKeyRange || params.sortKeyRange->end == symbolBucket.symbolInstances.size()) {
+        symbolBucket.justReloaded = false;
+    }
 
     // As long as this placement lives, we have to hold onto this bucket's
     // matching FeatureIndex/data for querying purposes
