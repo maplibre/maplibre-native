@@ -35,10 +35,18 @@ changing a `plugin.json` or `plugins/tools/templates`, run
 node plugins/tools/generate.ts
 ```
 
-An Android release also publishes each Android wrapper as an AAR, such as `GltfLayerPlugin-android-v<version>.aar`. The
-AAR declares no dependency on the SDK: an app adds it next to an SDK flavor with the plugin API of the same release, such
-as `org.maplibre.gl:android-sdk-opengl-with-plugin-api`, and registers the plugin with `GltfLayerPlugin.register()` after
-`MapLibre.getInstance()`. Build one with `./gradlew :gltf-layer:assembleRelease` in `plugins/demo/android`.
+A plugin is released on its own, as `plugin-<id>-v<version>`, by the `plugin-release` workflow. Its inputs are the
+plugin, its version and the Android SDK release that the Android wrapper is built against. The release holds the
+wrapper as an AAR, such as `GltfLayerPlugin-android-v<version>.aar`. The AAR declares no dependency on the SDK: an app
+adds it next to an SDK flavor with the plugin API of that release, such as
+`org.maplibre.gl:android-sdk-opengl-with-plugin-api`, and registers the plugin with `GltfLayerPlugin.register()` after
+`MapLibre.getInstance()`. The plugin API keeps no ABI between SDK releases yet, so a plugin is known to work only with
+the release it was built against. Build the AAR locally, after `git submodule update --init vendor/rapidjson
+plugins/plugins/<id>`, with
+
+```sh
+bash plugins/tools/build-android-aar.sh gltf-layer 13.9.0 build/GltfLayerPlugin.aar
+```
 
 `plugins/demo/android` and `plugins/demo/ios` are demo apps. They list their demos themselves and register the plugins
 through their wrappers. Build the iOS app with

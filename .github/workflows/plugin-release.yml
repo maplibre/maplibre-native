@@ -1,0 +1,127 @@
+name: plugin-release
+
+# Releases one plugin of plugins/plugins on its own, with the tag plugin-<plugin>-v<version>. The Android wrapper is
+# built against a release of the SDK with the plugin API from Maven Central, which the release notes name. The plugin
+# API keeps no ABI between SDK releases yet, so a plugin is known to work only with the SDK release it was built against.
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: "The plugin, a directory in plugins/plugins, such as gltf-layer"
+        required: true
+        type: string
+      version:
+        description: "The version of the plugin, such as 1.0.0"
+        required: true
+        type: string
+      android_sdk_version:
+        description: "The MapLibre Android release to build the Android wrapper against, such as 13.9.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  PLUGIN: ${{ inputs.plugin }}
+  VERSION: ${{ inputs.version }}
+  ANDROID_SDK_VERSION: ${{ inputs.android_sdk_version }}
+
+jobs:
+  plugin-create-release:
+    runs-on: ubuntu-26.04
+    outputs:
+      tag: ${{ steps.prepare.outputs.tag }}
+      android: ${{ steps.prepare.outputs.android }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate the inputs
+        id: prepare
+        run: |
+          if [[ ! "$PLUGIN" =~ ^[a-z][a-z0-9]*(-[a-z0-9]+)*$ || ! -f "plugins/plugins/$PLUGIN/plugin.json" ]]; then
+            echo "::error::$PLUGIN is not a plugin in plugins/plugins"
+            exit 1
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-pre.*)?$ ]]; then
+            echo "::error::Invalid version '$VERSION'. Expected: X.Y.Z or X.Y.Z-pre*"
+            exit 1
+          fi
+          if [[ ! "$ANDROID_SDK_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid Android SDK version '$ANDROID_SDK_VERSION'. Expected: X.Y.Z"
+            exit 1
+          fi
+          if [[ -f "plugins/android/$PLUGIN/build.gradle.kts" ]]; then android=true; else android=false; fi
+          if [[ $android == false ]]; then
+            echo "::error::$PLUGIN has no wrapper for a platform that this workflow releases"
+            exit 1
+          fi
+          {
+            echo "tag=plugin-$PLUGIN-v$VERSION"
+            echo "android=$android"
+          } >> "$GITHUB_OUTPUT"
+          if [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then prerelease=false; else prerelease=true; fi
+          echo "prerelease=$prerelease" >> "$GITHUB_ENV"
+
+      - name: Write the release notes
+        env:
+          TAG: ${{ steps.prepare.outputs.tag }}
+        run: |
+          product=$(sed -E 's/(^|-)([a-z])/\U\2/g' <<< "$PLUGIN")
+          cat > release_notes.md << EOF
+          The \`$PLUGIN\` plugin, version $VERSION, built from $GITHUB_SHA.
+
+          ### Android
+
+          \`${product}Plugin-android-v$VERSION.aar\` is built against MapLibre Android $ANDROID_SDK_VERSION. Add it next to
+          an SDK flavor with the plugin API of that release, such as
+          \`org.maplibre.gl:android-sdk-opengl-with-plugin-api:$ANDROID_SDK_VERSION\`, and call
+          \`${product}Plugin.register()\` after \`MapLibre.getInstance()\`. The plugin API keeps no ABI between SDK
+          releases yet, so use that release of the SDK.
+          EOF
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+
+      - name: Create tag if it does not exist
+        run: .github/scripts/ensure-tag.sh "$TAG" "$GITHUB_SHA"
+
+      - name: Create release (draft)
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ env.TAG }}
+          name: ${{ env.TAG }}
+          body_path: release_notes.md
+          draft: true
+          prerelease: ${{ env.prerelease }}
+
+  plugin-build-android:
+    needs: plugin-create-release
+    if: needs.plugin-create-release.outputs.android == 'true'
+    runs-on: ubuntu-26.04
+    env:
+      TAG: ${{ needs.plugin-create-release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The submodules of the plugin, such as tinygltf, and the libraries of the repository that a plugin may use, see
+      # plugins/tools/generate.ts
+      - name: Check out the plugin libraries
+        run: git submodule update --init --depth 1 vendor/rapidjson "plugins/plugins/$PLUGIN"
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Build the AAR
+        run: |
+          product=$(sed -E 's/(^|-)([a-z])/\U\2/g' <<< "$PLUGIN")
+          bash plugins/tools/build-android-aar.sh "$PLUGIN" "$ANDROID_SDK_VERSION" \
+            "build/release-assets/${product}Plugin-android-v$VERSION.aar"
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ env.TAG }}
+          fail_on_unmatched_files: true
+          draft: true
+          files: build/release-assets/*
