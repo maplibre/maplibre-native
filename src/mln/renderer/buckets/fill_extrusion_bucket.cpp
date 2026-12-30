@@ -77,7 +77,10 @@ void FillExtrusionBucket::addFeature(const GeometryTileFeature& feature,
                                      const PatternLayerMap& patternDependencies,
                                      std::size_t index,
                                      const CanonicalTileID& canonical) {
-    double roundedCornerDistance = layout.get<FillExtrusionRoundedCornerDistance>();
+    const double roundedCornerDistanceInMeters = layout.get<FillExtrusionRoundedCornerDistance>();
+    const double latitude = LatLngBounds(canonical).center().latitude();
+    const double tileUnitsPerMeter = Projection::getTileUnitsPerMeterAtLatitude(latitude, canonical.z);
+    const double roundedCornerDistance = roundedCornerDistanceInMeters * tileUnitsPerMeter;
 
     const auto vertexOffset = vertices.elements();
 

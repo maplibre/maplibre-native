@@ -21,12 +21,12 @@ enum {
 
 struct alignas(16) FillDrawableUBO {
     /*  0 */ float4x4 matrix;
+    /* 64 */ float rounded_corner_distance;
 
     // Interpolations
-    /* 64 */ float color_t;
-    /* 68 */ float opacity_t;
-    /* 72 */ float pad1;
-    /* 76 */ float pad2;
+    /* 68 */ float color_t;
+    /* 72 */ float opacity_t;
+    /* 76 */ float pad1;
     /* 80 */
 };
 static_assert(sizeof(FillDrawableUBO) == 5 * 16, "wrong size");
@@ -54,15 +54,15 @@ struct alignas(16) FillPatternDrawableUBO {
     /* 64 */ float2 pixel_coord_upper;
     /* 72 */ float2 pixel_coord_lower;
     /* 80 */ float tile_ratio;
+    /* 84 */ float rounded_corner_distance;
 
     // Interpolations
-    /* 84 */ float pattern_from_t;
-    /* 88 */ float pattern_to_t;
-    /* 92 */ float opacity_t;
-    /* 96 */ float color_t;
-    /*100 */ float pad1;
-    /*104 */ float pad2;
-    /*108 */ float pad3;
+    /* 88 */ float pattern_from_t;
+    /* 92 */ float pattern_to_t;
+    /* 96 */ float opacity_t;
+    /*100 */ float color_t;
+    /*104 */ float pad1;
+    /*108 */ float pad2;
     /*112 */
 };
 static_assert(sizeof(FillPatternDrawableUBO) == 7 * 16, "wrong size");
@@ -126,16 +126,12 @@ struct alignas(16) FillEvaluatedPropsUBO {
     /*  0 */ float4 color;
     /* 16 */ float4 outline_color;
     /* 32 */ float opacity;
-    /* 36 */ float rounded_corner_distance;
-    /* 40 */ float fade;
-    /* 44 */ float from_scale;
-    /* 48 */ float to_scale;
-    /* 52 */ float pad1;
-    /* 56 */ float pad2;
-    /* 60 */ float pad3;
-    /* 64 */
+    /* 36 */ float fade;
+    /* 40 */ float from_scale;
+    /* 44 */ float to_scale;
+    /* 48 */
 };
-static_assert(sizeof(FillEvaluatedPropsUBO) == 4 * 16, "wrong size");
+static_assert(sizeof(FillEvaluatedPropsUBO) == 3 * 16, "wrong size");
 
 union FillDrawableUnionUBO {
     FillDrawableUBO fillDrawableUBO;
@@ -383,7 +379,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         bool enable_rounding = (vertx.triangle_indices[i] % 4) >> 1;
         invert_rounding = invert_rounding || (vertx.triangle_indices[i] % 2);
 
-        if (!enable_rounding || props.rounded_corner_distance <= 0.0) {
+        if (!enable_rounding || drawable.rounded_corner_distance <= 0.0) {
             triangle_vertex_pos[i] = float2(0.0);
             polygon_prev_vertex[i] = float2(0.0);
             polygon_next_vertex[i] = float2(0.0);
@@ -402,7 +398,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         triangle_vertex_radius[i] = computeRadius(polygon_prev_vertex[i],
                                                   triangle_vertex_pos[i],
                                                   polygon_next_vertex[i],
-                                                  props.rounded_corner_distance);
+                                                  drawable.rounded_corner_distance);
     }
 #endif
 
@@ -685,7 +681,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         bool enable_rounding = (vertx.triangle_indices[i] % 4) >> 1;
         invert_rounding = invert_rounding || (vertx.triangle_indices[i] % 2);
 
-        if (!enable_rounding || props.rounded_corner_distance <= 0.0) {
+        if (!enable_rounding || drawable.rounded_corner_distance <= 0.0) {
             triangle_vertex_pos[i] = float2(0.0);
             polygon_prev_vertex[i] = float2(0.0);
             polygon_next_vertex[i] = float2(0.0);
@@ -704,7 +700,7 @@ FragmentStage vertex vertexMain(thread const VertexStage vertx [[stage_in]],
         triangle_vertex_radius[i] = computeRadius(polygon_prev_vertex[i],
                                                   triangle_vertex_pos[i],
                                                   polygon_next_vertex[i],
-                                                  props.rounded_corner_distance);
+                                                  drawable.rounded_corner_distance);
     }
 #endif
 
