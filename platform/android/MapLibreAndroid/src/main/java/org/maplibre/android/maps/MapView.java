@@ -1660,7 +1660,9 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
 
   /**
    * The initial render callback waits for rendering to happen before making the map visible for end-users.
-   * We wait for the second DID_FINISH_RENDERING_FRAME map change event as the first will still show a black surface.
+   * We wait for the third frame that finishes after the style has loaded, as an earlier one can still show a black
+   * surface. The map renders only when something changes, and a map with nothing left to load can stop before that
+   * frame, so each earlier frame requests the next one.
    */
   private class InitialRenderCallback implements OnDidFinishRenderingFrameWithStatsListener {
 
@@ -1677,6 +1679,8 @@ public class MapView extends FrameLayout implements NativeMapView.ViewCallback {
         if (renderCount == 3) {
           MapView.this.setForeground(null);
           removeOnDidFinishRenderingFrameListener(this);
+        } else {
+          maplibreMap.triggerRepaint();
         }
       }
     }

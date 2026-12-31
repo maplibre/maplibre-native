@@ -1,5 +1,11 @@
 # Changelog MapLibre Native for Android
 
+## main
+
+### 🐞 Bug fixes
+
+- Show a map that has nothing left to load, such as one with an inline style without sources. It could stay covered by `MapLibreMapOptions.foregroundLoadColor()` until it was moved.
+
 ## 13.9.0
 
 ### ✨ Features and improvements
