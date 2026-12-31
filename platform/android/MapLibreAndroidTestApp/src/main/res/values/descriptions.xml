@@ -54,6 +54,7 @@
     <string name="description_feature_state">Toggle feature state and style features interactively</string>
     <string name="description_feature_state_vector">Toggle feature state on a vector tile source</string>
     <string name="description_simple_map">Shows a simple map</string>
+    <string name="description_cached_tile_fallback">Compares camera jumps with and without the cached tile fallback</string>
     <string name="description_map_change">Logs map change events to Logcat</string>
     <string name="description_visibility_map">Changes visibility of map and view parent</string>
     <string name="description_add_remove_markers">Change Symbol icon when zoom levels changes</string>
