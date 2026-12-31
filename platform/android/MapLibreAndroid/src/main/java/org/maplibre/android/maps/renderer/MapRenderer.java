@@ -68,6 +68,8 @@ public abstract class MapRenderer implements MapRendererScheduler {
               renderSurfaceOnTop, initCallback);
     }
 
+    // Read once, when the surface is created, so it is set only here, before that.
+    renderer.nativeSetAntialiasingSampleCount(options.getAntialiasingSampleCount());
     return renderer;
   }
 
@@ -181,6 +183,8 @@ public abstract class MapRenderer implements MapRendererScheduler {
   private native void nativeRender();
 
   private native void nativeSetSwapBehaviorFlush(boolean flush);
+
+  private native void nativeSetAntialiasingSampleCount(int sampleCount);
 
   private long timeElapsed;
 

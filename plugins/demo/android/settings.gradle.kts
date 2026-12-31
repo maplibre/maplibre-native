@@ -22,8 +22,11 @@ file("../../android").listFiles { module -> File(module, "build.gradle.kts").isF
     project(":${it.name}").projectDir = it
 }
 
-includeBuild("../../../platform/android") {
-    dependencySubstitution {
-        substitute(module("org.maplibre.gl:android-sdk")).using(project(":MapLibreAndroid"))
+// With -Pmaplibre.sdkVersion, build.gradle.kts takes the SDK from Maven Central instead.
+if (providers.gradleProperty("maplibre.sdkVersion").orNull == null) {
+    includeBuild("../../../platform/android") {
+        dependencySubstitution {
+            substitute(module("org.maplibre.gl:android-sdk")).using(project(":MapLibreAndroid"))
+        }
     }
 }

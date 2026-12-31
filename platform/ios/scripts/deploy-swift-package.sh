@@ -152,5 +152,3 @@ curl -v -X POST \
     -d "{\"tag_name\":\"${PUBLISH_VERSION}\"}"
 
 step "Finished deploying ${PUBLISH_VERSION} in $(($SECONDS / 60)) minutes and $(($SECONDS % 60)) seconds"
-
-pod trunk push MapLibre.podspec

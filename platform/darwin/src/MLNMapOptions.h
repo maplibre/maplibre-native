@@ -42,6 +42,26 @@ MLN_EXPORT
  */
 @property (nonatomic) bool fastPFOREnabled;
 
+/**
+ The number of samples per pixel used to anti-alias the edges of the map's geometry, such as
+ fill extrusions and model layers, with multisampling. Defaults to `1`, which disables
+ multisampling.
+
+ A count the device does not support falls back to the highest supported count below it. Only the
+ Metal renderer on iOS honors it; macOS ignores it for now. Multisampling costs memory and GPU time
+ in proportion to the count, so measure before enabling it.
+ */
+@property (nonatomic) NSUInteger antialiasingSampleCount;
+
+/**
+    Enable reporting of rendered feature IDs and bounds through frame statistics. Defaults to `NO`.
+
+    This option sets the initial value of `MLNMapView.captureRenderedFeatureInfo`.
+ */
+@property (nonatomic) bool featureInfoEnabled __attribute__((deprecated(
+    "Set MLNMapView.captureRenderedFeatureInfo instead, which can be switched on and off at any "
+    "time.")));
+
 @end
 
 NS_ASSUME_NONNULL_END

@@ -25,6 +25,9 @@ if [ -z "$(git config user.email)" ]; then
   git config user.email "team@maplibre.org"
 fi
 
+# A CI checkout does not have the tags
+git fetch origin tag "$tag" 2>/dev/null || true
+
 if git rev-parse "$tag" >/dev/null 2>&1; then
   tag_sha=$(git rev-parse "$tag^{commit}")
   if [ "$tag_sha" = "$commit_sha" ]; then

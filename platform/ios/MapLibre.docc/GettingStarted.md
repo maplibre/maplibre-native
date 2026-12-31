@@ -8,7 +8,7 @@ Create a new (SwiftUI) iOS project with Xcode. Go to *File > New > Project...*.
 
 ## Add MapLibre Native as a dependency
 
-MapLibre Native for iOS is available on [Cocoapods](https://cocoapods.org) and on the [Swift Package Index](https://swiftpackageindex.com/maplibre/maplibre-gl-native-distribution) (for use with the Swift Package Manager). However, for this guide we will add the MapLibre Native as a package dependency directly.
+MapLibre Native for iOS is available on the [Swift Package Index](https://swiftpackageindex.com/maplibre/maplibre-gl-native-distribution) (for use with the Swift Package Manager). However, for this guide we will add the MapLibre Native as a package dependency directly.
 
 In Xcode, right click your project and select "Add Package Dependencies...":
 

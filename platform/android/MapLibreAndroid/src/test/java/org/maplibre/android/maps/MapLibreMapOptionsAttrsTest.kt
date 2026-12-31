@@ -76,6 +76,20 @@ class MapLibreMapOptionsAttrsTest : BaseTest() {
         }
     }
 
+    @Test
+    @Suppress("DEPRECATION")
+    fun featureInfoEnabled() {
+        every {
+            typedArray.getBoolean(R.styleable.maplibre_MapView_maplibre_featureInfoEnabled, false)
+        }.returns(true)
+
+        val options = MapLibreMapOptions.createFromAttributes(options, context, typedArray)
+
+        verify(exactly = 1) {
+            options.featureInfoEnabled(true)
+        }
+    }
+
     private fun mockEnableLocalIdeograph(enabled: Boolean) {
         every {
             typedArray.getBoolean(R.styleable.maplibre_MapView_maplibre_localIdeographEnabled, true)
