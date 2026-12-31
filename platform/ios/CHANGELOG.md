@@ -7,13 +7,30 @@ MapLibre welcomes participation and contributions from everyone. Please read [`M
 ### Features
 
 - Add `MLNMapView.cachedTileFallbackEnabled`: while a tile is loading, the map draws the tiles closest in zoom that are already in the in-memory tile cache for the same area, so a camera jump to a place or zoom seen before shows no empty areas. Cached child tiles are drawn up to `cachedTileFallbackMaxChildZoomDelta` levels below (default 2), over the nearest cached parent tile up to `cachedTileFallbackMaxParentZoomDelta` levels above (default all). No network requests are made for them. Off by default; `MLNSource.cachedTileFallbackEnabled` overrides it per source ([#5125](https://github.com/maplibre/maplibre-native/pull/5125)).
+
+## 7.2.0
+
+### Plugin API
+
+- A layer type can declare layout properties that are resource URLs, also as feature expressions such as `["get", "model_url"]`. The map loads the files that a tile's features name as dependencies of the tile, and passes the plugin the handle it created from each file ([#5060](https://github.com/maplibre/maplibre-native/pull/5060)).
+
+### Features
+
+- Capture rendered feature info with `MLNMapView.captureRenderedFeatureInfo`, which can be switched on and off at any time, and choose which source properties of the captured features are kept with `captureRenderedFeatureProperties`. A change applies only to tiles loaded after it. `MLNMapOptions.featureInfoEnabled` and its Interface Builder attribute are deprecated: they set the initial value of `captureRenderedFeatureInfo` ([#5183](https://github.com/maplibre/maplibre-native/pull/5183), [#5317](https://github.com/maplibre/maplibre-native/pull/5317)).
+- Add `MLNMapOptions.antialiasingSampleCount`, which anti-aliases the edges of the map's geometry, such as fill extrusions and model layers, with multisampling. The Metal renderer honors it, falling back to the highest sample count the device supports. Defaults to 1, which disables it ([#5306](https://github.com/maplibre/maplibre-native/pull/5306)).
 - Add `MLNPluginTypeStyleLayer` for layers of a type that a plugin registers through the C plugin API, such as `gltf`. `MLNStyle` returns one for such a layer from the style JSON, and `-initWithIdentifier:type:source:error:` creates one to add at runtime. Set its properties by their style-spec names with `-setValue:forStyleProperty:error:`. Errors are reported with the new `MLNErrorCodeInvalidStyleLayer` ([#5287](https://github.com/maplibre/maplibre-native/pull/5287)).
+- Add `oklch()` colors and the `interpolate-oklch` expression, from maplibre-style-spec v26.7.0 ([#4970](https://github.com/maplibre/maplibre-native/pull/4970)).
+- Performance improvements: an offscreen pass, such as for a heatmap layer or a hillshade tile, no longer blocks the render thread until the GPU has finished it ([#5054](https://github.com/maplibre/maplibre-native/pull/5054)); and a cached tile lookup whose request was cancelled no longer reads the cache database, so the tiles that are still needed load sooner while panning fast ([#5101](https://github.com/maplibre/maplibre-native/pull/5101)).
+
+### Bug fixes
+
+- Fix a crash on a worker thread in `mtl::Texture2D::updateSamplerConfiguration()` while the map loads its first tiles ([#4969](https://github.com/maplibre/maplibre-native/pull/4969)).
+- `number-format` applies `min-fraction-digits` and `max-fraction-digits` to currencies, as MapLibre GL JS does: `["number-format", 12.3, {"locale": "en-US", "currency": "USD", "max-fraction-digits": 0}]` shows `$12` instead of `$12.30`. An omitted limit keeps the currency's own digits ([#4744](https://github.com/maplibre/maplibre-native/pull/4744), [#4986](https://github.com/maplibre/maplibre-native/pull/4986)).
 
 ## 7.1.0
 
 ### Features
 
-- Enable rendered feature capture with `MLNMapView.captureRenderedFeatureInfo` and choose which source properties are kept with `captureRenderedFeatureProperties`. `MLNMapOptions.featureInfoEnabled` and the Interface Builder attribute are removed. A change applies only to tiles loaded after it.
 - Add `MLNFillStyleLayer.fillRoundedCornerDistance` for the new `fill-rounded-corner-distance` paint property, which rounds the corners of fill polygons: the given distance in meters on each side of a corner is cut off and replaced by a curve. A fill layer that uses it can take up to twice as much memory ([#4670](https://github.com/maplibre/maplibre-native/pull/4670)).
 - Add `MLNSource.isVolatile`: a source whose tiles are never written to the ambient cache on disk, as `Source.setVolatile()` on Android ([#4843](https://github.com/maplibre/maplibre-native/issues/4843)).
 - Make symbol guard checks opt-in, so symbol-dense tiles load faster. To keep them, set the environment variable `MLN_SYMBOL_GUARDS=1` before the first map loads ([#4871](https://github.com/maplibre/maplibre-native/pull/4871)).
