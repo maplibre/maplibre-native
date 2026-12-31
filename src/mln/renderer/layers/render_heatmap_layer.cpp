@@ -186,7 +186,7 @@ void RenderHeatmapLayer::update(gfx::ShaderRegistry& shaders,
 
     // Set up a render target
     if (!renderTarget) {
-        renderTarget = context.createRenderTarget(size, gfx::TextureChannelDataType::HalfFloat);
+        renderTarget = context.createRenderTarget(size, gfx::TextureChannelDataType::HalfFloat, /*depthStencil=*/false);
         if (!renderTarget) {
             return;
         }

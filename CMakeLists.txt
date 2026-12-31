@@ -222,6 +222,8 @@ list(APPEND SRC_FILES
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/heatmap_texture_layer_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/hillshade_layer_tweaker.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/hillshade_layer_tweaker.hpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/layer_composite_tweaker.cpp
+    ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/layer_composite_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/hillshade_prepare_layer_tweaker.cpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/hillshade_prepare_layer_tweaker.hpp
     ${PROJECT_SOURCE_DIR}/src/mln/renderer/layers/line_layer_tweaker.cpp

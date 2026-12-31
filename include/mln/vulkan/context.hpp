@@ -95,7 +95,9 @@ public:
 
     gfx::DynamicTexturePtr createDynamicTexture(Size size, gfx::TexturePixelType pixelType) override;
 
-    RenderTargetPtr createRenderTarget(const Size size, const gfx::TextureChannelDataType type) override;
+    RenderTargetPtr createRenderTarget(const Size size,
+                                       const gfx::TextureChannelDataType type,
+                                       bool depthStencil) override;
 
     void resetState(gfx::DepthMode, gfx::ColorMode) override {}
 
@@ -106,7 +108,10 @@ public:
 
     void setDirtyState() override {}
 
-    std::unique_ptr<gfx::OffscreenTexture> createOffscreenTexture(Size, gfx::TextureChannelDataType, bool, bool);
+    std::unique_ptr<gfx::OffscreenTexture> createOffscreenTexture(Size,
+                                                                  gfx::TextureChannelDataType,
+                                                                  bool,
+                                                                  bool) override;
 
     std::unique_ptr<gfx::OffscreenTexture> createOffscreenTexture(Size, gfx::TextureChannelDataType) override;
 
@@ -189,6 +194,9 @@ private:
     RendererBackend& backend;
 
     vulkan::UniformBufferArray globalUniformBuffers;
+    /// The global uniform buffers bound for passes that render to an offscreen target, sharing the paint
+    /// parameters but with no surface rotation
+    vulkan::UniformBufferArray offscreenGlobalUniformBuffers;
     std::unordered_map<DescriptorSetType, DescriptorPoolGrowable> descriptorPoolMap;
 
     std::unique_ptr<BufferResource> dummyBuffer;

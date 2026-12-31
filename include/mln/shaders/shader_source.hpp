@@ -31,6 +31,7 @@ enum class BuiltIn {
     HillshadePrepareShader,
     ColorReliefShader,
     HillshadeShader,
+    LayerCompositeShader,
     LineShader,
     LineGradientShader,
     LinePatternShader,

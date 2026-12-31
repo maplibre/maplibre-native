@@ -40,6 +40,10 @@ public:
     void setLineOpacityTransition(jni::JNIEnv&, jlong duration, jlong delay);
     jni::Local<jni::Object<TransitionOptions>> getLineOpacityTransition(jni::JNIEnv&);
 
+    jni::Local<jni::Object<jni::ObjectTag>> getLineLayerOpacity(jni::JNIEnv&);
+    void setLineLayerOpacityTransition(jni::JNIEnv&, jlong duration, jlong delay);
+    jni::Local<jni::Object<TransitionOptions>> getLineLayerOpacityTransition(jni::JNIEnv&);
+
     jni::Local<jni::Object<jni::ObjectTag>> getLineColor(jni::JNIEnv&);
     void setLineColorTransition(jni::JNIEnv&, jlong duration, jlong delay);
     jni::Local<jni::Object<TransitionOptions>> getLineColorTransition(jni::JNIEnv&);

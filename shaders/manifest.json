@@ -152,6 +152,13 @@
         "uses_ubos": true
     },
     {
+        "name": "LayerCompositeShader",
+        "header": "layer_composite",
+        "glsl_vert": "layer_composite.vertex.glsl",
+        "glsl_frag": "layer_composite.fragment.glsl",
+        "uses_ubos": true
+    },
+    {
         "name": "LineShader",
         "header": "line",
         "glsl_vert": "line.vertex.glsl",

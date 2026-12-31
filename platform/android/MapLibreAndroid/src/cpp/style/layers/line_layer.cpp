@@ -114,6 +114,36 @@ void LineLayer::setLineOpacityTransition(jni::JNIEnv&, jlong duration, jlong del
     toLineLayer(*layer).setLineOpacityTransition(options);
 }
 
+jni::Local<jni::Object<>> LineLayer::getLineLayerOpacity(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(*convert<jni::Local<jni::Object<>>>(env, style::LineLayer::getDefaultLineLayerOpacity()));
+    }
+    return std::move(*convert<jni::Local<jni::Object<>>>(env, toLineLayer(*layer).getLineLayerOpacity()));
+}
+
+jni::Local<jni::Object<TransitionOptions>> LineLayer::getLineLayerOpacityTransition(jni::JNIEnv& env) {
+    using namespace mln::android::conversion;
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return std::move(*convert<jni::Local<jni::Object<TransitionOptions>>>(env, mln::style::TransitionOptions()));
+    }
+    mln::style::TransitionOptions options = toLineLayer(*layer).getLineLayerOpacityTransition();
+    return std::move(*convert<jni::Local<jni::Object<TransitionOptions>>>(env, options));
+}
+
+void LineLayer::setLineLayerOpacityTransition(jni::JNIEnv&, jlong duration, jlong delay) {
+    auto layer = layerPtr.get();
+    if (!layer) {
+        return;
+    }
+    mln::style::TransitionOptions options;
+    options.duration.emplace(mln::Milliseconds(duration));
+    options.delay.emplace(mln::Milliseconds(delay));
+    toLineLayer(*layer).setLineLayerOpacityTransition(options);
+}
+
 jni::Local<jni::Object<>> LineLayer::getLineColor(jni::JNIEnv& env) {
     using namespace mln::android::conversion;
     auto layer = layerPtr.get();
@@ -420,6 +450,9 @@ void LineJavaLayerPeerFactory::registerNative(jni::JNIEnv& env) {
         METHOD(&LineLayer::getLineOpacityTransition, "nativeGetLineOpacityTransition"),
         METHOD(&LineLayer::setLineOpacityTransition, "nativeSetLineOpacityTransition"),
         METHOD(&LineLayer::getLineOpacity, "nativeGetLineOpacity"),
+        METHOD(&LineLayer::getLineLayerOpacityTransition, "nativeGetLineLayerOpacityTransition"),
+        METHOD(&LineLayer::setLineLayerOpacityTransition, "nativeSetLineLayerOpacityTransition"),
+        METHOD(&LineLayer::getLineLayerOpacity, "nativeGetLineLayerOpacity"),
         METHOD(&LineLayer::getLineColorTransition, "nativeGetLineColorTransition"),
         METHOD(&LineLayer::setLineColorTransition, "nativeSetLineColorTransition"),
         METHOD(&LineLayer::getLineColor, "nativeGetLineColor"),

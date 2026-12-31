@@ -306,6 +306,31 @@ public class LineLayerTest extends BaseLayerTest {
 
   @Test
   @UiThreadTest
+  public void testLineLayerOpacityTransition() {
+    Timber.i("line-layer-opacityTransitionOptions");
+    assertNotNull(layer);
+
+    // Set and Get
+    TransitionOptions options = new TransitionOptions(300, 100);
+    layer.setLineLayerOpacityTransition(options);
+    assertEquals(layer.getLineLayerOpacityTransition(), options);
+  }
+
+  @Test
+  @UiThreadTest
+  public void testLineLayerOpacityAsConstant() {
+    Timber.i("line-layer-opacity");
+    assertNotNull(layer);
+    assertNull(layer.getLineLayerOpacity().getValue());
+
+    // Set and Get
+    Float propertyValue = 0.3f;
+    layer.setProperties(lineLayerOpacity(propertyValue));
+    assertEquals(layer.getLineLayerOpacity().getValue(), propertyValue);
+  }
+
+  @Test
+  @UiThreadTest
   public void testLineColorTransition() {
     Timber.i("line-colorTransitionOptions");
     assertNotNull(layer);

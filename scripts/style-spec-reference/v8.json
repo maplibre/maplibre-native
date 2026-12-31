@@ -6502,6 +6502,34 @@
       },
       "property-type": "data-driven"
     },
+    "line-layer-opacity": {
+      "type": "number",
+      "default": 1,
+      "minimum": 0,
+      "maximum": 1,
+      "doc": "Opacity applied to the layer as a whole. Unlike [`line-opacity`](https://maplibre.org/maplibre-style-spec/layers/#line-opacity) and alpha values in [`line-color`](https://maplibre.org/maplibre-style-spec/layers/#line-color), which are applied per feature and accumulate where lines overlap, `line-layer-opacity` is applied once so overlapping lines appear as a single surface at the given opacity. When both `line-opacity` and `line-layer-opacity` are set, the per-feature, overlap accumulation is preserved, then layer-opacity composites the result. This property affects only the layer it is set on and cannot be used to composite multiple layers together or control how this layer blends with layers above or below it.",
+      "transition": true,
+      "sdk-support": {
+        "basic functionality": {
+          "js": "6.0.0",
+          "android": "13.9.0",
+          "ios": "7.2.0"
+        },
+        "[`global-state`](https://maplibre.org/maplibre-style-spec/expressions/#global-state) expression": {
+          "js": "6.0.0",
+          "android": "13.9.0",
+          "ios": "7.2.0"
+        }
+      },
+      "expression": {
+        "interpolated": true,
+        "parameters": [
+          "zoom",
+          "global-state"
+        ]
+      },
+      "property-type": "data-constant"
+    },
     "line-color": {
       "type": "color",
       "doc": "The color with which the line will be drawn.",

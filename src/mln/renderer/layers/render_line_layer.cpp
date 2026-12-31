@@ -9,10 +9,14 @@
 #include <mln/gfx/shader_registry.hpp>
 #include <mln/renderer/buckets/line_bucket.hpp>
 #include <mln/renderer/image_manager.hpp>
+#include <mln/renderer/change_request.hpp>
 #include <mln/renderer/layer_group.hpp>
+#include <mln/renderer/layers/layer_composite_tweaker.hpp>
 #include <mln/renderer/layers/line_layer_tweaker.hpp>
 #include <mln/renderer/paint_parameters.hpp>
 #include <mln/renderer/render_source.hpp>
+#include <mln/renderer/render_static_data.hpp>
+#include <mln/renderer/render_target.hpp>
 #include <mln/renderer/render_tile.hpp>
 #include <mln/renderer/render_tree.hpp>
 #include <mln/renderer/tile_render_data.hpp>
@@ -84,7 +88,8 @@ void RenderLineLayer::evaluate(const PropertyEvaluationParameters& parameters) {
                                                        unevaluated.evaluate(parameters, previousProperties->evaluated));
     auto& evaluated = properties->evaluated;
 
-    passes = (evaluated.get<style::LineOpacity>().constantOr(1.0) > 0 &&
+    layerOpacity = evaluated.get<style::LineLayerOpacity>();
+    passes = (layerOpacity > 0 && evaluated.get<style::LineOpacity>().constantOr(1.0) > 0 &&
               evaluated.get<style::LineColor>().constantOr(Color::black()).a > 0 &&
               evaluated.get<style::LineWidth>().constantOr(1.0) > 0)
                  ? RenderPass::Translucent
@@ -282,9 +287,9 @@ void RenderLineLayer::updateColorRamp() {
         colorRampTexture2D.reset();
 
         // delete all gradient drawables
-        if (layerGroup) {
-            stats.drawablesRemoved += layerGroup->getDrawableCount();
-            layerGroup->clearDrawables();
+        if (lineLayerGroup) {
+            stats.drawablesRemoved += lineLayerGroup->getDrawableCount();
+            lineLayerGroup->clearDrawables();
         }
     }
 }
@@ -323,18 +328,20 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
 
     if (!renderTiles || renderTiles->empty()) {
         removeAllDrawables();
+        removeLayerOpacityTarget(changes);
         return;
     }
 
-    // Set up a layer group
-    if (!layerGroup) {
-        if (auto layerGroup_ = context.createTileLayerGroup(layerIndex, /*initialCapacity=*/64, getID())) {
-            setLayerGroup(std::move(layerGroup_), changes);
-        } else {
+    if (!lineLayerGroup) {
+        lineLayerGroup = context.createTileLayerGroup(layerIndex, /*initialCapacity=*/64, getID());
+        if (!lineLayerGroup) {
             return;
         }
     }
-    auto* tileLayerGroup = static_cast<TileLayerGroup*>(layerGroup.get());
+    if (!updateLayerComposite(shaders, context, paintParameters, changes)) {
+        return;
+    }
+    auto* tileLayerGroup = static_cast<TileLayerGroup*>(lineLayerGroup.get());
 
     if (!layerTweaker) {
         auto tweaker = std::make_shared<LineLayerTweaker>(getID(), evaluatedProperties);
@@ -343,7 +350,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
 #endif // MLN_RENDER_BACKEND_METAL
 
         layerTweaker = std::move(tweaker);
-        layerGroup->addLayerTweaker(layerTweaker);
+        lineLayerGroup->addLayerTweaker(layerTweaker);
     }
 
     const RenderPass renderPass = static_cast<RenderPass>(evaluatedProperties->renderPasses &
@@ -442,7 +449,7 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
             // A drawable produced on a previous style/bucket should not be updated.
             return drawable.getLayerTweaker() == layerTweaker;
         };
-        if (updateTile(renderPass, tileID, std::move(updateExisting))) {
+        if (updateTile(tileLayerGroup, renderPass, tileID, std::move(updateExisting))) {
             continue;
         }
 
@@ -627,6 +634,160 @@ void RenderLineLayer::update(gfx::ShaderRegistry& shaders,
             }
         }
     }
+}
+
+bool RenderLineLayer::updateLayerComposite(gfx::ShaderRegistry& shaders,
+                                           gfx::Context& context,
+                                           const PaintParameters& paintParameters,
+                                           UniqueChangeRequestVec& changes) {
+    if (layerOpacity >= 1.0f || passes == RenderPass::None) {
+        removeLayerOpacityTarget(changes);
+        if (compositeLayerGroup) {
+            stats.drawablesRemoved += compositeLayerGroup->getDrawableCount();
+            compositeLayerGroup->clearDrawables();
+        }
+        if (layerGroup != lineLayerGroup) {
+            setLayerGroup(lineLayerGroup, changes);
+        }
+        return true;
+    }
+
+    const Size size = paintParameters.renderableSize;
+    if (!layerOpacityTarget || layerOpacityTarget->getTexture()->getSize() != size) {
+        removeLayerOpacityTarget(changes);
+        layerOpacityTarget = context.createRenderTarget(
+            size, gfx::TextureChannelDataType::UnsignedByte, /*depthStencil=*/true);
+        if (!layerOpacityTarget) {
+            return false;
+        }
+        layerOpacityTarget->setClearColor(Color{0.0f, 0.0f, 0.0f, 0.0f});
+        layerOpacityTarget->getTexture()->setSamplerConfiguration({.filter = gfx::TextureFilterType::Nearest,
+                                                                   .wrapU = gfx::TextureWrapType::Clamp,
+                                                                   .wrapV = gfx::TextureWrapType::Clamp});
+        layerOpacityTarget->addLayerGroup(lineLayerGroup, /*replace=*/true);
+        if (isRenderable) {
+            changes.emplace_back(std::make_unique<AddRenderTargetRequest>(layerOpacityTarget));
+        }
+        if (compositeLayerGroup) {
+            stats.drawablesRemoved += compositeLayerGroup->getDrawableCount();
+            compositeLayerGroup->clearDrawables();
+        }
+    }
+
+    if (!compositeLayerGroup) {
+        compositeLayerGroup = context.createLayerGroup(layerIndex, /*initialCapacity=*/1, getID());
+        if (!compositeLayerGroup) {
+            return false;
+        }
+        compositeTweaker = std::make_shared<LayerCompositeTweaker>(getID(), evaluatedProperties);
+        compositeLayerGroup->addLayerTweaker(compositeTweaker);
+    }
+    compositeTweaker->setOpacity(layerOpacity);
+    if (layerGroup != compositeLayerGroup) {
+        setLayerGroup(compositeLayerGroup, changes);
+    }
+
+    if (!compositeLayerGroup->empty()) {
+        return true;
+    }
+
+    if (!compositeShader) {
+        compositeShader = context.getGenericShader(shaders, "LayerCompositeShader");
+        if (!compositeShader) {
+            return false;
+        }
+    }
+    if (!compositeVertices) {
+        compositeVertices = std::make_shared<gfx::VertexVector<HeatmapTextureLayoutVertex>>(
+            RenderStaticData::heatmapTextureVertices());
+        compositeSegments = RenderStaticData::heatmapTextureSegments();
+    }
+
+    auto vertexAttrs = context.createVertexAttributeArray();
+    if (const auto& attr = vertexAttrs->set(idLayerCompositePosVertexAttribute)) {
+        attr->setSharedRawData(compositeVertices,
+                               offsetof(HeatmapTextureLayoutVertex, a1),
+                               /*vertexOffset=*/0,
+                               sizeof(HeatmapTextureLayoutVertex),
+                               gfx::AttributeDataType::Short2);
+    }
+
+    auto builder = context.createDrawableBuilder("lineLayerComposite");
+    builder->setShader(compositeShader);
+    builder->setRenderPass(RenderPass::Translucent);
+    builder->setSubLayerIndex(0);
+    builder->setDepthType(gfx::DepthMaskType::ReadOnly);
+    builder->setColorMode(gfx::ColorMode::alphaBlended());
+    builder->setCullFaceMode(gfx::CullFaceMode::disabled());
+    builder->setVertexAttributes(std::move(vertexAttrs));
+    builder->setRawVertices({}, compositeVertices->elements(), gfx::AttributeDataType::Short2);
+    builder->setSegments(gfx::Triangles(),
+                         RenderStaticData::quadTriangleIndices().vector(),
+                         compositeSegments.data(),
+                         compositeSegments.size());
+    builder->setTexture(layerOpacityTarget->getTexture(), idLayerCompositeImageTexture);
+    builder->flush(context);
+
+    auto* group = static_cast<LayerGroup*>(compositeLayerGroup.get());
+    for (auto& drawable : builder->clearDrawables()) {
+        drawable->setLayerTweaker(compositeTweaker);
+        group->addDrawable(std::move(drawable));
+        ++stats.drawablesAdded;
+    }
+    return true;
+}
+
+void RenderLineLayer::removeLayerOpacityTarget(UniqueChangeRequestVec& changes) {
+    if (layerOpacityTarget) {
+        changes.emplace_back(std::make_unique<RemoveRenderTargetRequest>(std::move(layerOpacityTarget)));
+        layerOpacityTarget.reset();
+    }
+}
+
+void RenderLineLayer::layerRemoved(UniqueChangeRequestVec& changes) {
+    RenderLayer::layerRemoved(changes);
+    removeLayerOpacityTarget(changes);
+}
+
+void RenderLineLayer::layerIndexChanged(int32_t newLayerIndex, UniqueChangeRequestVec& changes) {
+    RenderLayer::layerIndexChanged(newLayerIndex, changes);
+    changeLayerIndex(layerGroup == lineLayerGroup ? compositeLayerGroup : lineLayerGroup, newLayerIndex, changes);
+}
+
+void RenderLineLayer::markLayerRenderable(bool willRender, UniqueChangeRequestVec& changes) {
+    RenderLayer::markLayerRenderable(willRender, changes);
+    if (willRender) {
+        if (layerOpacityTarget) {
+            changes.emplace_back(std::make_unique<AddRenderTargetRequest>(layerOpacityTarget));
+        }
+        return;
+    }
+    removeLayerOpacityTarget(changes);
+    if (compositeLayerGroup) {
+        stats.drawablesRemoved += compositeLayerGroup->getDrawableCount();
+        compositeLayerGroup->clearDrawables();
+    }
+}
+
+std::size_t RenderLineLayer::removeAllDrawables() {
+    std::size_t removed = 0;
+    for (const auto& group : {lineLayerGroup, compositeLayerGroup}) {
+        if (group) {
+            removed += group->getDrawableCount();
+            group->clearDrawables();
+        }
+    }
+    stats.drawablesRemoved += removed;
+    return removed;
+}
+
+std::size_t RenderLineLayer::removeTile(RenderPass renderPass, const OverscaledTileID& tileID) {
+    if (auto* tileLayerGroup = static_cast<TileLayerGroup*>(lineLayerGroup.get())) {
+        const auto count = tileLayerGroup->removeDrawables(renderPass, tileID).size();
+        stats.drawablesRemoved += count;
+        return count;
+    }
+    return 0;
 }
 
 } // namespace mln

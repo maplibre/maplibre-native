@@ -114,6 +114,12 @@ public:
     /// Clear the stencil buffer, even if there are no tile masks (for 3D)
     void clearStencil();
 
+    /// Forget which tile clipping masks the stencil buffer holds, for a render pass that starts with it cleared
+    void resetTileClippingMasks() noexcept {
+        tileClippingMaskIDs.clear();
+        nextStencilID = 1;
+    }
+
     /// @brief Get a stencil mode for rendering constrined to the specified tile ID.
     /// The tile ID must have been present in the set previously passed to `renderTileClippingMasks`
     gfx::StencilMode stencilModeForClipping(const UnwrappedTileID&) const;

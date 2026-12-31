@@ -2,16 +2,21 @@
 #include <mln/gl/renderable_resource.hpp>
 #include <mln/gl/context.hpp>
 #include <mln/gl/framebuffer.hpp>
+#include <mln/gfx/renderbuffer.hpp>
 
 namespace mln {
 namespace gl {
 
 class OffscreenTextureResource final : public gl::RenderableResource {
 public:
-    OffscreenTextureResource(gl::Context& context_, const Size size_, const gfx::TextureChannelDataType type_)
+    OffscreenTextureResource(gl::Context& context_,
+                             const Size size_,
+                             const gfx::TextureChannelDataType type_,
+                             const bool depthStencil_)
         : context(context_),
           size(size_),
-          type(type_) {
+          type(type_),
+          depthStencil(depthStencil_) {
         assert(!size.isEmpty());
         texture = context.createTexture2D();
         texture->setSize(size);
@@ -27,7 +32,13 @@ public:
         if (!framebuffer) {
             assert(texture);
             texture->create();
-            framebuffer = context.createFramebuffer(*texture);
+            if (depthStencil) {
+                depthStencilRenderbuffer.emplace(
+                    context.createRenderbuffer<gfx::RenderbufferPixelType::DepthStencil>(size));
+                framebuffer = context.createFramebuffer(*texture, *depthStencilRenderbuffer);
+            } else {
+                framebuffer = context.createFramebuffer(*texture);
+            }
         } else {
             context.bindFramebuffer = framebuffer->framebuffer;
         }
@@ -53,11 +64,16 @@ private:
     const Size size;
     gfx::Texture2DPtr texture;
     const gfx::TextureChannelDataType type;
+    const bool depthStencil;
+    std::optional<gfx::Renderbuffer<gfx::RenderbufferPixelType::DepthStencil>> depthStencilRenderbuffer;
     std::optional<gl::Framebuffer> framebuffer;
 };
 
-OffscreenTexture::OffscreenTexture(gl::Context& context, const Size size_, const gfx::TextureChannelDataType type)
-    : gfx::OffscreenTexture(size_, std::make_unique<OffscreenTextureResource>(context, size_, type)) {}
+OffscreenTexture::OffscreenTexture(gl::Context& context,
+                                   const Size size_,
+                                   const gfx::TextureChannelDataType type,
+                                   const bool depthStencil)
+    : gfx::OffscreenTexture(size_, std::make_unique<OffscreenTextureResource>(context, size_, type, depthStencil)) {}
 
 bool OffscreenTexture::isRenderable() {
     try {

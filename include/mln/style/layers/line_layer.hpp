@@ -76,6 +76,12 @@ public:
     void setLineGradientTransition(const TransitionOptions&);
     TransitionOptions getLineGradientTransition() const;
 
+    static PropertyValue<float> getDefaultLineLayerOpacity();
+    const PropertyValue<float>& getLineLayerOpacity() const;
+    void setLineLayerOpacity(const PropertyValue<float>&);
+    void setLineLayerOpacityTransition(const TransitionOptions&);
+    TransitionOptions getLineLayerOpacityTransition() const;
+
     static PropertyValue<float> getDefaultLineOffset();
     const PropertyValue<float>& getLineOffset() const;
     void setLineOffset(const PropertyValue<float>&);
